@@ -272,7 +272,7 @@ MappAITimeline._gapCardHtml = function (ry, side) {
                     'style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:11pt;margin-bottom:8px;">' +
                 '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
                     '<select id="gap-cat-' + y + '" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:10pt;">' + optsHtml + '</select>' +
-                    '<button type="button" onclick="TL_hint(' + y + ')" style="background:#f1f5f9;border:none;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:10pt;">💡 Indizio</button>' +
+                    '<button type="button" onclick="TL_hint(' + y + ')" style="background:var(--mm-toolbar-fondo, #f1f4f8);border:none;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:10pt;">💡 Indizio</button>' +
                     '<button type="button" onclick="TL_fillGap(' + y + ')" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:10pt;font-weight:bold;">✓ Aggiungi</button>' +
                 '</div>' +
                 '<p id="gap-hint-' + y + '" style="display:none;margin-top:8px;font-size:10pt;color:#475569;font-style:italic;background:#f8fafc;border-left:3px solid #cbd5e1;padding:6px 10px;border-radius:4px;">' + hint + '</p>' +
@@ -1044,6 +1044,7 @@ window._renderTimeline = function (uniqueEvents, mapName, opts) {
         '.tl-card-manual { box-shadow: 0 2px 12px rgba(79,70,229,0.20); }',
         '.tl-gap { border: 2px dashed #cbd5e1 !important; }',
         '.tl-toolbtn { display:inline-flex; align-items:center; gap:5px; border:none; border-radius:8px; padding:7px 14px; cursor:pointer; font-size:12px; font-weight:bold; font-family:inherit; }',
+        window.MappAIDocBar?.stileComando?.('.tl-toolbtn.tl-comando') || '',
         '.tl-guide { max-width:960px; margin:0 auto 14px; padding:0 4px; font-size:10.5pt; color:#475569; line-height:1.5; }',
         '.tl-guide b { color:var(--mm-testo, #404040); }',
         '.tl-addform { max-width:960px; margin:0 auto 18px; background:#f8fafc; border:1px solid var(--mm-bordo, #cbd5e1); border-radius:12px; padding:16px 18px; display:none; }',
@@ -1067,15 +1068,15 @@ window._renderTimeline = function (uniqueEvents, mapName, opts) {
     var printBar = '<div class="no-print" style="position:fixed;top:0;left:0;right:0;background:white;border-bottom:1px solid var(--mm-bordo, #cbd5e1);padding:9px 20px;display:flex;align-items:center;justify-content:space-between;z-index:100;font-family:monospace;font-size:12px;gap:12px;flex-wrap:wrap;">' +
         '<span style="font-weight:bold;color:#4f46e5;">MappAI \u00b7 Timeline</span>' +
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
-            '<button onclick="TL_toggleForm()" class="tl-toolbtn" style="background:#ede9fe;color:#4f46e5;">+ Aggiungi data</button>' +
-            '<label class="tl-toolbtn" style="background:#f1f5f9;color:#475569;cursor:pointer;" title="Nasconde le date citate dalla fonte ma non ancora inserite: le ritrovi tu o gli studenti">' +
+            '<button onclick="TL_toggleForm()" class="tl-toolbtn tl-comando">+ Aggiungi data</button>' +
+            '<label class="tl-toolbtn" style="background:var(--mm-toolbar-fondo, #f1f4f8);color:#475569;cursor:pointer;" title="Nasconde le date citate dalla fonte ma non ancora inserite: le ritrovi tu o gli studenti">' +
                 '<input type="checkbox" id="tl-exercise-toggle" onchange="TL_refresh()" style="cursor:pointer;accent-color:#4f46e5;margin:0;"> Esercizio' +
             '</label>' +
             '<button onclick="TL_live()" class="tl-toolbtn" style="background:#4f46e5;color:white;" title="Lancia l\'attivit\u00E0 con la classe: gli allievi entrano dal telefono col QR">\u25B6 Attivit\u00E0 con la classe</button>' +
-            '<button onclick="window.print()" class="tl-toolbtn" style="background:#f1f5f9;color:#475569;">\uD83D\uDDB8 Stampa</button>' +
-            '<button onclick="window.close()" class="tl-toolbtn" style="background:#f1f5f9;color:#475569;">\u2715 Chiudi</button>' +
+            '<button type="button" onclick="window.print()" class="tl-toolbtn tl-comando" aria-label="Stampa" title="Stampa">' + (window.MappAIDocBar?.icona('printer') || '') + '</button>' +
+            '<button onclick="window.close()" class="tl-toolbtn tl-comando">\u2715 Chiudi</button>' +
         '</div></div>' +
-        '<div style="height:52px;" class="no-print"></div>' +
+        '<div style="height:60px;" class="no-print"></div>' +
 
         // Riga-guida sempre visibile (il titolo scorre via, questa no)
         '<div class="tl-guide no-print"><b>' + esc(mapName) + '</b> \u00b7 <span id="tl-guide-count">' + eventCount + ' date</span> \u00b7 ' +
@@ -1106,7 +1107,7 @@ window._renderTimeline = function (uniqueEvents, mapName, opts) {
                     '<textarea id="tl-f-ctx" rows="2" placeholder="una frase per spiegare perch\u00E9 \u00E8 importante" style="resize:vertical;"></textarea></div>' +
             '</div>' +
             '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">' +
-                '<button onclick="TL_toggleForm()" class="tl-toolbtn" style="background:#f1f5f9;color:#475569;padding:9px 14px;">Annulla</button>' +
+                '<button onclick="TL_toggleForm()" class="tl-toolbtn" style="background:var(--mm-toolbar-fondo, #f1f4f8);color:#475569;padding:9px 14px;">Annulla</button>' +
                 '<button onclick="TL_add()" class="tl-toolbtn" style="background:#4f46e5;color:white;padding:9px 16px;">\u2713 Salva</button>' +
             '</div>' +
         '</div>';

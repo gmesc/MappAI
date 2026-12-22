@@ -76,7 +76,7 @@
         '.sc-fine p{color:#64748b;font-size:14px;max-width:340px;margin:0}',
         '.sc-fine__top{display:flex;align-items:stretch;justify-content:center;gap:10px}',
         '.sc-fine__recap{background:#fff;border:1px solid var(--mm-bordo, #cbd5e1);border-radius:14px;padding:16px 22px;font-size:15px}',
-        '.sc-fine__salva{width:54px;border-radius:12px;font-size:24px;background:#4f46e5;color:#fff;display:flex;align-items:center;justify-content:center}',
+        '.sc-fine__salva{border-radius:12px;padding:8px 12px;font-size:16px;font-weight:700;white-space:nowrap;background:#4f46e5;color:#fff;display:flex;gap:6px;align-items:center;justify-content:center}.sc-fine__salva svg{width:18px;height:18px;flex:none}',
         '.sc-opt{display:block;width:100%;text-align:left;padding:13px 15px;margin-bottom:8px;min-height:48px;border-radius:12px;border:2px solid var(--mm-bordo, #cbd5e1);background:#fff;font-size:16px;color:var(--mm-testo, #404040)}',
         '.sc-opt[aria-checked="true"]{border-color:#4f46e5;background:#eef2ff;font-weight:700}',
         /* 0126: i criteri da leggere (`criteri: 'leggi'`): un elenco, non bottoni — non si toccano */
@@ -912,10 +912,8 @@
                 '<p>' + esc(_t(t, 'sc_finito_d', 'Consegnato. Puoi salvare le tue risposte.')) + '</p>';
             if (typeof o.onSalva === 'function') {
                 var salvaB = document.createElement('button');
-                salvaB.type = 'button'; salvaB.className = 'sc-fine__salva'; salvaB.textContent = '💾';
-                salvaB.setAttribute('aria-label', _t(t, 'sc_salva', 'Salva le mie risposte'));
-                salvaB.title = _t(t, 'sc_salva', 'Salva le mie risposte');
-                salvaB.onclick = function () { o.onSalva(); };
+                salvaB.type = 'button'; salvaB.className = 'sc-fine__salva';
+                window.MappAINomePdf.collega(salvaB, o.onSalva);
                 fine.querySelector('.sc-fine__top').appendChild(salvaB);
             }
             host.appendChild(fine);

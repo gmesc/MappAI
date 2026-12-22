@@ -161,12 +161,15 @@
   /* ⚠️ Sull'iPad `vestiReport` (reader, 0126) nasconde questa barra trovandoci il bottone di stampa e mette il
      suo titolo nella barra della ×: il bottone resta dentro `.no-print`, o il titolo esce due volte. */
   function printBar(testo) {
-    return '<div class="no-print" style="position:fixed;top:0;left:0;right:0;background:#fff;border-bottom:1px solid var(--mm-bordo, #cbd5e1);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;z-index:100;font-family:monospace;font-size:12px">' +
+    const barra = typeof window !== 'undefined' && window.MappAIDocBar ||
+      (typeof module !== 'undefined' && module.exports && require('./mappai-doc-bar'));
+    return '<style>' + (barra?.stileComando?.('.report-comandi button') || '') + '</style>' +
+      '<div class="no-print" style="position:fixed;top:0;left:0;right:0;background:#fff;border-bottom:1px solid var(--mm-bordo, #cbd5e1);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;z-index:100;font-family:monospace;font-size:12px">' +
       '<span style="font-weight:bold;color:#4f46e5">' + esc(testo) + '</span>' +
-      '<div style="display:flex;gap:8px">' +
-      '<button onclick="window.print()" style="background:#4f46e5;color:#fff;border:none;border-radius:8px;padding:6px 16px;cursor:pointer;font-size:11px;font-weight:bold">Stampa / PDF</button>' +
-      '<button onclick="window.close()" style="background:#f1f5f9;color:#475569;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:11px">Chiudi</button>' +
-      '</div></div><div style="height:52px" class="no-print"></div>';
+      '<div class="report-comandi" style="display:flex;gap:8px">' +
+      '<button type="button" onclick="window.print()" aria-label="Stampa" title="Stampa">' + (barra && barra.icona('printer') || '') + '</button>' +
+      '<button type="button" onclick="window.close()" style="font-size:11px">Chiudi</button>' +
+      '</div></div><div style="height:60px" class="no-print"></div>';
   }
 
   /* opts.perPdf: il foglio nasce già come PDF (stampa headless), quindi niente
@@ -256,7 +259,10 @@
   function reportShell(titolo, bodyHtml, veste) {
     var H = _DH(), v = veste || VESTI.quiz;
     var css = H ? H.stile({ accento: v.accento, report: true, brand: 'MappAI Live' }) + '\n' +
-      H.stileReport({ accento: v.accento, fondoAccento: v.fondo, filoRisposta: v.filo }) : '';
+      H.stileReport({ accento: v.accento, fondoAccento: v.fondo, filoRisposta: v.filo }) +
+      '@media screen{main{overflow-wrap:anywhere}.no-print{gap:8px}.no-print button:focus-visible{outline:2px solid #ea580c;outline-offset:2px}}' +
+      '@media screen and (max-width:700px){.mm-rp-stat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,120px);gap:6px 12px}' +
+      '.mm-rp-stat>span{max-width:100%}.mm-rp-stat>.mm-rp-tenue{grid-column:1/-1}}' : '';
     return '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>' + esc(titolo) + '</title>' +
@@ -410,18 +416,19 @@
   // ── Foglio credenziali stampabile ───────────────────────────────────────
   // klass = { name, year, students:[{emoji, emojiKey, num, name}] }
   function buildCredentialCardsHtml(klass, opts) {
-    var k = klass || {};
-    var meta = { mapTitle: 'Credenziali classe', className: k.name, dateStr: k.year };
+    var k = klass || {}, H = _DH();
+    var nome = H && H.nomeClasse ? H.nomeClasse(k.name) : k.name;
+    var meta = { mapTitle: 'Credenziali classe', className: nome, dateStr: k.year };
     var body = headerBlock(meta, 'Ogni allievo entra con: nome classe + emoji + numero');
     body += '<div class="cred-grid">';
     (k.students || []).forEach(function (s) {
       body += '<div class="cred"><div class="cred-emoji">' + esc(s.emoji) + '</div>' +
         '<div class="cred-num">' + esc(s.num) + '</div>' +
-        '<div class="cred-class">' + esc(k.name || '') + '</div>' +
+        '<div class="cred-class">' + esc(nome || '') + '</div>' +
         '<div class="cred-name">' + (s.name ? esc(s.name) : 'Nome: ____________') + '</div></div>';
     });
     body += '</div>';
-    return docShell('Credenziali — ' + (k.name || 'classe'), 'MappAI Live · Credenziali', body, opts);
+    return docShell('Credenziali — ' + (nome || 'classe'), 'MappAI Live · Credenziali', body, opts);
   }
 
   // ── Timeline Costruisci (008): report proposte + timeline finale di classe ──
@@ -486,7 +493,7 @@
       '<span style="display:block;height:100%;width:' + w + '%;background:' + colore + '"></span></span>';
   }
   function filaBarra(etichetta, quota, colore, dopo) {
-    return '<div class="mm-rp-fila" style="align-items:center"><span style="flex:0 0 16ch;font-weight:700">' + esc(etichetta) + '</span>' +
+    return '<div class="mm-rp-fila mm-rp-stat" style="align-items:center"><span style="flex:0 0 16ch;font-weight:700">' + esc(etichetta) + '</span>' +
       barra(quota, colore) + '<span class="mm-rp-tenue" style="font-size:13px">' + dopo + '</span></div>';
   }
 
@@ -596,7 +603,8 @@
       schedaAllievo(s, { questionCount: items.length }, { minimal: true, occhiello: 'Riepilogo' }) +
       (H ? H.pieSchermo({ brand: 'MappAI Live · generato il ' + esc(nowStr()), data: false }) : '');
     // senza @page: il telefono stampa la sua radice. Le regole del corpo vanno sulla radice, che un <body> suo non ha
-    var css = H ? H.stile({ accento: v.accento, report: true, pagina: false }) + '\n' + H.stileReport({ accento: v.accento, fondoAccento: v.fondo, filoRisposta: v.filo }) : '';
+    var css = H ? H.stile({ accento: v.accento, report: true, pagina: false }) + '\n' + H.stileReport({ accento: v.accento, fondoAccento: v.fondo, filoRisposta: v.filo }) +
+      '@media screen{main{overflow-wrap:anywhere}.no-print{gap:8px}.no-print button:focus-visible{outline:2px solid #ea580c;outline-offset:2px}}' : '';
     return { title: title, css: css.replace(/(^|[}\s])body\{/g, '$1.lr-root{') + STUDENT_SHEET_FONT, body: body };
   }
 

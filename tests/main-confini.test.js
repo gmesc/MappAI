@@ -295,11 +295,11 @@ test('main.js: una regola sola — niente più startsWith(base + path.sep) nelle
     assert.equal(SRC.indexOf("ipcMain.handle('save-pdf-to-vault'"), -1, 'save-pdf-to-vault tolto');
     const stampa = pezzo("ipcMain.handle('vault-file-print',", '\n});');
     assert.ok(!/openPath\(path\.join\(vaultPath, relPath\)\)/.test(stampa), 'il ripiego non apre relPath così com\'è');
-    /* restano: le due risalite che ripuliscono le cartelle vuote (non sono guardie) e i tre controlli che
+    /* Restano una risalita dopo lo spostamento e i tre controlli che
        tests/rinomina-vault e tests/riordino-main (fuori dal perimetro dello 0123) ritagliano senza gli aiutanti */
     const righe = SRC.split('\n').filter(r => /startsWith\(.*path\.sep\)/.test(r)).map(r => r.trim());
-    assert.equal(righe.length, 5, righe.join('\n'));
-    assert.equal(righe.filter(r => /^while \(up !== /.test(r)).length, 2, 'le due risalite');
+    assert.equal(righe.length, 4, righe.join('\n'));
+    assert.equal(righe.filter(r => /^while \(up !== /.test(r)).length, 1, 'una risalita dopo la rimozione del riordino');
     assert.ok(righe.some(r => /basi\.some\(b => from !== b && from\.startsWith/.test(r)), 'vault-rename');
     assert.equal(righe.filter(r => /^if \(!path\.resolve\((dest|dir)\)\.startsWith/.test(r)).length, 2, 'class-doc-save e student-folder-ensure');
 });

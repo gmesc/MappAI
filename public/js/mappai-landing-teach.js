@@ -14,6 +14,11 @@
  */
 (function () {
   'use strict';
+  /* 0138: l'etichetta delle icone cartella dice il gestore di file del sistema («Apri in Esplora risorse»
+     su Windows); senza l'helper (banchi di prova) resta «Apri nel Finder». */
+  function _apriCartella() {
+    return window.tApriCartella ? window.tApriCartella() : _t('ui_open_finder', 'Apri nel Finder');
+  }
 
   var LS_MODE = 'mappai_landing_mode';        // 'build' | 'teach'
   var LS_FILTER = 'mappai_teach_class_filter'; // 'all' | 'active'
@@ -21,6 +26,7 @@
   var LS_SETS = 'mappai_studysets_index';
 
   function _t(k, f) { return window.t ? window.t(k, f) : f; }
+  function nomeClasse(nome) { return window.MappAIAccesso?.nomeClasse?.(nome) ?? nome; }
   /* L'escape è quello del nucleo (mappai-html-sicuro.js, caricato prima): i
      cinque caratteri, apice compreso. Senza, un ripiego che fa lo stesso. */
   function esc(s) {
@@ -76,6 +82,28 @@
       }
     } catch (e) { /* best-effort */ }
     return arr;
+  }
+  function idArchiviati() {
+    return window.MappAIFineAnnoCore?.progettiArchiviati(window.MappAIClasses?.data) || new Set();
+  }
+  function progettiAttivi() {
+    const esclusi = idArchiviati();
+    return projectsRead().filter(p => !esclusi.has(p.id));
+  }
+  // ADR 0040. Il destinatario sul disco è un'etichetta storica. Solo lo
+  // store sa risolvere un progetto individuale precedente agli ID.
+  function _personaleLocale(p) {
+    if (!p?.profiloId && !p?.studentDir) return null;
+    const progetto = { tipo: 'allievo', destinatario: p.studentDir };
+    if (Object.hasOwn(p, 'profiloId')) progetto.profiloId = p.profiloId;
+    if (p.profiloIncerto) progetto.profiloIncerto = true;
+    return progetto;
+  }
+  function _visibileAlProfilo(progetto) {
+    if (progetto?.tipo !== 'allievo') return true;
+    const CL = window.MappAIClasses;
+    const id = CL?.activeStudentId?.();
+    return !!id && CL.profiloProgetto?.(progetto)?.profiloId === id;
   }
   function activeClass() { try { return (window.MappAIClasses && window.MappAIClasses.getActive()) || null; } catch (e) { return null; } }
   function classList() { try { return (window.MappAIClasses && window.MappAIClasses.list()) || []; } catch (e) { return []; } }
@@ -169,6 +197,9 @@
     /* INSEGNA non è più un tab della landing (2/8): apre la CONSOLE a tutto
        schermo. Kill-switch `mappai_teach_console='0'` → le tre sezioni di prima. */
     if (m === 'teach' && consoleAttiva() && window.MappAIModal) {
+      /* 0136: da ELABORA si arriva col progetto che ELABORA mostra, cioè la mappa
+         caricata. Va letto PRIMA di scrivere la modalità qui sotto. */
+      if (!voce) voce = _segnoDaElabora();
       /* La landing SOTTO va su COSTRUISCI. Prima `setMode` usciva senza
          scrivere la modalità, quindi «sotto resta com'era»: chi entrava in
          INSEGNA da ELABORA, chiudendo la console si ritrovava in ELABORA — ed è
@@ -272,7 +303,7 @@
       var chips = vaultChips(rec);
       var tuned = !!(p && p.tuned);
       var dot = '<span class="inline-block w-2 h-2 rounded-full shrink-0 ' + (tuned ? 'bg-emerald-500' : 'bg-slate-300') + '"></span>';
-      var block = actIcon('folder', _t('lt_open_finder', 'Apri nel Finder'), "window.MappAITeach.elabFinder(" + i + ")", null, false) +
+      var block = actIcon('folder', _apriCartella(), "window.MappAITeach.elabFinder(" + i + ")", null, false) +
         actIcon('trash-2', _t('rp_delete', 'Elimina'), "window.MappAITeach.elabDelete(" + i + ")", 'text-slate-300 hover:text-red-500', false);
       var assign = "window.MappAITeach.assignElab(" + i + ")";
       return fileRow({
@@ -287,7 +318,10 @@
     }).join(''), true);
     if (window.safeCreateIcons) window.safeCreateIcons();
   }
-  function _elabRec(i) { return _elabVaults[i] || null; }
+  function _elabRec(i) {
+    const rec = _elabVaults[i];
+    return rec && _visibileAlProfilo(rec.v.progetto) ? rec : null;
+  }
   function elabOpen(i) {
     var r = _elabRec(i); if (!r) return;
     if (r.p && window.MappAIElabora && window.MappAIElabora.openProject) return window.MappAIElabora.openProject(r.p.id);
@@ -382,7 +416,7 @@
             {
               id: 'classe', tipo: 'scelta', etichetta: _t('rp_class', 'Classe'), valore: clsId,
               opzioni: [{ valore: '', etichetta: _t('lt_assign_noclass', '— nessuna classe (generico) —') }]
-                .concat(classes.map(function (c) { return { valore: c.id, etichetta: c.name }; }))
+                .concat(classes.map(function (c) { return { valore: c.id, etichetta: window.MappAIAccesso?.etichettaClasse?.(c, classes) ?? c.name }; }))
             },
             {
               id: 'disc', tipo: 'scelta', etichetta: _t('rp_disc', 'Disciplina'), valore: disc,
@@ -425,7 +459,7 @@
   function _applyAssignment(rec, clsId, disc) {
     var fc = FCore();
     var cls = clsId && window.MappAIClasses && window.MappAIClasses.get ? window.MappAIClasses.get(clsId) : null;
-    var classDir = (cls && cls.name && fc) ? fc.mapClassFolder(cls.sede, cls.name) : '';
+    var classDir = (cls && cls.name && fc) ? fc.mapClassFolder(cls.sede, cls.name, cls.classDir) : '';
     var discDir = (classDir && fc) ? fc.disciplineFolder(disc) : '';
     var p = rec.p, v = rec.v;
 
@@ -459,7 +493,16 @@
       writeMeta(null, null);   // browser / progetto senza cartella: solo metadati
       return Promise.resolve(true);
     }
-    return window.electronAPI.vaultRelocate({ folderPath: v.fullPath, classDir: classDir, discDir: discDir })
+    async function sposta() {
+      const api = window.electronAPI;
+      if (!v.progetto) return api.vaultRelocate({ folderPath: v.fullPath, classDir: classDir, discDir: discDir });
+      if (clsId && !cls) return { success: false };
+      const dest = await window.destinazioneProgetto(await api.filesRootGet(), {
+        titolo: v.progetto.titolo, classe: cls, materia: disc
+      }, (await api.getAllVaults()).filter(x => x.projectId !== v.projectId));
+      return api.vaultRelocate({ folderPath: v.fullPath, projectId: v.projectId, progetto: dest.progetto, nome: dest.folderName });
+    }
+    return sposta()
       .then(function (res) {
         if (!res || !res.success) {
           toast((res && res.error) || _t('lt_assign_fail', 'Impossibile spostare la cartella della mappa.'), 'error');
@@ -475,7 +518,7 @@
 
   // Fallback senza Electron: elenco dal solo localStorage.
   function renderElaboraProjectsLocal(body) {
-    var projects = projectsRead();
+    var projects = progettiAttivi().filter(p => _visibileAlProfilo(_personaleLocale(p)));
     var allow = allowedProjectIds();
     if (Array.isArray(allow) && allow.length) { var set = {}; allow.forEach(function (i) { set[i] = 1; }); projects = projects.filter(function (p) { return set[p.id]; }); }
     if (!projects.length) {
@@ -492,7 +535,7 @@
       push(p.cls);
       if (core && core.classesForMap) core.classesForMap(reg, { projectId: p.id, map: p.name }).forEach(push);
       var dot = '<span class="inline-block w-2 h-2 rounded-full shrink-0 ' + (p.tuned ? 'bg-emerald-500' : 'bg-slate-300') + '"></span>';
-      var block = actIcon('folder', p.vault ? _t('lt_open_finder', 'Apri nel Finder') : _t('lt_no_vault', 'Nessuna cartella vault su disco'), "window.MappAITeach.openProjectFolder('" + p.id + "')", null, !p.vault) +
+      var block = actIcon('folder', p.vault ? _apriCartella() : _t('lt_no_vault', 'Nessuna cartella vault su disco'), "window.MappAITeach.openProjectFolder('" + p.id + "')", null, !p.vault) +
         actIcon('trash-2', _t('rp_delete', 'Elimina'), "window.MappAITeach.deleteProject('" + p.id + "')", 'text-slate-300 hover:text-red-500', false);
       var assign = "window.MappAITeach.assignElabLocal('" + p.id + "')";
       return fileRow({
@@ -591,7 +634,7 @@
   function _diskMaterialsFor(p) {
     if (!p || !p.vault || !window.electronAPI || !window.electronAPI.getAllVaults || !window.electronAPI.vaultMaterialsList) return Promise.resolve([]);
     return window.electronAPI.getAllVaults().then(function (all) {
-      var v = (all || []).find(function (x) { return _egualeNome(x.folderName, p.vault); });
+      var v = (all || []).find(function (x) { return x.progetto ? x.projectId === p.id : _egualeNome(x.folderName, p.vault); });
       if (!v) return [];
       return window.electronAPI.vaultMaterialsList({ vaultPath: v.fullPath }).then(function (res) {
         if (!res || !res.ok) return [];
@@ -677,7 +720,7 @@
         : '<span class="text-slate-300">—</span>';
     }
     return '<span class="flex flex-wrap gap-1 min-w-0">' + arr.slice(0, 2).map(function (c) {
-      return '<span class="inline-flex items-center gap-1 text-[9px] font-semibold text-indigo-600 bg-indigo-50 rounded-full px-1.5 py-0.5 max-w-full"><i data-lucide="graduation-cap" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">' + esc(c) + '</span></span>';
+      return '<span class="inline-flex items-center gap-1 text-[9px] font-semibold text-indigo-600 bg-indigo-50 rounded-full px-1.5 py-0.5 max-w-full"><i data-lucide="graduation-cap" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">' + esc(nomeClasse(c)) + '</span></span>';
     }).join('') + (arr.length > 2 ? '<span class="text-[9px] text-slate-400">+' + (arr.length - 2) + '</span>' : '') + '</span>';
   }
   // Contenuto cella DISCIPLINA (29/7): chip ambra, gemello di quello della classe
@@ -718,8 +761,8 @@
       : (color || 'text-slate-400 hover:text-indigo-500');
     var handler = (disabled || !onclick) ? '' : ' onclick="event.stopPropagation();' + onclick + '"';
     return '<button type="button"' + handler + (disabled ? ' disabled' : '') +
-      ' title="' + esc(tip) + '" class="inline-flex items-center rounded-lg p-1.5 transition ' + cls + '">' +
-      '<i data-lucide="' + icon + '" class="w-4 h-4"></i></button>';
+      ' title="' + esc(tip) + '" aria-label="' + esc(tip) + '" class="inline-flex items-center rounded-lg p-1.5 transition ' + cls + '">' +
+      '<i data-lucide="' + icon + '" class="w-4 h-4" aria-hidden="true"></i></button>';
   }
   // Cella TITOLO (bollino opzionale + sottotitolo).
   function titleTd(o) {
@@ -927,7 +970,8 @@
   }
   // Progetti localStorage privi di cartella su disco (per la barra "Riordina").
   function orphanProjects() {
-    return projectsRead().filter(function (p) {
+    if (typeof StorageManager !== 'undefined' && StorageManager.annuale) return [];
+    return progettiAttivi().filter(function (p) {
       var hasSnap = false; try { hasSnap = !!localStorage.getItem(p.id); } catch (e) { }
       return !p.vault && hasSnap;
     });
@@ -936,17 +980,21 @@
   // Merge disco↔localStorage + filtro "solo classe attiva". Ritorna [{v,p}].
   // Condiviso da Insegna e ELABORA (stessa fonte di verità = disco).
   function filterVaults(vaults) {
-    var projects = projectsRead();
+    var projects = progettiAttivi();
+    var esclusi = idArchiviati();
     var fc = FCore();
     var allow = allowedProjectIds();
     var allowSet = Array.isArray(allow) ? (function () { var s = {}; allow.forEach(function (i) { s[i] = 1; }); return s; })() : null;
     var acFolder = null;
-    if (readFilter() === 'active') { var ac = activeClass(); if (ac && ac.name && fc) acFolder = fc.mapClassFolder(ac.sede, ac.name); }
+    if (readFilter() === 'active') { var ac = activeClass(); if (ac && ac.name && fc) acFolder = fc.mapClassFolder(ac.sede, ac.name, ac.classDir); }
     var out = [];
     (vaults || []).forEach(function (v) {
+      if (esclusi.has(v.projectId)) return;
+      if (!_visibileAlProfilo(v.progetto)) return;
       var p = matchProjectToVault(projects, v);
       if (allowSet) {
-        var ok = (p && allowSet[p.id]) || (acFolder && _egualeNome(v.classDir, acFolder));
+        var ok = v.progetto ? v.progetto.tipo === 'classe' && v.progetto.destinatario === ac?.id
+          : (p && allowSet[p.id]) || (acFolder && _egualeNome(v.classDir, acFolder));
         if (!ok) return;
       }
       out.push({ v: v, p: p });
@@ -1025,10 +1073,13 @@
   function projBlockDisk(i) {
     return actIcon('play-circle', _t('rp_resume', 'Riprendi'), "window.MappAITeach.projOpen(" + i + ")", 'text-indigo-500 hover:text-indigo-700', false) +
       actIcon('qr-code', _t('lt_share_vault_qr', 'Condividi la cartella vault (QR)'), "window.MappAITeach.projQr(" + i + ")", 'text-green-600 hover:text-green-700', false) +
-      actIcon('folder', _t('lt_open_finder', 'Apri nel Finder'), "window.MappAITeach.projFinder(" + i + ")", null, false) +
+      actIcon('folder', _apriCartella(), "window.MappAITeach.projFinder(" + i + ")", null, false) +
       actIcon('trash-2', _t('rp_delete', 'Elimina'), "window.MappAITeach.projDelete(" + i + ")", 'text-slate-300 hover:text-red-500', false);
   }
-  function _projRec(i) { return _projVaults[i] || null; }
+  function _projRec(i) {
+    const rec = _projVaults[i];
+    return rec && _visibileAlProfilo(rec.v.progetto) ? rec : null;
+  }
   function projOpen(i) {
     var r = _projRec(i); if (!r) return;
     if (r.p && window.loadSavedProject) return window.loadSavedProject(r.p.id);
@@ -1041,8 +1092,9 @@
   }
   function projQr(i) {
     var r = _projRec(i); if (!r) return;
+    if (r.v.progetto?.tipo === 'allievo') return;
     var name = _nomeDi(r.v, r.p ? r.p.name : (r.v.rootNodeLabel || r.v.folderName));
-    if (window.MappAILive && window.MappAILive.shareVaultZipQr) window.MappAILive.shareVaultZipQr(r.v.folderName, name);
+    if (window.MappAILive && window.MappAILive.shareVaultZipQr) window.MappAILive.shareVaultZipQr(r.v.folderName, name, r.v.projectId);
     else toast(_t('lv_electron', 'Richiede l\'app desktop.'), 'warning');
   }
   function projDelete(i) {
@@ -1096,6 +1148,7 @@
     try {
       var info = await window.electronAPI.filesRootGet();
       var base = info && info.mapsBaseDir;
+      if (info?.projectsBaseDir) return;
       var all = [];
       try { all = (await window.electronAPI.getAllVaults()) || []; } catch (e) { all = []; }
       var projects = projectsRead();
@@ -1109,7 +1162,7 @@
         var snap = null; try { snap = JSON.parse(localStorage.getItem(p.id) || 'null'); } catch (e) { snap = null; }
         if (!snap || !snap.db || !snap.db.nodes || !snap.db.nodes.length) continue;
         var cls = (p.clsId && window.MappAIClasses && window.MappAIClasses.get) ? window.MappAIClasses.get(p.clsId) : null;
-        var classDir = (cls && cls.name) ? fc.mapClassFolder(cls.sede, cls.name) : null;
+        var classDir = (cls && cls.name) ? fc.mapClassFolder(cls.sede, cls.name, cls.classDir) : null;
         // Disciplina congelata sul progetto (29/7); se manca, e la classe ne insegna
         // una sola, quella. Con 2+ discipline e nessuna registrata NON si indovina:
         // il vault resta figlio diretto della classe.
@@ -1148,7 +1201,7 @@
 
   // Fallback senza Electron (browser statico): elenco dal solo localStorage.
   function renderProjectsLocal(body) {
-    var projects = projectsRead();
+    var projects = progettiAttivi().filter(p => _visibileAlProfilo(_personaleLocale(p)));
     var allow = allowedProjectIds();
     if (Array.isArray(allow)) { var set = {}; allow.forEach(function (i) { set[i] = 1; }); projects = projects.filter(function (p) { return set[p.id]; }); }
     if (!projects.length) {
@@ -1183,7 +1236,7 @@
     var hasVault = !!p.vault;
     return actIcon('play-circle', _t('rp_resume', 'Riprendi'), "window.loadSavedProject('" + p.id + "')", 'text-indigo-500 hover:text-indigo-700', false) +
       actIcon('qr-code', hasVault ? _t('lt_share_vault_qr', 'Condividi la cartella vault (QR)') : _t('lt_no_vault', 'Nessuna cartella vault su disco'), "window.MappAITeach.shareProjectZip('" + p.id + "')", 'text-green-600 hover:text-green-700', !hasVault) +
-      actIcon('folder', hasVault ? _t('lt_open_finder', 'Apri nel Finder') : _t('lt_no_vault', 'Nessuna cartella vault su disco'), "window.MappAITeach.openProjectFolder('" + p.id + "')", null, !hasVault) +
+      actIcon('folder', hasVault ? _apriCartella() : _t('lt_no_vault', 'Nessuna cartella vault su disco'), "window.MappAITeach.openProjectFolder('" + p.id + "')", null, !hasVault) +
       actIcon('trash-2', _t('rp_delete', 'Elimina'), "window.MappAITeach.deleteProject('" + p.id + "')", 'text-slate-300 hover:text-red-500', false);
   }
   function deleteProjectRow(id) {
@@ -1198,13 +1251,14 @@
   function openProjectFolder(id) {
     var p = projectsRead().find(function (x) { return x.id === id; });
     if (!p || !p.vault) { toast(_t('lt_no_vault', 'Nessuna cartella vault su disco'), 'warning'); return; }
-    if (window.electronAPI && window.electronAPI.openVaultFolder) window.electronAPI.openVaultFolder({ vaultName: p.vault });
+    if (window.electronAPI && window.electronAPI.openVaultFolder) window.electronAPI.openVaultFolder({ vaultName: p.vault, projectId: p.id });
     else toast(_t('fx_desktop', 'Disponibile solo nell\'app desktop.'), 'warning');
   }
   function shareProjectZip(id) {
     var p = projectsRead().find(function (x) { return x.id === id; });
     if (!p || !p.vault) { toast(_t('lt_no_vault', 'Nessuna cartella vault su disco'), 'warning'); return; }
-    if (window.MappAILive && window.MappAILive.shareVaultZipQr) window.MappAILive.shareVaultZipQr(p.vault, p.name);
+    if (p.studentDir) return;
+    if (window.MappAILive && window.MappAILive.shareVaultZipQr) window.MappAILive.shareVaultZipQr(p.vault, p.name, p.id);
     else toast(_t('lv_electron', 'Richiede l\'app desktop.'), 'warning');
   }
   function openMapsFolder() {
@@ -1293,7 +1347,7 @@
         title: d.title, titleTip: d.title, sub: d.mapName ? esc(d.mapName) : '',
         cls: classCell(d.cls), disc: d.disc || discOfMap(d.mapName, d.projectId), date: dateCell(d.date),
         block: actIcon('printer', _t('lt_qp_open_file', 'Apri il file (stampa dal visualizzatore)'), "window.MappAITeach.openDiskFile(" + jsArg(d.id) + ")", 'text-indigo-500 hover:text-indigo-700', false) +
-          actIcon('folder', _t('lt_open_finder', 'Apri nel Finder'), "window.MappAITeach.openDiskFile(" + jsArg(d.id) + ")", null, false) +
+          actIcon('folder', _apriCartella(), "window.MappAITeach.openDiskFile(" + jsArg(d.id) + ")", null, false) +
           actIcon('trash-2', _t('lt_file_delete', 'Sposta il file nel Cestino'), "window.MappAITeach.deleteDiskFile(" + jsArg(d.id) + ")", 'text-slate-300 hover:text-red-500', false),
         onClick: "window.MappAITeach.openDiskFile(" + jsArg(d.id) + ")"
       });
@@ -1428,7 +1482,7 @@
       var dk = _diskKind(d.title);
       var block =
         actIcon('play-circle', _t('lt_open', 'Apri'), "window.MappAITeach.openDiskFile(" + jsArg(d.id) + ")", 'text-indigo-500 hover:text-indigo-700', false) +
-        actIcon('folder', _t('lt_open_finder', 'Apri nel Finder'), "window.MappAITeach.openDiskFile(" + jsArg(d.id) + ")", null, false) +
+        actIcon('folder', _apriCartella(), "window.MappAITeach.openDiskFile(" + jsArg(d.id) + ")", null, false) +
         actIcon('trash-2', _t('lt_file_delete', 'Sposta il file nel Cestino'), "window.MappAITeach.deleteDiskFile(" + jsArg(d.id) + ")", 'text-slate-300 hover:text-red-500', false);
       return fileRow({
         tipo: tipoCell(dk.icon, dk.label, dk.label),
@@ -1574,7 +1628,7 @@
         }).join('')
       : '<span class="text-[10px] text-slate-400 italic">' + esc(_t('lt_no_report', 'Nessun report')) + '</span>';
     var folderBtn = r.dir
-      ? actIcon('folder', _t('lt_open_finder', 'Apri nel Finder'), "window.MappAITeach.openActivityFolder(" + jsArg(encodeURIComponent(r.dir)) + ")", null, false)
+      ? actIcon('folder', _apriCartella(), "window.MappAITeach.openActivityFolder(" + jsArg(encodeURIComponent(r.dir)) + ")", null, false)
       : '';
     return actTableRow({
       tipo: tipoCell(icon, typeLbl, typeLbl),
@@ -1645,26 +1699,26 @@
   function MM() { return window.MappAIModal; }
 
   // Step 1: scelta classe. cb(cls|null) — null = "senza classe".
-  function pickClass(cb) {
+  function pickClass(cb, obbligatoria) {
     if (!MM()) return;
     var classes = classList();
     var sezioni = classes.length
       ? [{
         voci: classes.map(function (c) {
           return {
-            id: 'cls-' + c.id, etichetta: c.name, icona: 'graduation-cap',
+            id: 'cls-' + c.id, etichetta: window.MappAIAccesso?.etichettaClasse?.(c, classes) ?? c.name, icona: 'graduation-cap',
             sotto: [c.grade, c.system].filter(Boolean).join(' · ')
           };
         })
       }]
       : [{
-        testo: _t('lt_no_classes', 'Non hai ancora creato classi. Creane una per tarare le attività, oppure continua senza classe.'),
+        testo: obbligatoria ? 'Crea una classe per scegliere i suoi quiz.' : _t('lt_no_classes', 'Non hai ancora creato classi. Creane una per tarare le attività, oppure continua senza classe.'),
         azioni: [{ id: 'nuova', etichetta: _t('lt_create_class', 'Crea una classe'), ruolo: 'primario', icona: 'plus' }]
       }];
     MM().open({
       titolo: _t('lt_pick_class', 'Scegli la classe'), icona: 'users', taglia: 's',
       invio: false, sezioni: sezioni,
-      azioni: [{ id: 'senza', etichetta: _t('lt_without_class', 'Continua senza classe') }]
+      azioni: obbligatoria ? [] : [{ id: 'senza', etichetta: _t('lt_without_class', 'Continua senza classe') }]
     }).then(function (r) {
       if (!r) return;                                   // ESC o velo: non si prosegue
       if (r.azione === 'senza') return cb(null);
@@ -1907,17 +1961,14 @@
      vault → il materiale scelto nella tela, con la sua barra.
      Kill-switch `mappai_teach_console='0'` → landing storica a tre sezioni.
      ═══════════════════════════════════════════════════════════════════════════ */
-  var _cons = { voce: '', mat: null, materiali: null, mappe: null, sessioni: null, report: null, stampabili: null, lavLogin: '', lavRete: '' };
+  var _cons = { voce: '', mat: null, materiali: null, mappe: null, report: null, liveMappa: '' };
   /* Le viste della classe che la console ospita nella tela: id della voce →
      contenitore che la landing riempie già. Una sola fonte, così la console non
      può puntare a una sezione che non esiste. */
-  /* `dentro`: la vista non sta nella barra, si apre da un bottone della vista
-     indicata, che resta accesa (26/9, Giacomo: «Lavagna» esce dalla barra ed
-     entra in «Attività LIVE» come «Mappa LIVE»). */
+  /* 0139 (Giacomo, 29/10): una vista sola, «Attività LIVE», e solo con una mappa scelta (`_cons.liveMappa`).
+     Via «Stampabili» (i materiali della mappa li mostra già la mappa scelta) e «Mappa LIVE» (parte dall'hub). */
   var VISTE_CLASSE = [
-    { id: 'lavagna', icona: 'presentation', chiave: 'lt_v_lavagna', testo: 'Mappa LIVE', dentro: 'live' },
-    { id: 'live', icona: 'radio', chiave: 'lt_v_live', testo: 'Attività LIVE' },
-    { id: 'stampabili', icona: 'printer', chiave: 'lt_v_stampabili', testo: 'Stampabili' }
+    { id: 'live', icona: 'radio', chiave: 'lt_v_live', testo: 'Attività LIVE' }
   ];
   function _vistaClasse(id) { return VISTE_CLASSE.find(function (v) { return v.id === id; }) || null; }
 
@@ -1956,8 +2007,10 @@
      localStorage e cercavo il vault per `p.vault`, che le mappe più vecchie non
      hanno — mentre INSEGNA legge il disco, che è la fonte di verità (§ auto-vault).
      Qui si fa lo stesso: si elencano i vault e si aggancia il progetto se c'è. */
-  function _consMappe() {
-    return _cons.mappe || [];
+  // La console conserva l'inventario. Cambiare profilo dalla briciola
+  // ridisegna la vista senza una nuova lettura del disco.
+  function _consMappe(lista = _cons.mappe) {
+    return (lista || []).filter(m => _visibileAlProfilo(m.v ? m.v.progetto : _personaleLocale(m.p)));
   }
   /* 0094 (ADR 0021): il nome di un progetto è il nome della sua CARTELLA, letto dal
      disco. Con `mappai_nome_da_cartella` = '0' il ripiego di prima (il titolo). */
@@ -1965,6 +2018,7 @@
     try { return !!(window.MappAINomeCartellaCore && MappAINomeCartellaCore.acceso(window.localStorage)); } catch (e) { return false; }
   }
   function _nomeDi(v, ripiego) {
+    if (v?.progetto) return v.progetto.titolo;
     return (_nomeDaCartella() && v && v.folderName) ? v.folderName : ripiego;
   }
   /* la descrizione di un progetto della lista per «Rinomina…» (mappai-rinomina.js); dallo
@@ -1975,7 +2029,7 @@
   }
   function _perProgetto(m) {
     if (!m || !m.v || !m.v.fullPath) return null;
-    return { vaultPath: m.v.fullPath, nome: m.v.folderName, titolo: m.v.rootNodeLabel || '',
+    return { vaultPath: m.v.fullPath, nome: m.v.progetto?.titolo || m.v.folderName, titolo: m.v.rootNodeLabel || '',
       projectId: m.v.projectId || null, idRiga: m.p ? m.p.id : null, lettura: _letturaDi(m) };
   }
   /* «Rinomina…» dalla briciola o dal tasto destro; al ritorno la selezione segue
@@ -1988,6 +2042,7 @@
   }
   function _consDopoRinomina(m, res) {
     if (res && res.fullPath && m && m.v && _cons.voce === 'v:' + m.v.fullPath) _cons.voce = 'v:' + res.fullPath;
+    if (res && res.fullPath && m && m.v && _cons.liveMappa === 'v:' + m.v.fullPath) _cons.liveMappa = 'v:' + res.fullPath;   // 0139
   }
   /* la seconda riga di una voce col nome dato dall'app (S4 del packet, lotto E) */
   function _proposta(m) {
@@ -1997,18 +2052,22 @@
       return MappAINomeCartellaCore.nomeProposto(m.v.folderName, m.v.rootNodeLabel, FCp && FCp.vaultFolderName) || '';
     } catch (e) { return ''; }
   }
-  function _consCaricaMappe() {
+  function _consCaricaMappe(conIconeChat) {
     var api = window.electronAPI;
-    var projects = projectsRead();
+    if (window.MappAIClasses?.loaded === false && window.MappAIClasses.pronto) {
+      return window.MappAIClasses.pronto.then(() => _consCaricaMappe(conIconeChat));
+    }
+    var projects = progettiAttivi();
     if (!api || !api.getAllVaults) {
       // browser statico: restano i soli progetti salvati
       return Promise.resolve(projects.map(function (p) {
         return { id: 'p:' + p.id, nome: p.name, type: p.type, p: p, v: null, cls: p.cls || '', disc: p.disc || '' };
       }));
     }
-    return api.getAllVaults().then(function (all) {
+    return api.getAllVaults().then(async function (all) {
       _segnaGeneri(all);
-      return (all || []).map(function (v) {
+      var esclusi = idArchiviati();
+      var mappe = (all || []).filter(v => !esclusi.has(v.projectId)).map(function (v) {
         var p = matchProjectToVault(projects, v);
         return {
           id: p ? 'p:' + p.id : 'v:' + v.fullPath,
@@ -2039,11 +2098,19 @@
              profilo: la classe di un collega non è una classe sua, e la mappa
              va trattata come GENERICA invece di restare invisibile (vedi
              `_filtraContesto`). */
-          cls: (p && p.cls) || prettyClass(v.classDir || '') || (v.classeDichiarata || ''),
-          disc: (p && p.disc) || prettyClass(v.discDir || '') || (v.materiaDichiarata || ''),
-          daFuori: !v.classDir && !!(v.classeDichiarata || v.materiaDichiarata)
+          cls: v.progetto ? v.progetto.classe : (p && p.cls) || prettyClass(v.classDir || '') || (v.classeDichiarata || ''),
+          disc: v.progetto ? v.progetto.materia : (p && p.disc) || prettyClass(v.discDir || '') || (v.materiaDichiarata || ''),
+          daFuori: !v.progetto && !v.classDir && !!(v.classeDichiarata || v.materiaDichiarata)
         };
       });
+      if (conIconeChat !== false && window.MappAIIconeMaterialiChat) {
+        for (var m of mappe) {
+          if (m.v.extractionMode === 'materiali-chat') {
+            m.materialiChat = await window.MappAIIconeMaterialiChat.leggiProgetto(api, m.v);
+          }
+        }
+      }
+      return mappe;
     }).catch(function () { return []; });
   }
   /* Il chip NON è un filtro cosmetico: è il contesto della console, e la colonna
@@ -2083,7 +2150,8 @@
     var cls = _consClasse(), mat = _consMateria();
     return (list || []).filter(function (m) {
       var v = _comeLaVedo(m);
-      if (cls && normName(v.cls) !== normName(cls.name)) return false;
+      if (cls && (m.v?.progetto ? m.v.progetto.tipo !== 'classe' || m.v.progetto.destinatario !== cls.id
+        : normName(v.cls) !== normName(cls.name))) return false;
       if (mat && normName(v.disc) !== normName(mat)) return false;
       return true;
     });
@@ -2094,9 +2162,34 @@
   function _letturaDi(x) {
     return !!x && ((x.v && x.v.extractionMode === 'lettura') || (x.p && x.p.type === 'lettura'));
   }
+  // La destinazione è della singola riga, anche quando il filtro allievo
+  // mostra insieme il progetto di classe e una copia con lo stesso titolo.
+  function classeVoceProgetto(m) {
+    const progetto = m.v ? m.v.progetto : _personaleLocale(m.p);
+    if (progetto) {
+      if (progetto.tipo === 'allievo') return 'mm-nav__v--personale';
+      return progetto.tipo === 'classe' ? 'mm-nav__v--classe' : '';
+    }
+    // Senza indice annuale, come per i filtri, una classe sconosciuta è generica.
+    if (m.v?.studentDir) return 'mm-nav__v--personale';
+    return m.cls && _comeLaVedo(m).cls ? 'mm-nav__v--classe' : '';
+  }
+  // La stessa legenda per la sidebar di INSEGNA e i progetti recenti di CABINA.
+  function iconaProgetto(x) {
+    if (x.v?.extractionMode === 'materiali-chat') return x.materialiChat?.icona || 'folder';
+    if (_letturaDi(x)) return 'book-open';
+    if (x.dossier) return 'image';
+    return x.type === 'kg' ? 'network' : 'map';
+  }
   function _consMappaScelta() {
     if (!_cons.voce) return null;
     return _consMappe().find(function (m) { return m.id === _cons.voce; }) || null;
+  }
+  /* 0139: la mappa di «Al volo» — l'ultima scelta nella colonna, che resta passando ad «Attività LIVE».
+     Fra le mappe visibili: se il filtro la nasconde, «Al volo» sparisce con lei. */
+  function _consMappaLive() {
+    if (!_cons.liveMappa) return null;
+    return _consFiltrate().find(function (m) { return m.id === _cons.liveMappa; }) || null;
   }
 
   /* ── LO SCAMBIO CON MAPPAI STUDENTE (7/9) ─────────────────────────────────
@@ -2216,7 +2309,8 @@
         return (res.files || []).map(function (f) {
           var id = 'disk:' + f.relPath;
           _diskCache[id] = { vaultPath: m.v.fullPath, relPath: f.relPath };
-          return { id: id, name: f.name, date: f.mtime };
+          var documento = m.materialiChat && m.materialiChat.documenti[f.relPath];
+          return { id: id, name: f.name, date: f.mtime, documentoChat: documento };
         });
       }).catch(function () { return []; })
       : Promise.resolve([]);
@@ -2244,9 +2338,13 @@
       arch = arch.filter(function (a) { return !sulDisco[_chiaveDoc(a.titolo, a.tipo)]; });
       var tutti = arch.concat(disk.map(function (f) {
         var dk = _diskKind(f.name);
+        var doc = f.documentoChat;
+        var simbolo = doc && window.MappAIIconeMaterialiChat.icona(doc.formato);
         return {
-          id: f.id, archivio: false, titolo: f.name, icona: dk.icon,
-          data: f.date, tipo: dk.label, dati: !!dk.dati, voce: !!dk.voce,
+          id: f.id, archivio: false, titolo: (doc && doc.titolo) || f.name, icona: simbolo || dk.icon,
+          iconaChat: simbolo, data: f.date, tipo: doc && doc.formato === 'open' ? 'Domande aperte' : dk.label,
+          dati: !!dk.dati, voce: !!dk.voce,
+          formato: /\.pdf$/i.test(f.name) ? 'PDF' : '',
           qr: /\.html?$/i.test(f.name),
           // un file sul disco eredita classe e materia dalla mappa che lo contiene
           cls: m.cls || '', disc: m.disc || ''
@@ -2264,10 +2362,8 @@
      colonne che si ordinano e si allargano come nel resto della console, e i
      file di lavoro (.json) chiusi in fondo. */
   var GRUPPI_MAT = [
-    /* Un gruppo solo per le due nature della sintesi — l'editabile e la copia
-       con la voce — perché per chi guarda sono lo stesso materiale. A separarle
-       è la CONSOLE, non l'elenco: INSEGNA mostra solo quella con la voce,
-       ELABORA solo l'editabile (vedi `_natura`). */
+    /* La sintesi ha un solo gruppo. filtraSintesi separa l'originale
+       modificabile dalle copie da consegnare, PDF e sintesi con voce. */
     { id: 'sintesi', chiave: 'lt_g_sintesi', testo: 'Sintesi', tipi: ['Sintesi', 'Sintesi con voce'] },
     { id: 'fogli', chiave: 'lt_g_fogli', testo: 'Fogli dei nodi', tipi: ['Foglio nodi'] },
     /* elenco suo: finché non c'era, i file della catena finivano in «Altri
@@ -2317,7 +2413,7 @@
      Mostrarli entrambi ovunque significherebbe due righe che si somigliano e
      nessun modo di sapere dal nome quale serve. Quindi ognuna delle due console
      mostra la natura che le compete:
-       · INSEGNA  → solo quella CON LA VOCE: lì si consegna e si stampa;
+       · INSEGNA  → la copia CON LA VOCE e i PDF salvati nel progetto;
        · ELABORA  → solo l'EDITABILE: lì si corregge, e il file da 8 MB non si
                     apre nell'editor.
      ⚠️ Il filtro vale SOLO sulle sintesi. Ogni altro materiale (quiz, fogli,
@@ -2333,6 +2429,7 @@
       /* Le voci d'ARCHIVIO non sono file e non hanno una natura: sono la
          sorgente che si corregge, quindi appartengono a ELABORA. */
       if (m.archivio) return dove === 'elabora';
+      if (m.formato === 'PDF') return dove === 'insegna';
       return dove === 'insegna' ? !!m.voce : !m.voce;
     });
   }
@@ -2350,14 +2447,21 @@
      gruppo: gli elenchi stanno impilati, e se ognuno prendesse la sua misura le
      colonne non si allineerebbero da una tabella all'altra. */
   function _larghezzaComandi(lista, dove) {
-    var n = (lista || []).reduce(function (max, m) {
+    function spazio(n, pdf) {
+      return n * 34 + (n - 1) * 4 + 24 + (pdf ? 80 : 0);
+    }
+    /* In entrambe le console riserviamo almeno lo spazio dei tre comandi
+       di un PDF, compresa la tendina. Così le colonne restano allineate. */
+    var spazioPdf = spazio(3, true);
+    var px = (lista || []).reduce(function (max, m) {
       var q = 0;
       if (m.clonabile && dove === 'elabora') q++;
-      if (!m.archivio && _diskCache[m.id] && dove !== 'elabora') q += 3;   /* stampa + scarica + cartella */
+      var file = !m.archivio && dove !== 'elabora' && _diskCache[m.id];
+      if (file) q += 3;   /* stampa + scarica + cartella */
       if (m.clone) q++;                                                    /* cestino */
-      return Math.max(max, q);
-    }, 1);
-    return (n * 34 + (n - 1) * 4 + 24) + 'px';
+      return Math.max(max, spazio(q, file && _consTipo(file.relPath).mime === 'application/pdf'));
+    }, spazioPdf);
+    return px + 'px';
   }
 
   /* `dove` = quale console sta chiedendo gli elenchi ('insegna' | 'elabora').
@@ -2486,9 +2590,10 @@
         id: 'g:' + g.id, titolo: _t(g.chiave, g.testo), chiusa: !!g.chiusa,
         colonne: colonne,
         righe: righe.map(function (m) {
-          var celle = [m.titolo, _formatoMateriale(m)];
+          var nome = m.iconaChat ? { testo: m.titolo, icona: m.iconaChat } : m.titolo;
+          var celle = [nome, _formatoMateriale(m)];
           if (conMappa) celle.push(m.mappa || '—');
-          if (conClasse) celle.push(m.cls || '—');
+          if (conClasse) celle.push(nomeClasse(m.cls) || '—');
           if (conMateria) celle.push(m.disc || '—');
           celle.push(m.data ? fmtDate(m.data) : '—');
           /* «Nel Finder» prima del cestino: si arriva al file vero senza passare
@@ -2506,18 +2611,19 @@
              comparire due icone su alcune righe di ELABORA e nessuna sulle
              altre, che a occhio si legge come un difetto. */
           if (!m.archivio && _diskCache[m.id] && dove !== 'elabora') {
+            var pdf = _consTipo(_diskCache[m.id].relPath).mime === 'application/pdf';
             /* La STAMPA per prima: è il gesto per cui questo elenco esiste. */
             az.push({
               id: 'st:' + m.id, icona: 'printer', ruolo: 'quieto', soloIcona: true,
-              etichetta: _t('lt_print', 'Stampa')
+              etichetta: _t('lt_print', 'Stampa') + ' · ' + m.titolo
             });
             az.push({
-              id: 'dl:' + m.id, icona: 'download', ruolo: 'quieto', soloIcona: true,
-              etichetta: _t('lt_dl', 'Scarica una copia')
+              id: 'dl:' + m.id, icona: pdf ? '' : 'download', ruolo: 'quieto', soloIcona: !pdf,
+              menuPdf: pdf, etichetta: pdf ? 'PDF' : _t('lt_dl', 'Scarica una copia')
             });
             az.push({
               id: 'fnd:' + m.id, icona: 'folder-open', ruolo: 'quieto', soloIcona: true,
-              etichetta: _t('lt_open_finder', 'Apri nel Finder')
+              etichetta: _apriCartella()
             });
           }
           /* ⚠️ NIENTE CESTINO SULL'ORIGINALE (decisione di Giacomo, 11/8/26).
@@ -2564,6 +2670,12 @@
     }).filter(Boolean);
   }
 
+  function _statoMateriali() {
+    if (_cons.materiali === null) return _t('lt_cons_carico_mat', 'Cerco i materiali di questa mappa…');
+    if (_cons.materiali.length) return _t('lt_cons_solo_sorgenti', 'I materiali modificabili sono in ELABORA. Per vedere qui un PDF, apri il materiale in ELABORA e scegli PDF → Salva.');
+    return _t('lt_cons_senza_documenti', 'Nessun documento pronto per questo progetto.');
+  }
+
   /* La vista «mappa scelta» a BENTO (flag mappai_console_bento_app): il D1
      dell'officina in produzione. Riga 1 = i comandi (forma `azione`), riga 2 =
      box `materiali` (le stesse `tabelle` del motore, IMPILATE in una colonna:
@@ -2572,7 +2684,7 @@
      ⚠️ PUNTO FERMO (Giacomo, 13/8): questa forma resta. I comandi sono
      Mappa · (Proietta) · Allievi · QR · Cartella («Elabora» tolto il 17/9);
      le tabelle non tornano su due colonne. */
-  function _consBentoMappa(s, p) {
+  function _consBentoMappa(s, p, vuoto) {
     var soloKg = p.type === 'kg';
     var gen = _letturaDi(p) ? 'book-open' : p.dossier ? 'image' : (soloKg ? 'network' : 'git-merge');   /* icona del genere, come la sidebar */
     /* PROIETTA (20/8): la lezione sulla fonte — l'immagine grande, e accanto la
@@ -2589,6 +2701,7 @@
       ? { id: 'apri', et: _t('lt_cons_apri_lettura', 'Lettura'), forma: 'azione', icona: gen, aiuto: _t('lt_cons_tip_apri_lettura', 'Apre la lettura in ELABORA.') }
       : { id: 'apri', et: _t('lt_cons_apri_mappa', 'Mappa'), forma: 'azione', icona: gen, aiuto: _t('lt_cons_tip_apri', 'Apre la visualizzazione della mappa.') };
     var az = [primo === 'proietta' ? proietta : apri];
+    if (window.MappAICatalogoCartoncini) az.push(comandoCartoncini(), comandoRisultatiCartoncini());
     if (p.dossier && primo !== 'proietta') az.push(proietta);
     /* «Elabora» tolto dai comandi della mappa (Giacomo, 17/9): ELABORA resta dal suo segmento. */
     /* «Allievi» (Giacomo, 17/9): UN clic, subito il QR del progetto per MappAI studente —
@@ -2598,14 +2711,11 @@
     /* 0122 lotto 4c (Giacomo, 22/10): «'Vault su iPad'=icona QR e 'Invia file'= aeroplano di carta» — erano scambiate */
     az.push({ id: 'qr', et: _t('lt_cons_qr_btn', 'Invia file'), forma: 'azione', icona: 'send', chiude: false, aiuto: _t('lt_cons_tip_qr', 'Invia un file via QR ai telefoni degli allievi. Per mandare tutto il vault all\'iPad usa «Vault su iPad».') });
     az.push({ id: 'cartella', et: _t('lt_cons_cartella', 'Cartella'), forma: 'azione', icona: 'folder', chiude: false, aiuto: _t('lt_cons_tip_folder', 'Apre la cartella del vault nel Finder.') });
-    var vuoto = _cons.materiali === null
-      ? _t('lt_cons_carico_mat', 'Cerco i materiali di questa mappa…')
-      : _t('lt_no_materials', 'Nessun materiale archiviato. Genera una Sintesi, un Dossier, un Foglio nodi o una Timeline: compariranno qui.');
     s.bento = [
       {
         id: 'mappa-azioni', nuda: true, span: 4, altezza: 145,
         stile: { bg: 'transparent', testo: '#404040', bordoPx: 0 },
-        bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#41e6aa', hoverTesto: '#0b0b0b' },
+        bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#6ee7b7', hoverTesto: '#0b0b0b' },
         layout: { colonneVoci: az.length },
         voci: az
       },
@@ -2631,7 +2741,7 @@
     var progetti = _consFiltrate();
     var p = _consMappaScelta();
 
-    var nav = [{ gruppo: _t('lt_cons_mappe', 'Mappe') }];
+    var nav = [{ id: 'g:prog', gruppo: _t('lt_cons_mappe', 'Mappe') }];
     if (_cons.mappe === null) {
       nav.push({ id: 'vuoto', etichetta: _t('lt_cons_cerco', 'Cerco le mappe…'), icona: 'loader' });
     } else if (!progetti.length) {
@@ -2640,11 +2750,12 @@
       progetti.forEach(function (x) {
         nav.push({
           id: x.id, etichetta: x.nome, attiva: _cons.voce === x.id,
+          classe: classeVoceProgetto(x),
           /* stessa icona della sidebar di ELABORA (Giacomo, 20/8): MindMap =
              `map` — `git-merge` restava da prima che le due console si
              allineassero, e due sidebar con due glifi per lo stesso genere
              sono due alfabeti da imparare */
-          icona: _letturaDi(x) ? 'book-open' : x.dossier ? 'image' : (x.type === 'kg' ? 'network' : 'map'),
+          icona: iconaProgetto(x),
           /* «NUOVO» = generato in questa sessione e mai ancora aperto. La lista
              è la stessa di ELABORA (`MappAIGen`): il bollino sparisce dai due
              elenchi insieme, al primo clic. */
@@ -2659,12 +2770,13 @@
        stava il suo codice). */
     /* «Al volo» e non più «Materiali» (26/9): la chiave vecchia resta al
        riquadro dei materiali della mappa, che materiali lo sono davvero */
-    nav.push({ gruppo: _t('lt_cons_al_volo_gr', 'Al volo') });
-    var vistaOra = _vistaClasse(_cons.voce);
-    VISTE_CLASSE.forEach(function (v) {
-      if (v.dentro) return;
-      nav.push({ id: v.id, etichetta: _t(v.chiave, v.testo), icona: v.icona, attiva: _cons.voce === v.id || !!(vistaOra && vistaOra.dentro === v.id) });
-    });
+    /* 0139: «Al volo» solo con una mappa scelta — le attività partono sempre da un progetto */
+    if (_consMappaLive()) {
+      nav.push({ gruppo: _t('lt_cons_al_volo_gr', 'Al volo') });
+      VISTE_CLASSE.forEach(function (v) {
+        nav.push({ id: v.id, etichetta: _t(v.chiave, v.testo), icona: v.icona, attiva: _cons.voce === v.id });
+      });
+    }
 
     var s = {
       titolo: _t('ui_landing_teach', 'Insegna'),
@@ -2673,7 +2785,7 @@
       /* col cablaggio bento il chip sparisce: il contesto classe·materia vive nel
          percorso (Cosa · A chi? · Materia), montato dopo il render da `montaCascata` */
       contesto: _bentoApp() ? [] : [
-        { id: 'classe', icona: 'graduation-cap', vuoto: !cls, etichetta: cls ? cls.name : _t('lt_cons_classe_vuota', 'Classe') },
+        { id: 'classe', icona: 'graduation-cap', vuoto: !cls, etichetta: cls ? nomeClasse(cls.name) : _t('lt_cons_classe_vuota', 'Classe') },
         { id: 'materia', icona: 'book-open', vuoto: !mat, etichetta: mat || _t('lt_cons_materia_vuota', 'Materia') }
       ],
       nav: nav,
@@ -2695,9 +2807,9 @@
         id: 'barra', colonna: 'barra',
         azioni: [
           { id: 'ind', etichetta: _t('lt_cons_indietro', 'Indietro'), icona: 'arrow-left', chiude: false },
-          { id: 'stampa', etichetta: _t('lt_cons_stampa', 'Stampa'), icona: 'printer', ruolo: 'primario', chiude: false },
+          { id: 'stampa', etichetta: _t('lt_cons_stampa', 'Stampa'), icona: 'printer', soloIcona: true, ruolo: 'secondario', chiude: false },
           { id: 'qr', etichetta: _t('lt_cons_qr', 'Condividi (QR)'), icona: 'qr-code', chiude: false },
-          { id: 'finder', etichetta: _t('lt_open_finder', 'Apri nel Finder'), icona: 'folder', chiude: false }
+          { id: 'finder', etichetta: _apriCartella(), icona: 'folder', chiude: false }
         ]
       });
       s.tela = { id: 'doc', segnaposto: _t('lt_cons_carico', 'Apro il materiale…') };
@@ -2707,15 +2819,17 @@
     /* ② una mappa scelta: i suoi materiali, e gli avvii rapidi che prima
        stavano in fondo alla landing senza sapere di quale mappa parlassero. */
     if (p) {
-      s.sottotitolo = p.nome + (cls ? ' · ' + cls.name : '');
+      s.sottotitolo = p.nome + (cls ? ' · ' + nomeClasse(cls.name) : '');
       /* Col cablaggio bento la vista «mappa scelta» diventa il D1 dell'officina:
          una riga di comandi (Mappa · Allievi · QR · Cartella) al posto del
          banner, e i materiali a due colonne. Il ramo storico resta sotto. */
-      if (_bentoApp()) { _consBentoMappa(s, p); return s; }
+      var statoMateriali = _statoMateriali();
+      if (_bentoApp()) { _consBentoMappa(s, p, statoMateriali); return s; }
       /* UNA riga di comandi, senza riquadro: aprire la mappa, la sua cartella,
          elaborarla e lanciarci sopra un'attività sono la stessa famiglia di
          gesti (spezzarli in due riquadri grigi li faceva sembrare due decisioni
-         diverse). «Studio attivo» e «Lavagna» qui avviano un'attività NUOVA. */
+         diverse). 0139: «Studio attivo» e «Lavagna» non ci sono più: le attività
+         partono da «Al volo › Attività LIVE». */
       /* ELABORA lavora solo sulle MindMap (`MappAIElabora.hasMap`): su un
          Knowledge Graph il suo empty-state finisce dentro la landing, che in
          quel momento è nascosta dietro la mappa — il bottone sembrava aprire la
@@ -2733,44 +2847,24 @@
       if (p.dossier && primo2 !== 'proietta') azioni.push({ id: 'proietta', etichetta: _t('lt_cons_proietta', 'Proietta'), icona: 'presentation', chiude: false });
       var soloKg = p.type === 'kg';
       if (!soloKg) azioni.push({ id: 'elabora', etichetta: _t('lt_cons_elabora', 'Elabora'), icona: 'wand-2' });
-      azioni.push({ id: 'live', etichetta: _t('ui_qs_live', 'Studio attivo'), icona: 'radio' });
-      azioni.push({ id: 'collab', etichetta: _t('ui_qs_collab', 'Lavagna'), icona: 'presentation' });
       s.sezioni.push({
         id: 'comandi', nuda: true, azioni: azioni,
         sotto: soloKg ? _t('lt_cons_no_elab', 'ELABORA lavora sulle MindMap: questa è un Knowledge Graph.') : ''
       });
-      if (_cons.materiali === null) {
-        s.sezioni.push({ id: 'attesa', nuda: true, testo: _t('lt_cons_carico_mat', 'Cerco i materiali di questa mappa…') });
-      } else if (!_cons.materiali.length) {
-        s.sezioni.push({
-          id: 'vuoti', nuda: true,
-          testo: _t('lt_no_materials', 'Nessun materiale archiviato. Genera una Sintesi, un Dossier, un Foglio nodi o una Timeline: compariranno qui.')
-        });
-      } else {
-        s.tabelle = _consTabelleMateriali();
-        /* Il filtro delle voci d'archivio cartacee (13/8) può svuotare TUTTE
-           le tabelle pur con materiali in lista (mappa senza vault, solo fogli
-           generati): senza questo ramo l'area resterebbe BIANCA, che si legge
-           come un difetto — si dice invece che qui non c'è niente. */
-        if (!s.tabelle.length) {
-          s.tabelle = undefined;
-          s.sezioni.push({
-            id: 'vuoti', nuda: true,
-            testo: _t('lt_no_materials', 'Nessun materiale archiviato. Genera una Sintesi, un Dossier, un Foglio nodi o una Timeline: compariranno qui.')
-          });
-        }
-      }
+      var documenti = _consTabelleMateriali();
+      if (documenti.length) s.tabelle = documenti;
+      else s.sezioni.push({
+        id: _cons.materiali === null ? 'attesa' : 'vuoti', nuda: true, testo: statoMateriali
+      });
       return s;
     }
 
     /* ③ le viste della classe: qui il motore non sa disegnare (sono le tabelle
        che la landing già produce), quindi la tela le ospita così come sono. */
-    var vista = _vistaClasse(_cons.voce);
-    if (vista) {
-      s.sottotitolo = _t(vista.chiave, vista.testo) + ' · ' + (cls ? cls.name : _t('lt_cons_tutte', 'Tutte le classi'));
-      if (vista.id === 'lavagna') _vistaLavagna(s, cls);
-      else if (vista.id === 'live') _vistaLive(s);
-      else _vistaStampabili(s);
+    var vista = _vistaClasse(_cons.voce), mLive = _consMappaLive();
+    if (vista && mLive) {
+      s.sottotitolo = _t(vista.chiave, vista.testo) + ' · ' + mLive.nome;
+      _vistaLive(s, mLive);
       return s;
     }
 
@@ -2779,9 +2873,14 @@
        «Da dove si comincia» era testo di corollario che Giacomo ha chiesto di
        togliere. Il ramo storico lo mantiene. */
     s.sottotitolo = cls
-      ? cls.name + (mat ? ' · ' + mat : '') + ' · ' + progetti.length + ' ' + _t('lt_cons_mappe_min', 'mappe')
+      ? nomeClasse(cls.name) + (mat ? ' · ' + mat : '') + ' · ' + progetti.length + ' ' + _t('lt_cons_mappe_min', 'mappe')
       : _t('lt_cons_scegli_classe', 'Scegli una classe per restringere le mappe');
-    if (!_bentoApp()) {
+    if (_bentoApp()) {
+      s.bento = [{ id: 'cartoncini', nuda: true, span: 2, layout: { colonneVoci: 2 },
+        stile: { bg: 'transparent', testo: 'var(--man-su-verde)', bordoPx: 0 },
+        bottoni: { bg: 'var(--man-verde)', testo: 'var(--man-su-verde)' },
+        voci: [comandoCartoncini(), comandoRisultatiCartoncini()] }];
+    } else {
       s.sezioni.push({
         id: 'intro', titolo: _t('lt_cons_dainiziare', 'Da dove si comincia'),
         testo: _t('lt_cons_intro', 'Scegli una mappa nella colonna: sotto compaiono i materiali del suo vault — sintesi, quiz, fogli, fonte originale — e ognuno si apre qui dentro, pronto da stampare o da condividere via QR.')
@@ -2792,7 +2891,7 @@
 
   /* Tutte le tabelle dell'area console partono COLLASSATE (Giacomo, 8/8): il
      docente apre il genere che gli serve invece di scorrere sei elenchi già
-     aperti. Vale per OGNI vista (materiali, Live, Lavagna, Stampabili) perché
+     aperti. Vale per OGNI vista (materiali, Attività LIVE) perché
      filtra lo schema quando lo si apre/ridisegna, non dentro ogni produttore.
      Solo le tabelle con titolo si collassano (senza, non c'è su cosa cliccare). */
   function _consChiuse() {
@@ -2801,141 +2900,65 @@
     return sc;
   }
 
-  /* ── Le tre viste della colonna «Materiali» ──────────────────────────────
-     Prima clonavano l'innerHTML delle sezioni della landing dentro la tela:
-     funzionava, ma erano tabelle di un'altra pagina prestate a questa — senza
-     ordinamento, senza colonne regolabili, e legate a contenitori che potevano
-     non esistere. Ora sono schemi veri del motore. */
+  /* ── La vista «Attività LIVE» della mappa scelta (0139) ──────────────────
+     Schema vero del motore, come le tabelle dei materiali. In cima il bottone
+     che lancia un'attività NUOVA su questa mappa (la carica e apre l'hub senza
+     «Invia file»), sotto quelle già svolte. */
 
-  // ① LAVAGNA: le due scelte del vecchio wizard, le sessioni da riprendere e le
-  //    tessere della classe. Avviare da qui è avviare davvero: `CT.avvia`.
-  function _vistaLavagna(s, cls) {
-    var sess = _cons.sessioni;
-    s.sezioni.push({
-      id: 'lav-opz', nuda: true, titolo: _t('lt_lav_nuova', 'Nuova sessione'),
-      campi: [
-        {
-          id: 'login', tipo: 'scelta', etichetta: _t('cl_login', 'Accesso allievi'),
-          valore: _cons.lavLogin || 'group',
-          opzioni: [
-            { valore: 'group', etichetta: _t('cl_login_grp', 'A gruppi (3 emoji)') },
-            { valore: 'individual', etichetta: _t('cl_login_ind', 'Individuale (roster della classe attiva)') }
-          ]
-        },
-        {
-          id: 'rete', tipo: 'scelta', etichetta: _t('lt_lav_rete', 'Rete degli allievi'),
-          valore: _cons.lavRete || (window.MappAINetMode ? window.MappAINetMode.get() : 'lan'),
-          opzioni: [
-            { valore: 'lan', etichetta: _t('lt_lav_lan', 'Wi-Fi dell’aula') },
-            { valore: 'web', etichetta: _t('lt_lav_web', 'Internet condiviso') }
-          ],
-          aiuto: _t('cl_net_note', 'Rete: usa l’hotspot del PC o un router d’aula. Le reti scolastiche spesso bloccano il traffico tra dispositivi.')
-        }
-      ],
-      azioni: [
-        { id: 'lav-start', etichetta: _t('lt_lav_avvia', 'Avvia la Mappa LIVE'), icona: 'play', ruolo: 'primario', chiude: false },
-        { id: 'lav-cred', etichetta: _t('lt_lav_cred', 'Foglio credenziali'), icona: 'id-card', chiude: false }
-      ],
-      sotto: cls ? '' : _t('lt_lav_senza_classe', 'Senza una classe attiva è disponibile solo l’accesso a gruppi.')
+  /* Le sessioni del progetto. Dal lotto 2 dello 0139 ogni session.json porta il
+     `projectId`; quelle nate prima no, e si riconoscono dal nome della mappa e
+     dalla classe (la cartella «Senza classe» vale come classe vuota). */
+  function _sessioniDelProgetto(righe, m) {
+    if (!m) return [];
+    var FC = window.MappAIFilesCore;
+    var pid = (m.v && m.v.projectId) || (m.p && m.p.id) || '';
+    var legacy = !window.MappAIFineAnnoCore || window.MappAIFineAnnoCore.ammetteReportSenzaId(window.MappAIClasses?.data, pid, m.cls);
+    var norm = function (x) { return String((FC && FC.safeName) ? FC.safeName(x, '') : (x || '')).trim().toLowerCase(); };
+    var nomi = [m.nome, m.p && m.p.name, m.v && m.v.rootNodeLabel, m.v && m.v.folderName]
+      .map(norm).filter(function (x) { return !!x; });
+    var classe = function (x) { var c = norm(x); return c === 'senza classe' ? '' : c; };
+    return (righe || []).filter(function (r) {
+      if (r.projectId) return !!pid && r.projectId === pid;
+      return legacy && nomi.indexOf(norm(r.map)) >= 0 && classe(r.className) === classe(m.cls);
     });
-    if (sess === null) {
-      s.sezioni.push({ id: 'lav-attesa', nuda: true, testo: _t('lt_lav_cerco', 'Cerco le sessioni salvate…') });
-      return;
-    }
-    if (!sess.length) return;
-    s.tabelle = [{
-      id: 'lav-sess', titolo: _t('lt_lav_riprendi', 'Sessioni da riprendere'),
-      colonne: [
-        { etichetta: _t('lt_col_mappa', 'Mappa'), larghezza: '' },
-        { etichetta: _t('rp_class', 'Classe'), larghezza: '120px' },
-        { etichetta: _t('rp_disc', 'Materia'), larghezza: '150px' },
-        { etichetta: _t('lt_col_data', 'Data'), larghezza: '120px' },
-        { etichetta: _t('lt_col_gruppi', 'Gruppi'), larghezza: '90px' },
-        { etichetta: _t('lt_col_accesso', 'Accesso'), larghezza: '125px' }
-      ],
-      /* del session.json si mostra SOLO ciò che serve a riconoscerla: dentro ci
-         sono anche i token della sessione, che non hanno niente da fare in una
-         tabella */
-      righe: sess.map(function (x) {
-        return {
-          id: 'res:' + x.dir, chiude: false,
-          celle: [
-            x.name || 'Mappa LIVE', x.className || '—',
-            /* la materia non sta nella sessione: si ricava dalla mappa, che è
-               l'unico posto dove quella coppia è registrata */
-            discOfMap(x.name, null) || '—',
-            x.startedAt ? fmtDate(x.startedAt) : '—',
-            String(x.groupCount || 0),
-            x.loginMode === 'individual' ? _t('cl_login_ind_s', 'individuale') : _t('cl_login_grp_s', 'gruppi')
-          ]
-        };
-      })
-    }];
   }
 
-  // ② ATTIVITÀ LIVE: da dove si lancia, e che cosa è già stato fatto.
-  function _vistaLive(s) {
+  function _vistaLive(s, m) {
     s.sezioni.push({
-      id: 'live-avvii', nuda: true, titolo: _t('lt_live_nuova', 'Nuova attività'),
-      azioni: [
-        /* «Quiz a distanza» e «Domande aperte» TOLTI (Giacomo, 21/10/2026, packet 0116:
-           «eliminali»). Qui non c'è una mappa scelta, e dopo HOME nemmeno una mappa
-           in memoria: non avevano da dove prendere quiz e fogli («Nessun quiz
-           pronto», voce 40). Partono dalla mappa: INSEGNA › una mappa › «Studio
-           attivo», o nella mappa la scheda «LIM». */
-        { id: 'live-tutor', etichetta: _t('lt_live_tutor', 'Chiedi e Rispondi'), icona: 'message-square', ruolo: 'primario', chiude: false },
-        { id: 'live-mappa', etichetta: _t('lt_live_mappa', 'Mappa LIVE'), icona: 'presentation', chiude: false }
-      ],
-      testo: _t('lt_live_intro', 'Gli allievi entrano dal telefono con le loro credenziali. Il quiz e le domande aperte partono dalla mappa: scegli la mappa e premi «Studio attivo».')
+      id: 'live-avvii', nuda: true,
+      azioni: [{ id: 'live-nuova', etichetta: _t('lt_live_nuova', 'Nuova attività'), icona: 'play', ruolo: 'primario' }]
     });
     var reg = _cons.report;
     if (reg === null) { s.sezioni.push({ id: 'live-attesa', nuda: true, testo: _t('lt_live_cerco', 'Cerco i report…') }); return; }
-    if (!reg.length) { s.sezioni.push({ id: 'live-vuoto', nuda: true, testo: _t('lt_live_nessuno', 'Nessuna attività svolta finora.') }); return; }
+    var mie = _sessioniDelProgetto(reg, m);
+    if (!mie.length) { s.sezioni.push({ id: 'live-vuoto', nuda: true, testo: _t('lt_live_nessuno', 'Nessuna attività svolta finora.') }); return; }
     s.tabelle = [{
       id: 'live-rep', titolo: _t('lt_live_report', 'Attività già svolte'),
       colonne: [
-        { etichetta: _t('lt_col_attivita', 'Attività'), larghezza: '150px' },
-        { etichetta: _t('lt_col_mappa', 'Mappa'), larghezza: '' },
+        { etichetta: _t('lt_col_attivita', 'Attività'), larghezza: '' },
         { etichetta: _t('rp_class', 'Classe'), larghezza: '120px' },
-        { etichetta: _t('rp_disc', 'Materia'), larghezza: '150px' },
         { etichetta: _t('lt_col_data', 'Data'), larghezza: '120px' },
         { etichetta: _t('lt_col_part', 'Partecipanti'), larghezza: '115px' },
-        { etichetta: '', larghezza: '58px', ordinabile: false }
+        /* fissa (regola 15): i report per riga vanno da zero a tre, più la cartella */
+        { etichetta: '', larghezza: '150px', ordinabile: false }
       ],
-      righe: reg.map(function (r, i) {
+      righe: mie.map(function (r, i) {
+        var bottoni = (r.reports || []).map(function (rep, k) {
+          return { id: 'rep:' + i + ':' + k, icona: 'file-text', ruolo: 'quieto', soloIcona: true,
+            etichetta: _t(WHICH_LBL[rep.which] || '', WHICH_FB[rep.which] || rep.label || '') };
+        });
+        bottoni.push({ id: 'repdir:' + i, icona: 'folder', ruolo: 'quieto', soloIcona: true, etichetta: _apriCartella() });
         return {
           id: 'rep:' + i, chiude: false,
           celle: [
-            _nomeAttivita(r.activity) || '—', r.map || '—', r.cls || '—',
-            r.disc || discOfMap(r.map, null) || '—',
+            _nomeAttivita(r.activity) || '—', nomeClasse(r.className) || '—',
             r.date ? fmtDate(r.date) : '—',
-            (r.joined != null ? r.joined : '—') + (r.total ? '/' + r.total : ''),
-            {
-              azioni: [{
-                id: 'repdir:' + i, icona: 'folder', ruolo: 'quieto', soloIcona: true,
-                etichetta: _t('lt_open_finder', 'Apri nel Finder')
-              }]
-            }
+            (r.total > 0) ? (r.participants || 0) + '/' + r.total : (r.participants > 0 ? String(r.participants) : '—'),
+            { azioni: bottoni }
           ]
         };
       })
     }];
-  }
-
-  // ③ STAMPABILI: tutto ciò che è già stato prodotto per le mappe del contesto,
-  //    per genere. Copre la CLASSE, non la singola mappa: è il posto dove si va
-  //    quando si prepara la lezione e non si sa ancora da quale mappa pescare.
-  function _vistaStampabili(s) {
-    var tutti = _cons.stampabili;
-    if (tutti === null) { s.sezioni.push({ id: 'st-attesa', nuda: true, testo: _t('lt_cons_carico_mat', 'Cerco i materiali di questa mappa…') }); return; }
-    if (!tutti.length) { s.sezioni.push({ id: 'st-vuoto', nuda: true, testo: _t('lt_no_materials', 'Nessun materiale archiviato. Genera una Sintesi, un Dossier, un Foglio nodi o una Timeline: compariranno qui.') }); return; }
-    s.tabelle = _consTabelleMateriali(tutti, true);
-    /* stesso rimedio della vista mappa: il filtro dei cartacei d'archivio può
-       svuotare tutte le tabelle — meglio dirlo che lasciare l'area bianca */
-    if (!s.tabelle.length) {
-      s.tabelle = undefined;
-      s.sezioni.push({ id: 'st-vuoto', nuda: true, testo: _t('lt_no_materials', 'Nessun materiale archiviato. Genera una Sintesi, un Dossier, un Foglio nodi o una Timeline: compariranno qui.') });
-    }
   }
 
   function _consTela() {
@@ -3024,6 +3047,7 @@
     tela.innerHTML = '';
     var f = document.createElement('iframe');
     f.style.cssText = 'width:100%;height:100%;border:0;background:#fff';
+    if (!src && html) html = window.MappAIDocBar?.vesteAnteprimaHtml?.(html) || html;
     if (chiusa) {
       f.setAttribute('sandbox', '');
       if (src) f.src = src; else f.srcdoc = _senzaBarra(html);
@@ -3051,6 +3075,19 @@
     if (src) f.src = src; else f.srcdoc = html || '';
     tela.appendChild(f);
   }
+  /* 0138: il tipo di un file del disco si decide dal NOME, prima di leggerlo. `html` e `jsonl`
+     entrano come testo; `dato` va al visualizzatore di Chromium (PDF, MP3, foto); `altro` non si
+     legge: prima diventava `application/octet-stream`, che nell'iframe apriva «Salva» senza uscita
+     (INTAKE:145). Per quello c'è «Apri nel Finder» nella barra, che i tipi eseguibili li MOSTRA. */
+  function _consTipo(relPath) {
+    var p = String(relPath || '');
+    if (/\.html?$/i.test(p)) return { kind: 'html' };
+    if (/\.jsonl$/i.test(p)) return { kind: 'jsonl' };
+    var MIME = { pdf: 'application/pdf', mp3: 'audio/mpeg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
+    var est = (p.match(/\.([a-z0-9]+)$/i) || [])[1];
+    var mime = est && MIME[est.toLowerCase()];
+    return mime ? { kind: 'dato', mime: mime } : { kind: 'altro' };
+  }
   function _consApriMateriale() {
     var m = _cons.mat; if (!m) return;
     if (m.archivio) {
@@ -3066,6 +3103,11 @@
       return _consMostra('<p style="font-family:monospace;padding:24px">' +
         esc(_t('fx_desktop', 'Disponibile solo nell\'app desktop.')) + '</p>');
     }
+    var tipo = _consTipo(loc.relPath);
+    if (tipo.kind === 'altro') {
+      return _consMostra('<p style="font-family:monospace;padding:24px">' +
+        esc(_t('lt_cons_non_mostro', 'Questo file non si può mostrare qui: aprilo con «{b}» nella barra in alto.').replace('{b}', _apriCartella())) + '</p>');
+    }
     api.readVaultFile({ vaultPath: loc.vaultPath, relPath: loc.relPath }).then(function (res) {
       if (!res || !res.ok) {
         return _consMostra('<p style="font-family:monospace;padding:24px">' +
@@ -3079,11 +3121,9 @@
          `srcdoc` non sa costruire (e un `data:` ha già un'origine opaca).
          L'HTML di una consegna va nella sandbox; la tabella del `.jsonl` no:
          è markup nostro, coi valori dell'allievo passati da `esc`. */
-      if (/\.html?$/i.test(loc.relPath)) return _consMostra(_testoDaBase64(res.base64), null, _daAllievo(loc.relPath));
-      if (/\.jsonl$/i.test(loc.relPath)) return _consMostra(_consJsonlHtml(_testoDaBase64(res.base64)));
-      var mime = /\.pdf$/i.test(loc.relPath) ? 'application/pdf'
-        : /\.mp3$/i.test(loc.relPath) ? 'audio/mpeg' : 'application/octet-stream';
-      _consMostra(null, 'data:' + mime + ';base64,' + res.base64);
+      if (tipo.kind === 'html') return _consMostra(_testoDaBase64(res.base64), null, _daAllievo(loc.relPath));
+      if (tipo.kind === 'jsonl') return _consMostra(_consJsonlHtml(_testoDaBase64(res.base64)));
+      _consMostra(null, 'data:' + tipo.mime + ';base64,' + res.base64);
     });
   }
   /* La tela serve solo all'ANTEPRIMA di un documento: le tre viste della classe
@@ -3117,7 +3157,7 @@
        muta, e la briciola in alto non sapeva dove si era: mostrava il solo
        «Cosa» invece di «Insegna». */
     try { document.documentElement.dataset.manSezionePendente = 'teach'; } catch (e) { }
-    _cons = { voce: '', mat: null, materiali: null, mappe: null, sessioni: null, report: null, stampabili: null, lavLogin: '', lavRete: '' };
+    _cons = { voce: '', mat: null, materiali: null, mappe: null, report: null, liveMappa: '' };
     var ridisegnaCons = null;
 
     function rifai() { if (ridisegnaCons) { var box = ridisegnaCons(_consChiuse()); _consDipingiTela(); montaCascata(box); } }
@@ -3157,7 +3197,8 @@
       if (!node || !CB || !CB.montaPercorso || !CB.specContesto) return;
       var CL = window.MappAIClasses; if (!CL) return;
       var p = _consMappaScelta();
-      function reset(fn) { try { fn(); } catch (e) { } _cons.voce = ''; _cons.mat = null; _cons.materiali = null; rifai(); }
+      /* 0139: col progetto se ne va anche la mappa di «Al volo» (gate del 29/10) */
+      function reset(fn) { try { fn(); } catch (e) { } _cons.voce = ''; _cons.liveMappa = ''; _cons.mat = null; _cons.materiali = null; rifai(); }
       /* la rivelazione progressiva e le etichette-valore le calcola specContesto
          dallo stato (uguale a landing e console). Cambiare il destinatario azzera
          la materia (Giacomo): torna il prompt «Materia». */
@@ -3165,7 +3206,6 @@
         onCosa: function (m) {
           try {
             if (m === 'teach') return;                 // già in INSEGNA
-            setMode(m);                                // porta la landing sotto su Crea/Elabora
             /* la console INSEGNA è un overlay a schermo pieno: cambiare la
                sezione sotto NON basta, va CHIUSA o si resta "bloccati" in
                INSEGNA (Giacomo, bug 2). Si esce per la sua stessa via
@@ -3173,6 +3213,15 @@
                atterra sulla landing già portata su Crea/Elabora, senza
                segnalibro (quello serve solo all'uscita verso una mappa). */
             var x = node && node.querySelector && node.querySelector('[data-azione="__chiudi"]');
+            /* 0136: ELABORA mostra la mappa CARICATA, e scegliere qui non carica
+               niente. Con una mappa scelta la si carica prima (la strada del cambio
+               di progetto di ELABORA) e la sezione cambia quando è pronta; se il
+               caricamento non parte (un lavoro in corso) o non arriva, si cambia
+               sezione come prima. */
+            var scelta = m === 'elabora' ? _consMappaScelta() : null;
+            var vaiElabora = function () { setMode('elabora'); };
+            if (scelta && MappAITeach.apriMappa(scelta, vaiElabora, vaiElabora)) { if (x) x.click(); return; }
+            setMode(m);                                // porta la landing sotto su Crea/Elabora
             if (x) x.click();
           } catch (e) { }
         },
@@ -3182,15 +3231,7 @@
         onMateria: function (m) { reset(function () { CL.setActiveDiscipline(m); }); }
       };
       var livelli = CB.specContesto(_cbCtx);
-      /* ── LA BRICIOLA SI COMPLETA QUANDO SCEGLI UN PROGETTO (Giacomo, 14/8) ──
-         Finché non hai scelto, in alto resta la sola prima domanda: le altre due
-         sono scese in testa alla COLONNA, dove filtrano l'elenco, e tenerle
-         anche qui sarebbe lo stesso comando in due posti mentre si sta ancora
-         cercando. Scelto il progetto, la testata dice il percorso INTERO —
-         Insegna › classe › materia › progetto — e ogni pezzo resta cliccabile.
-         L'ultima briciola ha un MENU con le azioni sul progetto (0124). */
-      if (!p) livelli = livelli.slice(0, 1);
-      else {
+      if (p) {
         /* 0094 (S7): «Rinomina…» in fondo al menu della briciola. 0124 (ADR 0025): sotto,
            «Riassegna…» e «Copia…»; il menu non elenca più gli altri progetti (Giacomo, 23/10:
            «nel menu della briciola puoi eliminare i nomi degli altri progetti e sotto 'rinomina'
@@ -3229,6 +3270,7 @@
     }
     function scegliMappa(id) {
       _cons.voce = id; _cons.mat = null; _cons.materiali = null;
+      _cons.liveMappa = id;   // 0139: la mappa di «Al volo»
       var _m0 = (_consMappe() || []).filter(function (x) { return x.id === id; })[0] || null;
       /* Scegliere una mappa ALLINEA il filtro alla sua classe e materia (stessa
          regola di ELABORA, 14/8): senza, la briciola in alto resterebbe sulla
@@ -3251,13 +3293,6 @@
        all'apertura della console: leggere il disco tre volte per una vista che
        forse nessuno guarderà è tempo tolto all'attesa che conta. */
     function scegliVista(v) {
-      if (v === 'lavagna' && _cons.sessioni === null) {
-        var CT = window.MappAICollabTeacher;
-        (CT && CT.sessioni ? CT.sessioni() : Promise.resolve([])).then(function (list) {
-          _cons.sessioni = list || [];
-          if (_cons.voce === 'lavagna') rifai();
-        });
-      }
       if (v === 'live' && _cons.report === null) {
         var api = window.electronAPI;
         (api && api.studySessionsList ? api.studySessionsList() : Promise.resolve({ success: false }))
@@ -3265,23 +3300,10 @@
             /* `study-sessions-list` risponde `{ success, rows }` (main.js): qui si
                leggevano `sessions`/`records`, che non esistono, e la tabella
                «Attività già svolte» restava sempre vuota (trovato il 26/9). */
-            var l = (r && (r.rows || r.sessions || r.records)) || [];
-            /* la Lavagna ha la sua vista: qui restano quiz e tutor */
-            _cons.report = l.filter(function (x) { return !/lavagna/i.test(String(x.activity || '')); });
+            /* 0139: tutte, Mappa LIVE compresa; la vista tiene quelle della mappa (`_sessioniDelProgetto`) */
+            _cons.report = (r && (r.rows || r.sessions || r.records)) || [];
             if (_cons.voce === 'live') rifai();
           }).catch(function () { _cons.report = []; if (_cons.voce === 'live') rifai(); });
-      }
-      if (v === 'stampabili' && _cons.stampabili === null) {
-        var mappe = _consFiltrate();
-        if (!mappe.length) { _cons.stampabili = []; rifai(); return; }
-        Promise.all(mappe.map(function (m) {
-          return _consCaricaMateriali(m).then(function (list) {
-            return list.map(function (x) { x.mappa = m.nome; return x; });
-          }).catch(function () { return []; });
-        })).then(function (gruppi) {
-          _cons.stampabili = gruppi.reduce(function (a, b) { return a.concat(b); }, []);
-          if (_cons.voce === 'stampabili') rifai();
-        });
       }
     }
     var s = _consChiuse();
@@ -3293,9 +3315,9 @@
       return _consCaricaMappe().then(function (list) {
         _cons.mappe = list;
         _cons.materiali = null;         /* i materiali della mappa scelta: riletti alla bisogna */
-        _cons.stampabili = null;
-        if (poi) poi(list);
-        return list;
+        const visibili = _consMappe();
+        if (poi) poi(visibili);
+        return visibili;
       });
     }
     _consAggiorna = function () {
@@ -3319,11 +3341,15 @@
           return m ? Object.assign(_perRinomina(m) || {}, { dopo: function (res) { _consDopoRinomina(m, res); } }) : null;
         });
       }              // il percorso c'è già all'apertura, prima che arrivino le mappe
-      _consCaricaMappe().then(function (list) {
-        _cons.mappe = list;
+      _consRileggi(function (list) {
         /* la mappa del segnalibro può non esserci più (cartella spostata o
            eliminata mentre si era altrove): allora si apre la console e basta */
-        if (voceIniziale && list.some(function (m) { return m.id === voceIniziale; })) scegliMappa(voceIniziale);
+        if (voceIniziale === 'quiz-cartoncini' && box.isConnected) {
+          rifai();
+          return s.suAzione({ azione: 'quiz-cartoncini' }, box, ridisegna);
+        }
+        var vi = _voceDaSegno(list, voceIniziale);
+        if (vi) scegliMappa(vi);
         else rifai();
       });
     };
@@ -3350,66 +3376,22 @@
         return;
       }
 
-      // ── Lavagna ───────────────────────────────────────────────────────────
-      if (id === 'lav-start' || id.indexOf('res:') === 0) {
-        _cons.lavLogin = ev.valori.login || 'group';
-        _cons.lavRete = ev.valori.rete || 'lan';
-        try { if (window.MappAINetMode) window.MappAINetMode.set(_cons.lavRete); } catch (e) { }
-        var CT = window.MappAICollabTeacher;
-        if (!CT || !CT.avvia) { toast(_t('lv_electron', 'Richiede l\'app desktop.'), 'warning'); return; }
-        return CT.avvia({
-          loginMode: _cons.lavLogin, netMode: _cons.lavRete,
-          resumeDir: id.indexOf('res:') === 0 ? id.slice(4) : ''
-        });
-      }
-      if (id === 'lav-cred') {
-        var CL = window.MappAIClasses;
-        var attiva = CL && CL.getActive && CL.getActive();
-        if (!attiva) { toast(_t('lt_lav_no_classe', 'Scegli prima una classe nel chip in alto.'), 'warning'); return; }
-        if (!CL.saveCredentialsPdf) { toast(_t('lv_electron', 'Richiede l\'app desktop.'), 'warning'); return; }
-        return CL.saveCredentialsPdf(attiva, { avvisa: true }).then(function (out) {
-          /* la cartella delle classi sta fuori da Mappe: ha il suo comando, non
-             quello dei vault */
-          if (out && out.success && window.electronAPI && window.electronAPI.classDocOpen) {
-            window.electronAPI.classDocOpen({ dir: out.dir });
-          }
-        });
-      }
-
       // ── Attività LIVE ─────────────────────────────────────────────────────
-      if (id === 'live-tutor') {
-        if (window.MappAITutor && window.MappAITutor.open) window.MappAITutor.open();
-        else toast(_t('lv_electron', 'Richiede l\'app desktop.'), 'warning');
-        return;
-      }
-      /* «Mappa LIVE» (la Lavagna di prima): la sua vista, raggiunta da qui come
-         lo era dalla barra */
-      if (id === 'live-mappa') {
-        _cons.voce = 'lavagna'; _cons.mat = null; rifai();
-        scegliVista('lavagna');
-        return;
-      }
+      /* 0139: le righe sono quelle della mappa di «Al volo», nello stesso ordine della
+         tabella. `rep:<riga>` (clic sulla riga) apre il primo report, `rep:<riga>:<n>`
+         il report n, `repdir:<riga>` la cartella della sessione. */
       if (id.indexOf('rep:') === 0 || id.indexOf('repdir:') === 0) {
-        var idx = Number(id.slice(id.indexOf(':') + 1));
-        var rec = (_cons.report || [])[idx];
+        var parti = id.split(':');
+        var rec = _sessioniDelProgetto(_cons.report, _consMappaLive())[Number(parti[1])];
         if (!rec) return;
-        if (id.indexOf('repdir:') === 0) {
-          if (window.electronAPI && window.electronAPI.studySessionOpenFolder) {
-            window.electronAPI.studySessionOpenFolder({ dir: rec.dir });
-          }
+        if (parti[0] === 'repdir') {
+          if (rec.dir) openActivityFolder(encodeURIComponent(rec.dir));
           return;
         }
-        /* un clic sulla riga apre il PRIMO report: sono più d'uno per sessione
-           (domande, studenti, tutor) e sceglierli tutti da una riga sola
-           vorrebbe dire un menu — si aprono dalla cartella */
-        var primo = (rec.reports || [])[0];
-        if (primo && window.electronAPI && window.electronAPI.studyReportOpen) {
-          /* ⚠️ 0116: il percorso, non un oggetto — l'IPC fa `String(filePath)` e un
-             `{ file }` diventava «[object Object]»: rifiutato in silenzio */
-          window.electronAPI.studyReportOpen(primo.file);
-        } else {
-          toast(_t('lt_live_no_report', 'Questa sessione non ha report da aprire.'), 'warning');
-        }
+        var rep = (rec.reports || [])[parti.length > 2 ? Number(parti[2]) : 0];
+        /* ⚠️ 0116: il percorso, non un oggetto — l'IPC fa `String(filePath)` */
+        if (rep && rep.file) openReport(encodeURIComponent(rep.file));
+        else toast(_t('lt_live_no_report', 'Questa sessione non ha report da aprire.'), 'warning');
         return;
       }
       /* il chip è il contesto: cambiarlo ricostruisce la colonna, non la vista */
@@ -3428,17 +3410,31 @@
               if (!ok) CL.setActiveDiscipline('');
             }
           } catch (e) { }
-          _cons.voce = ''; _cons.mat = null; _cons.materiali = null; rifai();
+          _cons.voce = ''; _cons.liveMappa = ''; _cons.mat = null; _cons.materiali = null; rifai();
         });
       }
       if (id === '__ctx-materia') return _consPickMateria(rifai);
+      if (id === 'risultati-cartoncini') return window.MappAIRisultatiCartoncini.apri(_consClasse(), _consMateria());
+      if (id === 'quiz-cartoncini') {
+        function scegliMateria() {
+          _consPickMateria(function () { rifai(); if (_consMateria()) scegliQuizCartoncini(); }, true);
+        }
+        if (!_consClasse()) return pickClass(function (c) {
+          if (!c) return;
+          window.MappAIClasses.setActiveDiscipline('');
+          _cons.voce = ''; _cons.liveMappa = ''; _cons.mat = null; rifai();
+          scegliMateria();
+        }, true);
+        if (!_consMateria()) return scegliMateria();
+        return scegliQuizCartoncini();
+      }
 
       if (id === 'ind') { _cons.mat = null; rifai(); return; }
       if (id === 'stampa') return _consStampa();
       if (id === 'qr') return _consQr();
       if (id === 'invia-allievi') {
         var mpA = _consMappaScelta();
-        if (mpA && mpA.v && mpA.v.folderName && window.MappAILive && window.MappAILive.shareVaultZipQr) return window.MappAILive.shareVaultZipQr(mpA.v.folderName, mpA.nome);
+        if (mpA && mpA.v && mpA.v.progetto?.tipo !== 'allievo' && mpA.v.folderName && window.MappAILive && window.MappAILive.shareVaultZipQr) return window.MappAILive.shareVaultZipQr(mpA.v.folderName, mpA.nome, mpA.v.projectId);
         return toast(_t('lt_no_vault', 'Nessuna cartella vault su disco'), 'warning');
       }
       if (id === 'finder') {
@@ -3500,14 +3496,20 @@
          lo apre nell'applicazione di sistema E LO DICE, invece di lasciare il
          docente davanti a un bottone che sembra rotto. */
       if (id.indexOf('st:') === 0) { _stampaDaDisco(_diskCache[id.slice(3)]); return; }
-      /* «Scarica una copia»: il dialogo di sistema chiede nome e posizione, e
-         il main copia. ⚠️ Non si indovina ~/Downloads: su una macchina
-         configurata diversamente è il posto sbagliato, e non si potrebbe
-         rinominare il file mentre lo si salva — che è proprio ciò che serve
-         quando lo si sta per allegare a una mail. Annullare NON è un errore. */
+      /* Il PDF è già un file del progetto. Entrambe le azioni ne copiano
+         i byte, con il nome personale solo quando si sceglie Salva. */
       if (id.indexOf('dl:') === 0) {
         var lid = id.slice(3);
         var loc0 = _diskCache[lid], api0 = window.electronAPI;
+        if (loc0 && ev.destinazionePdf) {
+          var nomeFile = loc0.relPath.split(/[\\/]/).pop();
+          var nomeCopia = ev.destinazionePdf === 'scarica' ? Promise.resolve(nomeFile) : window.MappAINomePdf.scegli(nomeFile);
+          return nomeCopia.then(async function (nome) {
+            if (!nome) return;
+            await window.MappAINomePdf.scaricaDaVault(nome, loc0);
+            toast(_t('lt_dl_ok', '✓ Copia scaricata'), 'success');
+          }).catch(function () { toast(_t('lt_dl_ko', 'Non riesco a scaricare questo file.'), 'warning'); });
+        }
         if (!loc0 || !api0 || !api0.vaultFileDownload) {
           toast(_t('fx_desktop', 'Disponibile solo nell\'app desktop.'), 'warning'); return;
         }
@@ -3555,19 +3557,20 @@
       _consAggiorna = null;            /* la console si stacca dal canale del disco */
       /* la mappa scelta si legge PRIMA di azzerare lo stato: dopo il reset
          `_consMappaScelta()` non saprebbe più di quale mappa si parlava */
-      var scelta = _consMappaScelta();
-      _cons = { voce: '', mat: null, materiali: null, mappe: null, sessioni: null, report: null, stampabili: null, lavLogin: '', lavRete: '' };
+      var scelta = _consMappaScelta(), sceltaLive = _consMappaLive();
+      _cons = { voce: '', mat: null, materiali: null, mappe: null, report: null, liveMappa: '' };
       if (!r) return;                                   // × , ESC o velo
       if (r.azione === 'apri') {
         if (!_consCarica(scelta)) { toast(_t('lt_cons_apri_ko', 'Non riesco ad aprire questa mappa.'), 'warning'); return; }
         /* si esce verso la mappa: chi torna con HOME deve ritrovare la console
            dov'era, non la landing */
-        _consSegna(scelta ? scelta.id : '');
+        _consSegna(_segnoDi(scelta));
         return;
       }
-      if (r.azione === 'live' || r.azione === 'collab') {
-        _consSegna(scelta ? scelta.id : '');
-        _consAvvia(scelta, r.azione);
+      /* 0139: «Al volo › Attività LIVE › Nuova attività» — la mappa di «Al volo», poi l'hub */
+      if (r.azione === 'live-nuova') {
+        _consSegna(_segnoDi(sceltaLive));
+        _consAvvia(sceltaLive, 'hub');
         return;
       }
       /* «Elabora» NON lascia il segnalibro: porta a un'altra superficie della
@@ -3578,7 +3581,54 @@
   }
 
   // Selettore della materia: le materie della classe attiva, o quelle del profilo.
-  function _consPickMateria(poi) {
+  function comandoCartoncini() {
+    return { id: 'quiz-cartoncini', et: 'Quiz con cartoncini', icona: 'cartoncino',
+      forma: 'azione', chiude: false, aiuto: 'Scegli un quiz di ELABORA per classe e materia.' };
+  }
+  function comandoRisultatiCartoncini() {
+    return { id: 'risultati-cartoncini', et: _t('qc_risultati', 'Risultati cartoncini'), icona: 'chart-column',
+      forma: 'azione', chiude: false, aiuto: _t('qc_risultati_aiuto', 'Rivedi le risposte e i totali per classe e materia.') };
+  }
+  var cercaCartoncini = false;
+  async function scegliQuizCartoncini() {
+    var cls = _consClasse(), materia = _consMateria();
+    if (!cls || !materia) return;
+    var api = window.electronAPI;
+    if (!api || !api.apriScannerCartoncini) return toast('Lo scanner usa la fotocamera del Mac. Apri MappAI desktop.', 'info');
+    if (cercaCartoncini) return;
+    cercaCartoncini = true;
+    try {
+      var contestoAttivo = function () { return !!_consAggiorna && _consClasse()?.name === cls.name && _consMateria() === materia; };
+      var progetti = _cons.mappe === null ? _consMappe(await _consCaricaMappe()) : _consMappe();
+      if (!contestoAttivo()) return;
+      var result = await window.MappAICatalogoCartoncini.leggi(_filtraContesto(progetti), {
+        api: api, files: window.MappAIFilesCore, editor: window.MappAIDocEdit, cartoncini: window.Cartoncini,
+        setLocali: function (p) {
+          if (typeof appState !== 'undefined' && p.v?.fullPath && appState.activeVaultPath === p.v.fullPath) return appState.db?.studySets || [];
+          if (!p.v && p.p?.id) {
+            try { return JSON.parse(localStorage.getItem(p.p.id))?.db?.studySets || []; } catch (e) { }
+          }
+          return [];
+        }
+      });
+      if (!contestoAttivo()) return;
+      var quiz = result.quiz;
+      var contesto = nomeClasse(cls.name) + ' · ' + materia;
+      var sezioni = quiz.length ? [{ voci: quiz.map(function (q, i) {
+        return { id: 'quiz:' + i, etichetta: q.titolo, sotto: q.progetto + ' · ' + q.domande.length + (q.domande.length === 1 ? ' domanda' : ' domande'), icona: 'cartoncino' };
+      }) }] : [{ testo: 'Per questa classe e materia non ci sono quiz disponibili. In ELABORA attiva «Per cartoncini» su un quiz con una, due, tre o quattro opzioni per domanda.' }];
+      if (result.errori) sezioni.push({ testo: 'Non è stato possibile leggere tutti i materiali del progetto.' });
+      var scelta = await MM().open({ titolo: 'Quiz con cartoncini', sottotitolo: contesto, icona: 'cartoncino', taglia: 'm', invio: false, sezioni: sezioni });
+      if (!contestoAttivo() || !scelta?.azione?.startsWith('quiz:')) return;
+      var q = quiz[Number(scelta.azione.slice(5))];
+      if (q) await api.apriScannerCartoncini(Object.assign({ classeId: cls.id, classe: cls.name, materia: materia,
+        allievi: (cls.students || []).map((s, i) => String(s.name || '').trim() || 'Allievo ' + (i + 1)),
+        font: window.MappAIFont?.attivo() }, q));
+    } catch (e) { toast('Impossibile aprire i quiz con cartoncini. Riprova dalla console.', 'warning'); }
+    finally { cercaCartoncini = false; }
+  }
+
+  function _consPickMateria(poi, obbligatoria) {
     var cls = _consClasse();
     var scelte = [];
     try {
@@ -3590,7 +3640,7 @@
       sezioni: [scelte.length
         ? { voci: scelte.map(function (d) { return { id: 'd:' + d, etichetta: d, icona: 'book-open' }; }) }
         : { testo: _t('lt_cons_no_materie', 'Questa classe non dichiara materie: le aggiungi nel profilo insegnante.') }],
-      azioni: [{ id: 'tutte', etichetta: _t('lt_cons_tutte_materie', 'Tutte le materie') }]
+      azioni: obbligatoria ? [] : [{ id: 'tutte', etichetta: _t('lt_cons_tutte_materie', 'Tutte le materie') }]
     }).then(function (r) {
       if (!r) return;
       var val = r.azione === 'tutte' ? '' : (r.azione.indexOf('d:') === 0 ? r.azione.slice(2) : null);
@@ -3651,7 +3701,7 @@
      (`mappai_scambio_studente='0'`) o senza cartella vault resta il vecchio gesto. */
   function _consQr() {
     var _mp0 = _consMappaScelta();
-    var _vaultOk = _scambioOn() && _mp0 && _mp0.v && _mp0.v.folderName && window.MappAILive && window.MappAILive.shareVaultZipQr;
+    var _vaultOk = _scambioOn() && _mp0 && _mp0.v && _mp0.v.progetto?.tipo !== 'allievo' && _mp0.v.folderName && window.MappAILive && window.MappAILive.shareVaultZipQr;
     if (_cons.mat && !_vaultOk) return _consShareMat(_cons.mat);
     /* Il picker elenca SOLO ciò che si può davvero condividere (`m.qr`): prima
        offriva anche i PDF, che dopo la scelta rispondevano con un rifiuto —
@@ -3685,7 +3735,7 @@
       sezioni: [{ voci: voci }]
     }).then(function (r) {
       if (!r || !r.azione || r.azione.indexOf('q:') !== 0) return;
-      if (r.azione === 'q:vault') { window.MappAILive.shareVaultZipQr(mp.v.folderName, mp.nome); return; }
+      if (r.azione === 'q:vault' && mp.v.progetto?.tipo !== 'allievo') { window.MappAILive.shareVaultZipQr(mp.v.folderName, mp.nome, mp.v.projectId); return; }
       var m = lista.filter(function (x) { return x.id === r.azione.slice(2); })[0];
       if (m) _consShareMat(m);
     });
@@ -3693,18 +3743,22 @@
   /* Aprire la mappa segue la stessa strada delle righe di INSEGNA: il progetto
      salvato se c'è, altrimenti il vault dal disco (le mappe senza progetto in
      localStorage esistono, ed erano proprio quelle che la console non vedeva). */
-  /* 0094 (lotto F3): `seNo` = il caricamento ha risposto di no (`loadProject`
-     rifiuta durante un lavoro o se la cartella non si legge). Chi aspetta deve
-     saperlo: ELABORA rimette la briciola sul progetto davvero aperto. */
-  function _seNoRisposta(r, seNo) {
-    if (seNo && r && typeof r.then === 'function') r.then(function (ok) { if (ok === false) seNo(); }, function () { seNo(); });
-  }
-  function _consCarica(m, seNo) {
+  /* 0094 (lotto F3). Se il caricamento fallisce ELABORA rimette la briciola
+     sul progetto davvero aperto. Fino alla risposta, stato.ok è indefinito. */
+  function _consCarica(m, stato) {
     if (!m) return false;
-    if (m.p && window.loadSavedProject) { _seNoRisposta(window.loadSavedProject(m.p.id), seNo); return true; }
-    if (m.p && typeof StorageManager !== 'undefined' && StorageManager.loadProject) { _seNoRisposta(StorageManager.loadProject(m.p.id), seNo); return true; }
-    if (m.v && window.directLoadVault) { window.directLoadVault(m.v.fullPath); return true; }
-    return false;
+    var esito;
+    if (m.p && window.loadSavedProject) esito = window.loadSavedProject(m.p.id);
+    else if (m.p && typeof StorageManager !== 'undefined' && StorageManager.loadProject) esito = StorageManager.loadProject(m.p.id);
+    else if (m.v && window.directLoadVault) esito = window.directLoadVault(m.v.fullPath);
+    else return false;
+    // Il percorso diventa attivo prima dei nodi e dei set. ELABORA può
+    // disegnare le tabelle solo quando il caricamento è terminato.
+    if (stato) Promise.resolve(esito).then(
+      function (ok) { stato.ok = ok !== false; },
+      function () { stato.ok = false; }
+    );
+    return true;
   }
   /* Riceve la mappa invece di ricavarsela: quando arriva qui la console è già
      chiusa e lo stato azzerato. */
@@ -3726,32 +3780,28 @@
     if (m.v && s && s.activeVaultPath && String(s.activeVaultPath) === String(m.v.fullPath)) return true;
     return false;
   }
-  /* ⚠️ `_consCarica` NON è sempre sincrono: `loadSavedProject` lo è, ma
-     `directLoadVault` legge dal disco via IPC — ed è la strada delle mappe che
-     un progetto in localStorage non ce l'hanno, cioè la maggioranza in Electron.
-     Agire subito (o dopo 120ms a caso) significava decidere guardando la mappa
-     PRECEDENTE: con una mappa già aperta ELABORA si apriva su quella, poi il
-     caricamento finiva e riportava al canvas — «il bottone porta alla mappa».
-     Qui si aspetta l'identità giusta, con un tetto oltre il quale si rinuncia. */
-  function _consQuandoPronta(m, poi, seNo, fermo) {
+  /* Il limite di attesa copre sia il caricamento asincrono dei materiali
+     sia il passaggio dall'identità della mappa precedente a quella richiesta. */
+  function _consQuandoPronta(m, poi, seNo, stato) {
     var giri = 0;
     var passo = function () {
-      if (fermo && fermo()) return;                 /* 0094: il caricamento ha già detto di no */
-      if (_consEccoLa(m)) return poi();
+      if (stato && stato.ok === false) { if (seNo) seNo(); return; }
+      if ((!stato || stato.ok) && _consEccoLa(m)) { if (poi) poi(); return; }
       if (++giri > 60) { toast(_t('lt_cons_apri_ko', 'Non riesco ad aprire questa mappa.'), 'warning'); if (seNo) seNo(); return; }
       setTimeout(passo, 80);                        // ~5s al massimo
     };
-    passo();
+    if (stato) Promise.resolve().then(passo);
+    else passo();
   }
 
   function _consAvvia(m, kind) {
     if (!m) return;
-    /* ⚠️ LE UNICHE QUATTRO AZIONI DI INSEGNA CHE TOCCANO `appState` (14/8):
-       aprire la mappa, ELABORA, Studio attivo, Lavagna — tutte caricano una
+    /* ⚠️ LE UNICHE TRE AZIONI DI INSEGNA CHE TOCCANO `appState` (14/8; 0139):
+       aprire la mappa, ELABORA, «Nuova attività» di «Attività LIVE» — tutte caricano una
        mappa. Tutto il RESTO di questa console passa dal disco (elenca i vault,
        apre PDF e HTML nell'iframe, stampa, QR, Finder) e durante una
        generazione resta usabile: è la ragione per cui il blocco è qui, sulle
-       quattro, e non sulla sezione intera. */
+       tre, e non sulla sezione intera. */
     if (window.mappaiOccupato && window.mappaiOccupato()) return;
     _consCarica(m);
     _consQuandoPronta(m, function () {
@@ -3766,8 +3816,8 @@
         }
         return setMode('elabora');
       }
-      if (kind === 'collab' && window.openCollabHub) return window.openCollabHub();
-      if (kind === 'live' && window.MappAILive && window.MappAILive.openSetup) return window.MappAILive.openSetup();
+      /* 0139: l'hub di MappAI Live senza «Invia file» — da qui partono solo le attività degli allievi */
+      if (kind === 'hub' && window.openLiveHub) return window.openLiveHub({ senzaFile: true });
       toast(_t('lt_hub_missing', 'Funzione non disponibile.'), 'warning');
     });
   }
@@ -3783,8 +3833,13 @@
   function contestoDelleMappe(vaults) {
     var projects = projectsRead();
     var byKey = {}, classi = {}, materie = {}, allievi = {};
-    function segna(p, classe, materia, allievo) {
+    function segna(p, classe, materia, allievo, progetto) {
       var rec = { classe: classe || '', materia: materia || '', allievo: allievo || '' };
+      if (progetto?.tipo === 'allievo') {
+        const profilo = window.MappAIClasses?.profiloProgetto?.(progetto);
+        rec.profiloId = profilo?.profiloId || progetto.profiloId || '';
+        rec.allievo = profilo?.nickname || progetto.destinatario || '';
+      }
       if (p && p.id != null) byKey[String(p.id)] = rec;
       if (p && p.name) byKey['label:' + p.name] = rec;   // record senza projectId
       if (rec.classe) classi[rec.classe] = 1;
@@ -3796,13 +3851,13 @@
       var p = matchProjectToVault(projects, v);
       if (!p) return;
       segna(p, prettyClass(v.classDir || '') || p.cls || '',
-        prettyClass(v.discDir || '') || p.disc || '', v.studentDir || '');
+        prettyClass(v.discDir || '') || p.disc || '', v.studentDir || '', v.progetto);
     });
     // 2) i progetti che il disco non ha (browser, vault cancellato) tengono
     //    quello che si sono congelati alla creazione
     projects.forEach(function (p) {
       if (p.id != null && byKey[String(p.id)]) return;
-      segna(p, p.cls || prettyClass(p.classDir || ''), p.disc || prettyClass(p.discDir || ''), '');
+      segna(p, p.cls || prettyClass(p.classDir || ''), p.disc || prettyClass(p.discDir || ''), '', _personaleLocale(p));
     });
     var ord = function (o) { return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, 'it'); }); };
     return { byKey: byKey, classi: ord(classi), materie: ord(materie), allievi: ord(allievi) };
@@ -3824,6 +3879,34 @@
       sessionStorage.removeItem(SS_BACK);   // si consuma una volta sola
       return v || '';
     } catch (e) { return ''; }
+  }
+  /* ── Quale mappa, detto in un modo che regge (0136) ──────────────────────
+     Il segnalibro annotava l'id della riga, ma una mappa senza voce di progetto
+     è la riga `v:<percorso>` e aprirla CREA la voce: dopo il reload di HOME la
+     stessa riga si chiama `p:<id>` e il segnalibro non la ritrovava più (misurato
+     il 28/10: la console tornava vuota la prima volta). Il percorso della cartella
+     non cambia: `path:<percorso>` quando la riga ne ha uno, l'id altrimenti. */
+  function _segnoDi(m) {
+    if (!m) return '';
+    return (m.v && m.v.fullPath) ? 'path:' + m.v.fullPath : (m.id || '');
+  }
+  /* il segno → l'id della riga nella lista di adesso; '' se la mappa non c'è più */
+  function _voceDaSegno(list, segno) {
+    if (!segno) return '';
+    var nfc = function (s) { s = String(s == null ? '' : s); return s.normalize ? s.normalize('NFC') : s; };
+    var tutte = list || [];
+    var perId = tutte.filter(function (m) { return m.id === segno; })[0];
+    if (perId) return perId.id;
+    if (segno.indexOf('path:') !== 0) return '';
+    var p = nfc(segno.slice(5));
+    var perPercorso = tutte.filter(function (m) { return m.v && nfc(m.v.fullPath) === p; })[0];
+    return perPercorso ? perPercorso.id : '';
+  }
+  /* da ELABORA il progetto è la mappa caricata: il segno per aprire INSEGNA lì */
+  function _segnoDaElabora() {
+    if (readMode() !== 'elabora') return '';
+    var s = _appState();
+    return (s && s.activeVaultPath) ? 'path:' + s.activeVaultPath : '';
   }
 
   // ── Init ───────────────────────────────────────────────────────────────────
@@ -3876,6 +3959,8 @@
 
   window.MappAITeach = {
     init: init,
+    iconaProgetto: iconaProgetto,
+    classeVoceProgetto: classeVoceProgetto,
     contestoDelleMappe: contestoDelleMappe,
     /* ── Le MAPPE del contesto, per chi le vuole fuori da INSEGNA (8/8 notte) ──
        La briciola «progetto» di ELABORA ha bisogno delle stesse tre cose che la
@@ -3914,13 +3999,13 @@
     perProgetto: function (m) { return _perProgetto(m); },
     propostaNome: function (m) { return _proposta(m); },
     mappeDelContesto: function () {
-      return _consCaricaMappe().then(function (all) { return _filtraContesto(all); });
+      return _consCaricaMappe().then(function (all) { return _filtraContesto(_consMappe(all)); });
     },
     /* Quante ce ne sono in TUTTO, filtro a parte (14/8). Serve alla riga del
        conto sotto i filtri della sidebar: senza il totale, «3 progetti» non
        distingue un filtro che ne nasconde nove da un archivio con tre mappe. */
     mappeTotali: function () {
-      return _consCaricaMappe().then(function (all) { return (all || []).length; });
+      return _consCaricaMappe(false).then(function (all) { return _consMappe(all).length; });
     },
     /* Il contesto di UNA mappa, come lo vede il filtro (classe e materia lette
        dalla cartella su disco). Esposto perché scegliere un progetto ALLINEA il
@@ -3952,9 +4037,9 @@
       if (_consEccoLa(m)) { if (poi) poi(); return true; }   /* già quella: niente da caricare */
       /* 0094 (F3): un lavoro in corso rifiuta il cambio di mappa (lo dice da sé) */
       if (window.mappaiOccupato && window.mappaiOccupato()) return false;
-      var detto = false, no = function () { if (detto) return; detto = true; if (seNo) seNo(); };
-      if (!_consCarica(m, no)) return false;
-      _consQuandoPronta(m, function () { if (!detto && poi) poi(); }, no, function () { return detto; });
+      var stato = {};
+      if (!_consCarica(m, stato)) return false;
+      _consQuandoPronta(m, poi, seNo, stato);
       return true;
     },
     setMode: setMode,

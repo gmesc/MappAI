@@ -190,6 +190,8 @@
                 .attr('width', cell - 4).attr('height', cell - 4).attr('rx', 3)
                 .attr('fill', colorOf(src, opts.custom))
                 .append('title').text(res.order[c.r] + ' → ' + res.order[c.c] + (c.edge.rel ? ' (' + c.edge.rel + ')' : ''));
+            if (c.edge.explanation) opts.spiegazioni?.pulsante(g,c.edge,byId)
+                ?.attr('transform','translate('+((c.c+.5)*cell)+' '+((c.r+.5)*cell)+') scale('+Math.min(1,cell/44)+')');
         });
         res.order.forEach((id, i) => {
             const node = byId.get(id) || { id };
@@ -364,11 +366,12 @@
             });
         }
 
-        if (opts.labels && opts.labels !== 'off') {
+        const mostraEtichette = opts.labels && opts.labels !== 'off';
+        if (mostraEtichette || opts.spiegazioni && res.edges.concat(res.extraEdges || []).some(e=>e.edge.explanation)) {
             const cap = CAP_REL[opts.labels] || CAP_REL.full;
             const lista = res.edges.concat(res.extraEdges || []);
             const testo = ed => {
-                if (!ed || !ed.rel) return '';
+                if (!ed || !ed.rel || !mostraEtichette) return '';
                 return ed.rel.length > cap ? ed.rel.slice(0, cap - 1) + '…' : ed.rel;
             };
             // Dove scrivere: non più il centro del segmento più lungo (finiva
@@ -382,8 +385,16 @@
                 : { pos: new Map(), conflitti: 0 };
             if (stats) stats.labelConflitti = piazz.conflitti || 0;
             lista.forEach((e, i) => {
-                if (!e.edge.rel) return;
+                const visibile = mostraEtichette && e.edge.rel;
+                if (!visibile && !e.edge.explanation) return;
                 const at = piazz.pos.get(i) || labelAt(e.pts);
+                const segno = e.edge.explanation && opts.spiegazioni?.pulsante(gLab,e.edge,byId);
+                if (segno) {
+                    segno.attr('transform','translate('+at.x+' '+(at.y+(visibile ? 11 : 0))+')');
+                    labelEls.push({el:segno,edge:e.edge});
+                    linkContext(segno,e.edge);
+                }
+                if (!visibile) return;
                 const lt = gLab.append('text').attr('x', at.x).attr('y', at.y - 4)
                     .attr('text-anchor', 'middle').attr('font-family', FONT)
                     .attr('font-size', fsRel).attr('font-weight', 700).attr('fill', '#475569')
@@ -391,6 +402,7 @@
                     .attr('stroke-width', 3).attr('stroke-linejoin', 'round')
                     .text(testo(e.edge));
                 labelEls.push({ el: lt, edge: e.edge });
+                if (segno) lt.style('cursor','pointer').on('click',ev=>opts.spiegazioni.apri(ev,e.edge,byId));
                 linkContext(lt, e.edge);
             });
         }

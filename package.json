@@ -12,6 +12,7 @@
   },
   "scripts": {
     "start": "electron .",
+    "quiz:cartoncini": "electron tools/quiz-cartoncini/mac.cjs",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
     "test": "node --test",
@@ -53,6 +54,12 @@
     "icon": "public/MappAI_icon.png",
     "productName": "MappAI",
     "mac": {
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "MappAI usa la fotocamera scelta dal docente per leggere i cartoncini della classe.",
+        "NSCameraUseContinuityCameraDeviceType": true
+      },
       "target": [
         {
           "target": "dmg",

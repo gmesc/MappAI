@@ -33,7 +33,8 @@ test('0116: barra laterale › «Attività live» — Studio attivo live, Mappa 
   const corpo = s.slice(i, s.indexOf('\n    };\n', i));
   const pos = ordine(corpo, ["limCard('live'", "limCard('board'", "limCard('tutor'", "limCard('materials'"]);
   assert.ok(inOrdine(pos), 'ordine atteso: live, board, tutor, materials — trovato ' + pos.join(','));
-  ["limCard('scelta'", "limCard('timeline'", "limCard('class-switch'", "limCard('class-accounts'", "'lim_title'", "'lim_intro'", "'lim_sec_classes'"].forEach(k => {
+  // 0134 (gate del 1/11, Giacomo: «inserisci Timeline nel menu della selezione della 'Attività live'»): «Timeline» torna
+  ["limCard('scelta'", "limCard('class-switch'", "limCard('class-accounts'", "'lim_title'", "'lim_intro'", "'lim_sec_classes'"].forEach(k => {
     assert.ok(!corpo.includes(k), 'non c\'è più ' + k);
   });
 });
@@ -45,18 +46,21 @@ test('0116: INSEGNA › «Attività LIVE» — niente «Quiz a distanza» né «
   ["id: 'live-quiz'", "id: 'live-scelta'", "id === 'live-quiz'", "id === 'live-scelta'"].forEach(k => {
     assert.ok(!s.includes(k), 'non c\'è più ' + k);
   });
-  const pos = ordine(s, ["id: 'live-tutor'", "id: 'live-mappa'"]);
-  assert.ok(inOrdine(pos), 'restano «Chiedi e Rispondi» e «Mappa LIVE» — trovato ' + pos.join(','));
-  assert.ok(s.includes('premi «Studio attivo»'), 'la riga dice da dove partono quiz e domande aperte');
+  /* 0139 (Giacomo, 29/10): la vista è della mappa scelta, con un bottone solo, «Nuova attività», che apre
+     l'hub (Esercizi, Mappa, Interroga); via «Chiedi e Rispondi», «Mappa LIVE» e la riga che rimandava alla mappa */
+  ["id: 'live-tutor'", "id: 'live-mappa'", 'scegli «Attività live» › «Esercizi»'].forEach(k => {
+    assert.ok(!s.includes(k), 'non c\'è più ' + k);
+  });
+  assert.ok(s.includes("id: 'live-nuova'"), 'il bottone «Nuova attività»');
 });
 
 test('0116: finestra «MappAI Live» — niente «Domande aperte» né «Timeline», clic agganciati per data-act', () => {
   const s = leggi('public/js/mappai-live-teacher.js');
-  const i = s.indexOf('function openHubMenu()');
+  const i = s.indexOf('function openHubMenu(');   // 0139: riceve `opts` (senzaFile)
   const corpo = s.slice(i, s.indexOf('\n  }\n', i));
   const pos = ordine(corpo, ["'quiz')", "'board')", "'materials')", "'tutor')"]);
   assert.ok(inOrdine(pos), 'ordine atteso: quiz, board, materials, tutor — trovato ' + pos.join(','));
-  assert.ok(!corpo.includes("'scelta')") && !corpo.includes("'timeline')"), 'via «Domande aperte» e «Timeline»');
+  assert.ok(!corpo.includes("'scelta')"), 'via «Domande aperte»');   // 0134 (1/11): «Timeline» torna, come nella sidebar
   assert.ok(!/cards\[\d\]\.onclick/.test(corpo), 'nessun clic agganciato per posizione');
 });
 
@@ -210,7 +214,7 @@ test('0116 (gate 21/10): la chiusura delle aperte semplici è la schermata final
   assert.ok(v.includes("if (typeof o.onSalva === 'function')"), 'il 💾 c\'è se chi monta sa salvare');
   const h = leggi('public/live/scelta.html');
   assert.ok(h.includes('onSalva: apriScheda'), 'scelta.html collega il 💾');
-  assert.ok(/function apriScheda\(\)[\s\S]*?'\/api\/my-sheet\?s='/.test(h), 'la scheda è la pagina del server, come nel quiz');
+  assert.match(h, /function apriScheda\(modo\)[\s\S]*?MappAILivePdf\.scheda\(modo/, 'la scelta usa le due destinazioni della stessa scheda del quiz');
 });
 
 /* gate del 21/10: la scheda delle domande aperte usciva BIANCA nell'anteprima di
@@ -260,8 +264,10 @@ test('0116 (gate 21/10): la × con una sessione attiva chiede «Chiudi sessione 
 
 test('0116 (gate 21/10): INSEGNA › «Attività già svolte» apre il report col percorso, non con un oggetto', () => {
   const s = leggi('public/js/mappai-landing-teach.js');
-  assert.ok(!s.includes('studyReportOpen({ file: primo.file })'));
-  assert.ok(s.includes('window.electronAPI.studyReportOpen(primo.file);'));
+  assert.ok(!s.includes('studyReportOpen({ file:'));
+  /* 0139: la console apre i report con `openReport`, la stessa della landing, che manda il percorso */
+  assert.ok(s.includes('if (rep && rep.file) openReport(encodeURIComponent(rep.file));'));
+  assert.ok(s.includes('window.electronAPI.studyReportOpen(file).then('));
 });
 
 /* 0122, lotto 1 (Giacomo, 21/10, sul banco della sidebar): le quattro card della tab

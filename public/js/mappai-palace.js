@@ -144,7 +144,7 @@
       <p style="color:#64748b;font-size:13px;margin:0 0 8px">Memorizza i concetti di questa stanza, poi ricostruiscila a memoria.</p>
       <ol style="font-size:14px;color:var(--mm-testo, #404040);line-height:1.5;padding-left:20px;margin:0 0 8px">${items}</ol>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-        <button id="pal-exit" style="background:#f1f5f9;color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600">Esci</button>
+        <button id="pal-exit" style="background:var(--mm-toolbar-fondo, #f1f4f8);color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600">Esci</button>
         <button id="pal-go" style="background:#7c3aed;color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600">Ho memorizzato →</button>
       </div>`);
     modal.querySelector('#pal-exit').onclick = () => {
@@ -162,7 +162,7 @@
       <textarea id="pal-ta" rows="6" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px;font:inherit;resize:vertical"></textarea>
       <div id="pal-fb" style="display:none;margin-top:10px;font-size:13.5px"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-        <button id="pal-exit" style="background:#f1f5f9;color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600">Esci</button>
+        <button id="pal-exit" style="background:var(--mm-toolbar-fondo, #f1f4f8);color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600">Esci</button>
         <button id="pal-check" style="background:#22c55e;color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600">Verifica</button>
       </div>`);
     modal.querySelector('#pal-exit').onclick = () => {

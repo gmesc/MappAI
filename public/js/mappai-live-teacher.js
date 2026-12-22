@@ -25,6 +25,11 @@
   function toast(m, k) { if (window.showToast) window.showToast(m, k || 'info'); else console.log(m); }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function S() { try { return (typeof appState !== 'undefined') ? appState : window.appState; } catch (e) { return window.appState; } }
+  /* 0139: il progetto aperto, perché la sessione ricordi di chi è («Attività già svolte» di INSEGNA).
+     `StorageManager` è una `const` di mappai-storage-lang.js: si chiede al nome lessicale. */
+  function idProgetto() {
+    try { return (typeof StorageManager !== 'undefined' && StorageManager.currentProjectId) || ''; } catch (e) { return ''; }
+  }
 
   var LT = window.MappAILiveTeacher = { info: null, matInfo: null, _pollTimer: null, _timerTimer: null, _lastStatus: null };
 
@@ -88,8 +93,61 @@
     stopPolling();
     if (LT._dashOpen) {
       LT._dashOpen = false;
-      if (LT.info) toast(t('lv_dash_closed', 'La sessione resta ATTIVA. Per riprenderla: «Studio attivo live» nella sidebar.'), 'info');
+      if (LT.info) toast(t('lv_dash_closed', 'La sessione resta ATTIVA. Per riprenderla: «Attività live» › «Esercizi», nella colonna a sinistra della mappa.'), 'info');
     }
+  }
+
+  /* 0134 D19 (Giacomo, 1/11: «questo tipo di finestra va applicato a tutte le attività live»): la finestra mobile e larga
+     di Mappa LIVE (D18, `openFloatingPanel` in mappai-collab-teacher.js) per le sessioni IN CORSO di Quiz, Domande aperte,
+     timeline e Chiedi e Rispondi. In basso a destra, 760 px, senza velo: la mappa resta usabile. «–» la stringe alla sua
+     barra, la × fa l'uscita di ciascuna (`onX`). Prende l'`id` del modale di prima, così chiusura e polling restano quelli.
+     `mappai_live_legacy_modal='1'` → null, e il chiamante riapre il modale di prima. */
+  function finestraMobile(o) {
+    try { if (localStorage.getItem('mappai_live_legacy_modal') === '1') return null; } catch (e) { }
+    var vecchia = document.getElementById(o.id);
+    if (vecchia) vecchia.remove();
+    var z = 9985;
+    try { if (window.MappAIModal && window.MappAIModal.prossimoZ) z = window.MappAIModal.prossimoZ(); } catch (e) { }
+    var fp = document.createElement('div');
+    fp.id = o.id;
+    fp.setAttribute('role', 'dialog');
+    fp.setAttribute('aria-label', o.titolo);
+    /* bottom 24 = `bottom-6` della barra del canvas (#map-control-card): collassate, le due barre finiscono alla stessa riga (Giacomo, 2/11) */
+    fp.style.cssText = 'position:fixed;right:18px;bottom:24px;z-index:' + z + ';width:min(760px,94vw);max-width:calc(100vw - 36px);max-height:calc(100vh - 42px);display:flex;flex-direction:column;background:var(--mm-fondo,#fff);border:1px solid var(--mm-bordo, #cbd5e1);border-radius:var(--mm-r-box,16px);box-shadow:0 5px 16px rgb(15 23 42 / 14%);overflow:hidden';
+    fp.innerHTML = '<div class="fm-head" style="display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:1px solid var(--mm-bordo,#cbd5e1);cursor:default;user-select:none">' +
+      '<i data-lucide="' + esc(o.icona) + '" style="width:16px;height:16px;color:#4f46e5"></i>' +
+      '<span style="font-weight:700;font-size:20px;line-height:1.25;overflow-wrap:anywhere;color:var(--mm-testo, #404040)">' + esc(o.titolo) + '</span>' +
+      (o.sottotitolo ? '<span style="font-size:12px;color:var(--mm-testo-3, #64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(o.sottotitolo) + '</span>' : '') +
+      '<span style="flex:1"></span>' +
+      '<button type="button" class="fm-collapse" title="' + esc(t('cl_collapse', 'Collassa')) + '" style="background:var(--mm-neutro,#f1f4f8);min-width:40px;height:40px;border-radius:10px;border:0;cursor:pointer;color:#64748b;font-size:16px;line-height:1;padding:2px 6px">–</button>' +
+      '<button type="button" class="fm-close" title="' + esc(t('mm_chiudi', 'Chiudi')) + '" style="background:var(--mm-neutro,#f1f4f8);min-width:40px;height:40px;border-radius:10px;border:0;cursor:pointer;color:var(--mm-testo-3, #64748b);font-size:18px;line-height:1;padding:2px 6px">×</button>' +
+      '</div><div class="fm-body" style="padding:clamp(14px,2vw,22px);overflow-y:auto;min-height:0">' + o.corpo + '</div>';
+    document.body.appendChild(fp);
+    fp.querySelector('.fm-collapse').onclick = function () {
+      var b = fp.querySelector('.fm-body'), chiusa = b.style.display === 'none';
+      b.style.display = chiusa ? '' : 'none';
+      fp.style.width = chiusa ? 'min(760px,94vw)' : 'auto';   // collassata, larga quanto la sua barra (come Mappa LIVE)
+      this.textContent = chiusa ? '–' : '+';
+    };
+    /* doppio clic sulla barra: collassa o riapre, come «–»/«+» (Giacomo, 2/11); sui bottoni non conta */
+    fp.querySelector('.fm-head').ondblclick = function (e) {
+      if (e.target.closest('button')) return;
+      fp.querySelector('.fm-collapse').click();
+    };
+    fp.querySelector('.fm-close').onclick = function () { if (o.onX) o.onX(); else fp.remove(); };
+    if (window.safeCreateIcons) window.safeCreateIcons();
+    return fp;
+  }
+
+  /* 0134: la card «Timeline». Con una sessione LIVE accesa si torna a gestirla (`openLiveSetup` sa riagganciare anche
+     «Costruisci»); altrimenti la finestra «Timeline live», che chiede la classe e la modalità */
+  async function apriTimeline() {
+    if (window.electronAPI && window.electronAPI.liveSessionInfo) {
+      var att = await window.electronAPI.liveSessionInfo();
+      if (att && att.success) { await _riaggancia(att); return; }
+    }
+    if (window.MappAITimelineLive && window.MappAITimelineLive.openSetup) window.MappAITimelineLive.openSetup();
+    else toast(t('hub_fn_missing', 'Funzione non disponibile'), 'error');
   }
 
   function card(icon, title, desc, tip, act) {
@@ -103,7 +161,8 @@
   }
 
   // ── Entry point ───────────────────────────────────────────────────────────
-  window.openLiveHub = async function () {
+  /* opts.senzaFile (0139): da INSEGNA › «Attività LIVE» l'hub mostra solo le attività degli allievi, senza «Invia file» */
+  window.openLiveHub = async function (opts) {
     var st = S();
     if (!st || !st.db || !st.db.nodes || !st.db.nodes.length) {
       toast(t('lv_need_map', 'Apri una mappa per usare MappAI Live.'), 'warning'); return;
@@ -113,7 +172,7 @@
       var info = await window.electronAPI.liveSessionInfo();
       if (info && info.success) { await _riaggancia(info); return; }
     }
-    openHubMenu();
+    openHubMenu(opts);
   };
 
   /* 0131 (Giacomo, 27/10: «Sì a (c)»): una sessione «Costruisci» della Timeline ha il suo pannello. Qui si apriva
@@ -145,7 +204,8 @@
   /* 0122 (Giacomo, 22/10): «questo modale deve mostrare le card con i titoli e le desc uguali a quelle
      visibili nella sidebar» — le stesse chiavi `lim_card_*` della tab Attività live; l'ordine resta
      quello dello 0116 (quiz, board, materials, tutor) */
-  function openHubMenu() {
+  function openHubMenu(opts) {
+    var senzaFile = !!(opts && opts.senzaFile);
     var body = '<p style="font-size:13px;color:#475569;line-height:1.55;margin:0 0 14px">' +
       t('lv_hub_intro', 'Attività di classe via QR: gli allievi entrano dal telefono sulla rete d\'aula.') + '</p>' +
       '<div style="display:flex;flex-direction:column;gap:10px">' +
@@ -153,8 +213,10 @@
       /* 0116, gate del 21/10 (Giacomo): via «Domande aperte» (i fogli partono dal menu
          di «Studio attivo live») e via «Timeline» */
       card('presentation', t('lim_card_board', 'Mappa'), t('lim_card_board_d', 'Mappe condivise'), '', 'board') +
-      card('qr-code', t('lim_card_mat', 'Invia file'), t('lim_card_mat_d', 'Scegli dalle risorse salvate'), t('lv_card_mat_tip', 'Gli allievi scaricano dispense, sintesi e PDF inquadrando il QR.'), 'materials') +
+      (senzaFile ? '' : card('qr-code', t('lim_card_mat', 'Invia file'), t('lim_card_mat_d', 'Scegli dalle risorse salvate'), t('lv_card_mat_tip', 'Gli allievi scaricano dispense, sintesi e PDF inquadrando il QR.'), 'materials')) +
       card('message-circle', t('lim_card_tutor', 'Interroga'), t('lim_card_tutor_d', 'Domanda con risposta assistita'), t('lv_card_tutor_tip', 'Il tutor guida senza mai scrivere il testo; al docente arrivano testo + trascrizione. Cap di scambi per contenere i costi.'), 'tutor') +
+      /* 0134 (gate del 1/11, Giacomo: «inserisci Timeline nel menu della selezione della 'Attività live'»): le stesse card della sidebar */
+      card('calendar-clock', t('lim_card_tl', 'Timeline'), t('lim_card_tl_d', 'Completa o costruisci la timeline'), '', 'timeline') +
       '</div>';
     var ov = modal('radio', t('lv_hub_title', 'MappAI Live'), body, 'var(--mm-m)');
     /* i clic vanno per `data-act`, non per posizione: un elenco che perde o
@@ -163,7 +225,8 @@
       quiz: function () { openLiveSetup(); },
       board: function () { closeModal(); if (window.openCollabHub) window.openCollabHub(); else toast('Mappa LIVE non disponibile', 'error'); },
       materials: function () { openMaterialsPanel(); },
-      tutor: function () { closeModal(); if (window.MappAITutor) window.MappAITutor.open(); else toast('Chiedi e Rispondi non disponibile', 'error'); }
+      tutor: function () { closeModal(); if (window.MappAITutor) window.MappAITutor.open(); else toast('Chiedi e Rispondi non disponibile', 'error'); },
+      timeline: function () { closeModal(); apriTimeline(); }
     };
     ov.querySelectorAll('.lh-card').forEach(function (c) {
       var fn = azioni[c.getAttribute('data-act')];
@@ -289,7 +352,7 @@
       if (r.azione.indexOf('set:') === 0) {
         var id = r.azione.slice(4);
         var set = sets.filter(function (x) { return x.id === id; })[0];
-        if (set) openLiveFromSet(set);
+        if (set) openLiveFromSet(set, openLiveSetup);   /* 0134: «Indietro» torna a questa scelta */
         return;
       }
       if (r.azione.indexOf('foglio:') === 0) {
@@ -343,14 +406,14 @@
     var MM = window.MappAIModal;
     var nome = _nomeClasseDelProgetto();
     var testo = nome
-      ? t('lv_classe_manca_d', 'Il progetto è della classe {c}, che non è fra le classi di MappAI: creala in Account classi, con le credenziali degli allievi.').replace('{c}', nome)
+      ? t('lv_classe_manca_d', 'Il progetto è della classe {c}, che non è fra le classi di MappAI: creala in Account classi, con le credenziali degli allievi.').replace('{c}', () => window.MappAIAccesso?.nomeClasse?.(nome) ?? nome)
       : t('lv_progetto_senza_classe', 'Questo progetto non ha una classe: gli allievi entrano con le credenziali di una classe.');
     if (MM && MM.avviso) MM.avviso({ titolo: t('lv_classe_t', 'Manca la classe'), icona: 'graduation-cap', testo: testo });
     else toast(testo, 'error');
   }
 
 
-  function openLiveFromSet(set) {
+  function openLiveFromSet(set, indietro) {
     if (!set || !Array.isArray(set.items) || !set.items.length) { toast(t('lv_set_empty', 'Questo set non ha domande.'), 'error'); return; }
     var mode = /ver|v\/f|\btf\b|true|fals/i.test(String(set.type || set.quizType || '')) ? 'tf' : 'mc';
     var modeLabel = mode === 'tf' ? t('lv_m_tf', 'Vero / Falso') : t('lv_m_mc', 'Scelta multipla');
@@ -360,7 +423,12 @@
     /* 0116: la tendina parte sulla classe del progetto aperto, non sulla classe attiva */
     var delProgetto = _classeDelProgetto();
     var activeId = (delProgetto && delProgetto.id) || (window.MappAIClasses && window.MappAIClasses.activeId && window.MappAIClasses.activeId()) || '';
-    var classOpts = classes.map(function (c) { return '<option value="' + c.id + '"' + (c.id === activeId ? ' selected' : '') + '>' + esc(c.name) + (c.year ? ' (' + esc(c.year) + ')' : '') + ' · ' + (c.students || []).length + '</option>'; }).join('');
+    var classOpts = classes.map(function (c) {
+      const nome = window.MappAIAccesso?.nomeClasse?.(c.name) ?? c.name;
+      const etichetta = window.MappAIAccesso?.etichettaClasse?.(c, classes) ?? nome;
+      const anno = c.year && etichetta === nome ? ' (' + esc(window.MappAIFilesCore?.annoVisibile?.(c.year) || c.year) + ')' : '';
+      return '<option value="' + c.id + '"' + (c.id === activeId ? ' selected' : '') + '>' + esc(etichetta) + anno + ' · ' + (c.students || []).length + '</option>';
+    }).join('');
     var classField = classes.length
       ? '<select id="lvs-class" class="lv-in">' + classOpts + '</select>'
       : '<div style="font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px">' +
@@ -394,21 +462,24 @@
     var ov = modal('radio', t('lv_from_set_title', 'Avvia quiz live'), body, 'var(--mm-m)');
     var gc = ov.querySelector('#lvs-goclass');
     if (gc) gc.onclick = function () { closeModal(); if (window.openClassAccountsModal) window.openClassAccountsModal(); };
-    ov.querySelector('#lvs-back').onclick = closeModal;
+    ov.querySelector('#lvs-back').onclick = function () { closeModal(); if (typeof indietro === 'function') indietro(); };
     ov.querySelector('#lvs-go').onclick = function () {
       var cls = classes.length ? classes.find(function (c) { return c.id === ov.querySelector('#lvs-class').value; }) : null;
       if (!cls) { toast(t('lv_pick_class', 'Scegli o crea una classe.'), 'error'); return; }
       var timer = Math.max(0, parseInt(ov.querySelector('#lvs-timer').value, 10) || 0);
       var rev = ov.querySelector('#lvs-reveal');
       var node0 = { id: '', label: set.title || rootLabel() };
-      var qs = [];
-      set.items.forEach(function (it) {
+      var qs = [], scarti = [];
+      set.items.forEach(function (it, k) {
         var node = it.nodeId ? { id: it.nodeId, label: it.nodeLabel || set.title } : node0;
         var lq = dynItemToLive(it, node, mode);
         if (lq) qs.push(lq);
+        // 0134 A6: quale domanda resta fuori, e perché
+        else scarti.push(t('lv_set_scarto', 'Domanda {n}: {m}.').replace('{n}', k + 1).replace('{m}', motivoScarto(it, mode) || t('lv_scarto_altro', 'non si può usare')));
       });
       qs = attachL1(qs);
-      if (!qs.length) { toast(t('lv_set_unmappable', 'Le domande di questo set non sono compatibili con la modalità live.'), 'error'); return; }
+      if (!qs.length) { toast(scarti.length ? scarti.join(' ') : t('lv_set_unmappable', 'Le domande di questo set non sono compatibili con la modalità live.'), 'error'); return; }
+      if (scarti.length) toast(t('lv_set_saltate', 'Restano fuori:') + ' ' + scarti.join(' '), 'warning');
       LT._scope = '';                       // set = intera mappa
       LT._revealAnswers = !rev || rev.checked;
       var fb = ov.querySelector('#lvs-feedback');
@@ -443,7 +514,30 @@
   function clean(s) { return window.cleanLabel ? window.cleanLabel(s) : String(s || '').trim(); }
   function norm(s) { return LC.normalize ? LC.normalize(s) : String(s || '').toLowerCase().trim(); }
 
+  /* 0134 (A6, D16; gate del 1/11: il set «Scelta Multipla · 1 domande» «non si può avviare in LIVE»): perché una domanda
+     non entra nell'attività, in parole per il docente; '' se entra. Prima legge l'item nella forma unica del doc editor
+     (`normItem`: opzioni come elenco o come a1..aN, risposta come testo o come indice), poi guarda che cosa manca. */
+  function motivoScarto(it, mode) {
+    var DE = window.MappAIDocEdit;
+    var n = (DE && DE.normItem) ? DE.normItem(it || {}) : { question: (it && it.q) || '', options: (it && it.options) || [], correctIndex: -1 };
+    if (!String(n.question || '').trim()) return t('lv_scarto_testo', 'manca il testo della domanda');
+    if (mode === 'tf') return '';
+    var piene = (n.options || []).filter(function (o) { return String(o == null ? '' : o).trim(); });
+    if (piene.length < 2) return t('lv_scarto_opzioni', 'servono almeno due opzioni');
+    if (!(n.correctIndex >= 0) || !String(n.options[n.correctIndex] == null ? '' : n.options[n.correctIndex]).trim()) {
+      return t('lv_scarto_giusta', 'manca la risposta giusta');
+    }
+    return '';
+  }
+
   function dynItemToLive(it, node, mode) {
+    /* 0134 A6: la forma unica prima di tutto, così passano anche le domande salvate come a1..aN o con l'indice */
+    var DE = window.MappAIDocEdit;
+    if (it && DE && DE.normItem) {
+      var nn0 = DE.normItem(it);
+      it = { q: nn0.question, options: nn0.options, correct: nn0.correctIndex >= 0 ? nn0.options[nn0.correctIndex] : it.correct,
+        explanation: nn0.explanation || it.explanation };
+    }
     if (!it || !it.q) return null;
     var q = LC.sanitizeText(it.q, LC.LIMITS.textMax);
     if (!q) return null;
@@ -484,7 +578,7 @@
     }
     extra = extra || {};
     var payload = {
-      name: rootLabel(), activity: activity, className: cls.name,
+      name: rootLabel(), activity: activity, classId: cls.id, className: cls.name,
       scope: LT._scope || '',   // 010: ramo coperto per il registro attività
       durationMin: timer || 0,
       revealAnswers: LT._revealAnswers !== false,   // report profilo con soluzioni (default ON)
@@ -508,6 +602,7 @@
     LT._lastStatus = null; _curPhase = null;   // 0116: la fase della sessione di prima non deve decidere i bottoni di questa
     // Variante WEB: la scelta WiFi/Internet del wizard viaggia nello start IPC
     if (window.MappAINetMode) payload.netMode = window.MappAINetMode.get();
+    payload.projectId = idProgetto();
     return window.electronAPI.liveStartSession(payload).then(function (r) {
       if (!r || !r.success) { toast((r && r.error) || t('lv_start_err', 'Errore avvio server'), 'error'); return null; }
       if (window.MappAINetMode) window.MappAINetMode.checkFallback(r);
@@ -529,13 +624,24 @@
     return qr.createDataURL(cell || 7, 8);
   }
   function studentUrl() { return (LT.info.urls && LT.info.urls[0]) || ('http://localhost:' + LT.info.port); }
-  function openQrFull(url) {
-    var big = qrDataUrl(url, 14); if (!big) return;
+  function codiceAnnoHtml(codice) {
+      const testo = window.MappAILiveCore.etichettaAnno(codice);
+      return testo ? '<div class="mm-live-code"><span>' + esc(t('lv_codice_anno', 'Codice classe')) + '</span><strong>' + esc(testo) + '</strong></div>' : '';
+    }
+
+    function accessoQr(qrSrc, codice, attributi) {
+      const qr = qrSrc ? '<button type="button" class="mm-live-qr" aria-label="' + esc(t('lv_qr_hint', 'Ingrandisci il QR')) + '">' +
+        '<img ' + attributi + ' src="' + esc(qrSrc) + '" alt="QR"></button>' : '<span>QR non disponibile</span>';
+      return '<div class="mm-live-access">' + qr + codiceAnnoHtml(codice) + '</div>';
+    }
+
+    function openQrFull(url, codiceAnno) {
+    var big = qrDataUrl(window.MappAILiveCore.urlQrAnno(url, codiceAnno, LT.info && LT.info.token), 14); if (!big) return;
     var ov = document.createElement('div');
     var _zf = 10001;
     try { if (window.MappAIModal && window.MappAIModal.prossimoZ) _zf = window.MappAIModal.prossimoZ(); } catch (e) { }
     ov.style.cssText = 'position:fixed;inset:0;z-index:' + _zf + ';background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;cursor:zoom-out';
-    ov.innerHTML = '<img src="' + big + '" alt="QR" style="width:min(70vh,70vw);image-rendering:pixelated"><div style="font-size:22px;font-weight:800;color:var(--mm-testo, #404040)">' + esc(url) + '</div>';
+    ov.innerHTML = '<img src="' + big + '" alt="QR" style="width:min(70vh,70vw);image-rendering:pixelated"><div style="font-size:22px;font-weight:800;color:var(--mm-testo, #404040)">' + esc(url) + '</div>' + codiceAnnoHtml(codiceAnno);
     ov.onclick = function () { ov.remove(); };
     document.body.appendChild(ov);
   }
@@ -555,17 +661,16 @@
      pannello. (La Lavagna può averne due perché usa CLASSI e tiene l'elenco
      degli host: là serviva, qui no.) */
   function dashBodyHtml(url, qrSrc) {
+    if (LT.info.codiceAnno) qrSrc = qrDataUrl(window.MappAILiveCore.urlQrAnno(url, LT.info.codiceAnno, LT.info.token));
     return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;align-items:start">' +
-      '<div style="text-align:center">' +
-      (qrSrc ? '<img id="lv-qr" src="' + qrSrc + '" alt="QR" style="width:210px;height:210px;image-rendering:pixelated;border-radius:12px;border:1px solid var(--mm-bordo, #cbd5e1);cursor:zoom-in">'
-             : '<div style="color:#b45309;font-size:12px">QR non disponibile</div>') +
-      '<div style="font-size:12px;color:#475569;margin-top:6px;word-break:break-all">' + LT.info.urls.map(esc).join('<br>') + '</div>' +
+      '<div class="mm-live-ingresso">' + accessoQr(qrSrc, LT.info.codiceAnno, 'id="lv-qr"') +
+      '<div class="mm-live-url">' + LT.info.urls.map(esc).join('<br>') + '</div>' +
       (window.MappAINetMode ? window.MappAINetMode.lanLineHtml(LT.info) : '') +
       '<div style="font-size:11px;color:var(--mm-testo-3, #64748b);margin-top:4px">' + t('lv_qr_hint', 'Clic sul QR per proiettarlo (LIM)') + '</div></div>' +
       '<div><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">' +
-      '<span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mm-testo-3, #64748b)">' + t('lv_roster', 'Allievi') + '</span>' +
-      '<span id="lv-phase" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#4f46e5"></span>' +
-      '<span style="flex:1"></span><span id="lv-count" style="font-size:11px;color:var(--mm-testo-3, #64748b)"></span></div>' +
+      '<span style="font-size:var(--mm-fs-sez);font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mm-testo,#404040)">' + t('lv_roster', 'Allievi') + '</span>' +
+      '<span id="lv-phase" style="font-size:14px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#4f46e5"></span>' +
+      '<span style="flex:1"></span><span id="lv-count" style="font-size:14px;color:var(--mm-testo-3, #64748b)"></span></div>' +
       '<div id="lv-rosterlist" style="display:flex;flex-direction:column;gap:5px;max-height:320px;overflow-y:auto">' +
       '<div style="color:var(--mm-testo-3, #64748b);font-size:12.5px">' + t('lv_waiting', 'In attesa degli allievi…') + '</div></div></div></div>' +
       '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 12px;font-size:11.5px;color:#92400e;margin-top:14px">' +
@@ -583,9 +688,11 @@
   function openDashboard() {
     _chiudiFloat();                       // una casa per volta
     var url = studentUrl();
-    var ov = modal('radio', t('lv_dash_title', 'Sessione live'), dashBodyHtml(url, qrDataUrl(url)));
-    var qrImg = ov.querySelector('#lv-qr');
-    if (qrImg) qrImg.onclick = function () { openQrFull(url); };
+    /* 0134 D19: la sessione in corso nella finestra mobile; il modale solo con `mappai_live_legacy_modal` */
+    var ov = finestraMobile({ id: 'live-hub-modal', icona: 'radio', titolo: t('lv_dash_title', 'Sessione live'), corpo: dashBodyHtml(url, qrDataUrl(url)), onX: chiudiOChiedi }) ||
+      modal('radio', t('lv_dash_title', 'Sessione live'), dashBodyHtml(url, qrDataUrl(url)));
+    var qrImg = ov.querySelector('#lv-qr')?.closest('button');
+    if (qrImg) qrImg.onclick = function () { openQrFull(url, LT.info.codiceAnno); };
     LT._dashOpen = true;
     renderActions(_fase());
     startPolling();
@@ -615,8 +722,8 @@
       '</div><div class="lv-fp-body" style="padding:14px 16px">' + dashBodyHtml(url, qrDataUrl(url)) + '</div>';
     document.body.appendChild(fp);
     if (window.safeCreateIcons) window.safeCreateIcons();
-    var qrImg = fp.querySelector('#lv-qr');
-    if (qrImg) qrImg.onclick = function () { openQrFull(url); };
+    var qrImg = fp.querySelector('#lv-qr')?.closest('button');
+    if (qrImg) qrImg.onclick = function () { openQrFull(url, LT.info.codiceAnno); };
     fp.querySelector('.lv-fp-collapse').onclick = function () {
       var b = fp.querySelector('.lv-fp-body'), btn = fp.querySelector('.lv-fp-collapse');
       var chiuso = b.style.display === 'none';
@@ -633,7 +740,7 @@
     var box = document.getElementById('lv-actions'); if (!box) return;
     var html = '';
     if (phase === 'lobby') {
-      html += actBtn('lv-run', t('lv_run', 'Avvia domande'), '#16a34a', '#fff');
+      html += actBtn('lv-run', t('lv_run', 'Avvia domande'), 'var(--man-verde,#6ee7b7)', 'var(--man-su-verde,#404040)');
     } else if (phase === 'running') {
       html += '<span id="lv-timerbadge" style="font-size:13px;font-weight:800;color:#4f46e5"></span><span style="flex:1"></span>';
       html += actBtn('lv-close', t('lv_close', 'Chiudi sessione'), '#7f1d1d', '#fecaca');
@@ -659,7 +766,9 @@
     /* «Stacca» solo quando la dashboard sta nel modale: dentro il pannello
        fluttuante il gesto inverso è già la × della sua testata. 0127, gate del 27/10 (Giacomo: «quando fermo
        un'attività il bottone 'stacca' deve sparire»): solo a sessione aperta. */
-    if (phase !== 'closed' && !document.getElementById('lv-float-panel')) {
+    var casa = document.getElementById('live-hub-modal');   // 0134 D19: nella finestra mobile «Stacca» non serve
+    var nelModale = !!(casa && /\bmm-velo\b/.test(casa.className || ''));
+    if (phase !== 'closed' && nelModale && !document.getElementById('lv-float-panel')) {
       html += '<span style="flex:1"></span>' +
         actBtn('lv-detach', t('lv_detach', 'Stacca'), 'var(--mm-neutro, #f1f4f8)', 'var(--mm-testo, #404040)');
     }
@@ -756,6 +865,15 @@
     var s = Math.floor(data.msLeft / 1000);
     el.textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
+  /* 0134 (A2, A3; Giacomo, 1/11: «deve essere uguale a quella per le altre attività individuali e deve mostrare gli ID
+     degli studenti»): la riga di un allievo della «Sessione live» — emoji, numero, nome se c'è, poi lo stato che passa
+     chi la usa. Esportata: Mappa LIVE e «Costruisci la timeline» la prendono da qui (una fonte). */
+  function rigaAllievo(r, coda) {
+    return '<div style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--mm-bordo, #cbd5e1);border-radius:10px;padding:6px 10px">' +
+      '<span style="font-size:18px">' + esc(r.emoji) + '</span><span style="font-weight:700;color:#4f46e5;width:26px">' + esc(r.num) + '</span>' +
+      '<span style="flex:1;font-size:12px;color:var(--mm-testo, #404040)">' + esc(r.name || '') + '</span>' + (coda || '') + '</div>';
+  }
+
   function renderRoster(data) {
     var box = document.getElementById('lv-rosterlist'); if (!box) return;
     var roster = data.roster || [];
@@ -766,10 +884,8 @@
       var status = !r.present ? '<span style="color:#cbd5e1">—</span>'
         : r.finished ? '<span style="color:#166534;font-weight:700">✓ ' + t('lv_done', 'consegnato') + '</span>'
         : '<span style="color:#4f46e5;font-weight:700">' + r.answered + ' ' + t('lv_ans', 'risposte') + '</span>';
-      var relBtn = (r.present && !r.finished) ? '<button type="button" class="lv-rel" data-e="' + r.emojiKey + '" data-n="' + r.num + '" title="' + t('lv_release', 'Sblocca (device staccato)') + '" style="background:#f1f5f9;color:#64748b;border:0;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-weight:700">' + t('lv_unlock', 'Sblocca') + '</button>' : '';
-      return '<div style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--mm-bordo, #cbd5e1);border-radius:10px;padding:6px 10px">' +
-        '<span style="font-size:18px">' + esc(r.emoji) + '</span><span style="font-weight:700;color:#4f46e5;width:26px">' + esc(r.num) + '</span>' +
-        '<span style="flex:1;font-size:12px;color:var(--mm-testo, #404040)">' + esc(r.name || '') + '</span>' + status + relBtn + '</div>';
+      var relBtn = (r.present && !r.finished) ? '<button type="button" class="lv-rel" data-e="' + r.emojiKey + '" data-n="' + r.num + '" title="' + t('lv_release', 'Sblocca (device staccato)') + '" style="background:var(--mm-toolbar-fondo, #f1f4f8);color:#64748b;border:0;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:10px;font-weight:700">' + t('lv_unlock', 'Sblocca') + '</button>' : '';
+      return rigaAllievo(r, status + relBtn);
     }).join('');
     box.querySelectorAll('.lv-rel').forEach(function (b) {
       b.onclick = function () {
@@ -824,7 +940,7 @@
       '<div id="lv-filelist" style="display:flex;flex-direction:column;gap:5px">' + list + '</div></div></div>' +
       '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">' +
       actBtn('lv-madd', t('lv_add_file', 'Aggiungi file…'), '#4f46e5', '#fff') +
-      actBtn('lv-mstop', t('lv_mstop', 'Ferma server materiali'), '#f1f5f9', '#64748b') +
+      actBtn('lv-mstop', t('lv_mstop', 'Ferma server materiali'), 'var(--mm-neutro, #f1f4f8)', '#64748b') +
       '<span style="flex:1"></span>' + actBtn('lv-mback', t('lv_back', 'Indietro'), 'var(--mm-neutro, #f1f4f8)', 'var(--mm-testo, #404040)') + '</div>';
     var ov = modal('folder-down', t('lv_mat_title', 'Invia file'), body, 'var(--mm-m)');   /* 0122 (Giacomo, 22/10): come la card */
     var qrImg = ov.querySelector('#lv-mqr'); if (qrImg) qrImg.onclick = function () { openQrFull(url); };
@@ -862,9 +978,18 @@
     return launch(cls, activity, questions, timer, extra);
   };
   window.MappAILive.openDashboard = function () { return openDashboard(); };
+  /* 0139: la classe del progetto (0116) anche per Mappa LIVE e Timeline; le funzioni restano queste */
+  window.MappAILive.rigaAllievo = rigaAllievo;   // 0134 A2, A3: la riga degli allievi, una fonte
+  window.MappAILive.motivoScarto = motivoScarto;   // 0134 A6
+  window.MappAILive.nomeClasseDelProgetto = _nomeClasseDelProgetto;
+  window.MappAILive.classeDelProgetto = _classeDelProgetto;
+  window.MappAILive.avvisoClasse = _avvisoClasse;
   /* 0131: «Chiudi pannello» per chi ha un pannello suo (la Timeline «Costruisci»): stessa conferma, stesso
      spegnimento, `LT.info` azzerato. `{ chiusa: true }` = la sessione è già chiusa: `_fermaServer` non la
      richiude (un secondo /api/close e un secondo toast). Risponde se il server si è spento. */
+  window.MappAILive.apriTimeline = apriTimeline;   // 0134: la card «Timeline» della sidebar
+  window.MappAILive.finestraMobile = finestraMobile;   // 0134 D19: una fonte per quiz, timeline e Chiedi e Rispondi
+  window.MappAILive.accessoQr = accessoQr;
   window.MappAILive.chiudiPannello = function (o) {
     if (o && o.chiusa) { LT._lastStatus = null; _curPhase = 'closed'; }
     return doStop();
@@ -881,7 +1006,7 @@
   // copia locale del docente resta intatta: la barra vive solo nel file servito.
   // È no-print (non finisce nel PDF) e lascia spazio in fondo per non coprire il testo.
   function _injectStudentSaveBar(html) {
-    var label = t('sd_save_pdf', 'Salva come PDF');
+    var label = t('de_print', 'Stampa');
     var labelHtml = t('sd_save_html', 'Salva HTML');
     var hint = t('sd_save_pdf_hint', 'Sul telefono scegli “Salva su File” per tenere PDF o HTML (l\'HTML conserva l\'ascolto)');
     // window.__maiSaveHtml scarica il documento AUTO-CONTENUTO (lettore + eventuale
@@ -896,11 +1021,12 @@
       'setTimeout(function(){URL.revokeObjectURL(u);},6000);' +
       '}catch(e){alert("Salvataggio non riuscito");}};<\/script>';
     var bar =
-      '<style>@media print{#mai-stu-pdf{display:none!important}}</style>' +
+      '<style>' + (window.MappAIDocBar?.stileComando?.('#mai-stu-pdf button:first-child') || '') +
+      '@media print{#mai-stu-pdf,#mai-stu-pdf-spacer{display:none!important}}</style>' +
       '<div id="mai-stu-pdf-spacer" style="height:92px"></div>' +
       '<div id="mai-stu-pdf" style="position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:#ffffff;border-top:1px solid var(--mm-bordo, #cbd5e1);box-shadow:0 -6px 18px rgba(15,23,42,.08);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:5px;font-family:system-ui,-apple-system,Segoe UI,sans-serif">' +
       '<div style="display:flex;gap:8px;width:100%;max-width:440px">' +
-      '<button onclick="window.print()" style="flex:1;background:#4f46e5;color:#fff;border:none;border-radius:12px;padding:13px 14px;font-size:15px;font-weight:800;cursor:pointer">' + esc(label) + '</button>' +
+      '<button type="button" onclick="window.print()" title="' + esc(label) + '" aria-label="' + esc(label) + '">' + (window.MappAIDocBar?.icona('printer') || '') + '</button>' +
       '<button onclick="window.__maiSaveHtml()" style="flex:1;background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;border-radius:12px;padding:13px 14px;font-size:15px;font-weight:800;cursor:pointer">' + esc(labelHtml) + '</button>' +
       '</div>' +
       '<div style="font-size:11.5px;color:var(--mm-testo-3, #64748b);text-align:center">' + esc(hint) + '</div>' +
@@ -928,7 +1054,7 @@
   };
 
   // Dialog QR di un documento: QR grande + URL + apri a schermo intero.
-  function openDocQr(url, name) {
+  function openDocQr(url, name, portale) {
     var isVault = /\.zip$/i.test(String(name || ''));   // il vault per l'app MappAI studente (0098)
     var qrSrc = qrDataUrl(url, 9);
     var body = '<div style="text-align:center">' +
@@ -938,9 +1064,11 @@
       '<div style="font-size:11px;color:var(--mm-testo-3, #64748b);margin-top:2px">' + (isVault
         ? t('sd_qr_studente', 'Nell\'app MappAI studente: Docente › Ricevi un vault e inquadra il QR, oppure Inserisci link e scrivi questo indirizzo')
         : t('sd_qr_doc_telefoni', 'Questo QR è per i telefoni. Per l\'app MappAI studente usa «Vault su iPad» in INSEGNA.')) + '</div></div>' +
-      '<div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">' +
+      '<div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap">' +
+      (portale ? '<a id="lv-docqr-portale" class="mm-btn" target="_blank" rel="noopener">Sfoglia i file del vault</a>' : '') +
       actBtn('lv-docqr-close', t('lv_back', 'Indietro'), 'var(--mm-neutro, #f1f4f8)', 'var(--mm-testo, #404040)') + '</div>';
     var ov = modal('qr-code', isVault ? t('sd_qr_title_vault', 'Condividi Vault su iPad') : t('sd_qr_title', 'Condividi documento'), body, 'var(--mm-s)');
+    if (portale) ov.querySelector('#lv-docqr-portale').href = portale;
     var img = ov.querySelector('#lv-docqr'); if (img) img.onclick = function () { openQrFull(url); };
     ov.querySelector('#lv-docqr-close').onclick = closeModal;
   }
@@ -955,12 +1083,12 @@
   // zip del vault nella cartella servita dal server Materiali, poi QR al file .zip
   // (download, nessun login). Usato dalla sezione "Progetti esistenti" (Insegna).
   window.MappAILive = window.MappAILive || {};
-  window.MappAILive.shareVaultZipQr = function (vaultName, displayName) {
+  window.MappAILive.shareVaultZipQr = function (vaultName, displayName, projectId) {
     if (!window.electronAPI || !window.electronAPI.zipVaultToMaterials) { toast(t('lv_electron', 'MappAI Live richiede l\'app desktop.'), 'warning'); return Promise.resolve(); }
     toast(t('lt_zip_building', 'Preparo la cartella vault…'), 'info');
     return ensureMatServer().then(function (info) {
       if (!info || !info.success) { toast((info && info.error) || t('lv_electron', 'Errore'), 'error'); return null; }
-      return window.electronAPI.zipVaultToMaterials({ vaultName: vaultName });
+      return window.electronAPI.zipVaultToMaterials({ vaultName: vaultName, ...(projectId && { projectId }) });
     }).then(function (r) {
       if (!r) return null;
       if (!r.success) {
@@ -972,8 +1100,9 @@
       var base = (window.MappAINetMode ? window.MappAINetMode.baseForPaths(info) : (info.urls && info.urls[0])) || ('http://localhost:' + info.port);
       /* il QR nomina la mappa (0109): il server dà il vault solo a `<token>-<chiave>`
          della mappa esposta, mai a un QR di documento né a quello di un'altra mappa */
-      var fileUrl = base + '/files/' + encodeURIComponent(r.file) + '?s=' + info.token + '-' + window.MappAIFilesCore.chiaveVault(vaultName);
-      openDocQr(fileUrl, r.file);
+      var tokenVault = info.token + '-' + window.MappAIFilesCore.chiaveVault(r.vaultKey || vaultName);
+      var fileUrl = base + '/files/' + encodeURIComponent(r.file) + '?s=' + tokenVault;
+      openDocQr(fileUrl, r.file, r.vault && base + '/public/live/materials.html?s=' + tokenVault + '&vault=1');
       return r;
     });
   };

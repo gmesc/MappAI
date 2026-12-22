@@ -21,6 +21,15 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+    apriScannerCartoncini: quiz => ipcRenderer.invoke('apri-scanner-cartoncini', quiz),
+    raccolteCartoncini: () => ipcRenderer.invoke('cartoncini-elenco'),
+    risultatiCartoncini: id => ipcRenderer.invoke('cartoncini-raccolta', id),
+    riprendiCartoncini: (id, font) => ipcRenderer.invoke('cartoncini-riprendi', id, font),
+    paletteCartonciniPubblica: colori => ipcRenderer.send('cartoncini-palette-console', colori),
+    paletteCartonciniRileggi: ricevi => ipcRenderer.on('cartoncini-palette-rileggi', () => ricevi()),
+    paletteCartonciniSalvata: ricevi => ipcRenderer.on('cartoncini-palette-salvata', (_e, colori) => ricevi(colori)),
+    proiettaCartoncini: ricevi => ipcRenderer.on('cartoncini-proietta-classe', (_e, id, vista) => ricevi(id, vista)),
+    regiaCartoncini: ricevi => ipcRenderer.on('cartoncini-regia', (_e, id, vista) => ricevi(id, vista)),
     generateGemini: (data) => ipcRenderer.invoke('generate-gemini', data),
     /* 0091: la guardia del silenzio sulla chiamata (main.js, callInfomaniakChat)
        è accesa di default; localStorage.mappai_infomaniak_guardia = '0' la toglie */
@@ -38,6 +47,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openSaveFolder: () => ipcRenderer.invoke('open-save-folder'),
     // Organizzazione file (010)
     filesRootGet: () => ipcRenderer.invoke('files-root-get'),
+    destinazioneProgetto: data => ipcRenderer.invoke('destinazione-progetto', data),
+    associaProgettiAllievi: proposte => ipcRenderer.invoke('associa-progetti-allievi', proposte),
     filesRootChoose: () => ipcRenderer.invoke('files-root-choose'),
     filesMigratePreview: () => ipcRenderer.invoke('files-migrate-preview'),
     filesSetup: (opts) => ipcRenderer.invoke('files-setup', opts),
@@ -96,6 +107,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     /* Scarica una copia di un materiale chiedendo nome e posizione (dialogo di
        sistema). Torna { ok, path } · { ok, annullato:true } se l'utente rinuncia. */
     vaultFileDownload: (data) => ipcRenderer.invoke('vault-file-download', data),
+    scaricaPdf: (data) => ipcRenderer.invoke('scarica-pdf', data),
     /* Apre il dialogo di stampa di sistema su un materiale del vault. Torna
        { ok } · { ok, aperto:true } se la stampa non è partita e il file è stato
        aperto nell'applicazione di sistema come ripiego. */
@@ -175,6 +187,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openMapsFolder: () => ipcRenderer.invoke('open-save-folder'),
     studySessionOpenFolder: (data) => ipcRenderer.invoke('study-session-open-folder', data),
     liveClassesLoad: () => ipcRenderer.invoke('live-classes-load'),
+    fineAnno: (richiesta) => ipcRenderer.invoke('fine-anno-archivio', richiesta),
     liveClassesSave: (data) => ipcRenderer.invoke('live-classes-save', data),
     // documento nella cartella di una classe o di un allievo (foglio credenziali)
     classDocSave: (data) => ipcRenderer.invoke('class-doc-save', data),
@@ -182,13 +195,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     studentFolderEnsure: (data) => ipcRenderer.invoke('student-folder-ensure', data),
     launcherChoice: (choice) => ipcRenderer.invoke('launcher-choice', choice),
     launcherReturn: () => ipcRenderer.invoke('launcher-return'),
-    // 0095: «Importa dal Vault» copia la cartella in Mappe/ (mappai-import-vault.js)
+    // ADR 0039. L'importazione manuale copia il vault nell'annualità scelta.
     importVaultInfo: (data) => ipcRenderer.invoke('import-vault-info', data),
     importVaultCopy: (data) => ipcRenderer.invoke('import-vault-copy', data),
     loadVault: (folderPath) => ipcRenderer.invoke('load-vault', folderPath),
     pickFolder: () => ipcRenderer.invoke('pick-folder'),
     fetchUrl: (url) => ipcRenderer.invoke('fetch-url', url),
-    getAllVaults: () => ipcRenderer.invoke('get-all-vaults'),
+    getAllVaults: async () => {
+        const ids = await ipcRenderer.invoke('fine-anno-id-archiviati');
+        const vault = await ipcRenderer.invoke('get-all-vaults');
+        const esclusi = new Set(ids);
+        return vault.filter(v => !esclusi.has(v.projectId));
+    },
     deleteVault: (data) => ipcRenderer.invoke('delete-vault', data),
     vaultRelocate: (data) => ipcRenderer.invoke('vault-relocate', data),
     vaultCopy: (data) => ipcRenderer.invoke('vault-copy', data),   // 0124 (ADR 0025): «Copia…» dentro «MappAI - file»

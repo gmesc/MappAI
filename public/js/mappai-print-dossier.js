@@ -61,7 +61,11 @@ window.openNodeLabelsPrintModal = function () {
     // Toggle "Taratura AI" — solo con contesto SPECIALE (pallino verde). Tara le
     // PAROLE CHIAVE AI (layout «Titolo + parole chiave»); il file avrà [VERDE].
     var _nlSpecial = !!(window.MappAITune && window.MappAITune.isSpecialActive && window.MappAITune.isSpecialActive());
-    var _nlCtx = ((window.MappAITune && window.MappAITune.activeContextName) ? window.MappAITune.activeContextName() : '').replace(/[<>&]/g, '');
+    var _nlCtx = (window.MappAITune && window.MappAITune.activeContextName) ? window.MappAITune.activeContextName() : '';
+    if (!appState.userProfile?.nickname && _nlCtx === window.MappAIClasses?.getActive?.()?.name) {
+        _nlCtx = window.MappAIAccesso?.nomeClasse?.(_nlCtx) ?? _nlCtx;
+    }
+    _nlCtx = _nlCtx.replace(/[<>&]/g, '');
     // Riga-toggle (dentro il box «Opzioni PDF»); pm-option-toggle = riga compatta
     var nlTuneRow = _nlSpecial ?
         ('<label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:7px 0;font-size:13.5px;font-weight:700;color:#334155" title="' + window.t('bs_tune_tip_kw', 'Tara le parole chiave AI sul profilo del contesto attivo (solo layout «Titolo + parole chiave»). Il file avrà il suffisso [VERDE].') + '">' +
@@ -214,14 +218,14 @@ window.openNodeLabelsPrintModal = function () {
             '<div class="flex gap-3 p-6 border-t border-slate-100 bg-white rounded-b-2xl">' +
                 '<button type="button" onclick="document.getElementById(\'node-labels-print-modal\').remove()" ' +
                     'class="pm-btn-cancel">Annulla</button>' +
-                '<button type="button" onclick="window.printAllNodeLabels()" ' +
-                    'class="pm-btn-primary">' +
-                    '<i data-lucide="printer" class="w-4 h-4"></i> Genera PDF' +
-                '</button>' +
+                '<button type="button" id="nl-pdf" class="pm-btn-primary">PDF</button>' +
             '</div>' +
         '</div>';
 
     document.body.appendChild(modal);
+    const comandoPdf = modal.querySelector('#nl-pdf');
+    if (window.MappAINomePdf?.collega) window.MappAINomePdf.collega(comandoPdf, modo => window.printAllNodeLabels({destinazionePdf: modo}));
+    else if (comandoPdf) comandoPdf.onclick = () => window.printAllNodeLabels();
     if (typeof window.safeCreateIcons === 'function') window.safeCreateIcons();
     window._nlSyncContentLock();
 
@@ -295,6 +299,8 @@ window.printAllNodeLabels = async function (opts) {
 
     // Foglio già rivisto nell'editor: le card decidono da sé cosa mostrano.
     var editedCards = Array.isArray(opts.cards) && opts.cards.length ? opts.cards : null;
+    const soloAnalisi = opts.soloAnalisi === true;
+    if (soloAnalisi && !editedCards) return {ok: true, limiti: []};
 
     // Sfondo pagina: none | grid (quadretti 5 mm cyan)
     var pageBg = opts.bg
@@ -312,9 +318,6 @@ window.printAllNodeLabels = async function (opts) {
     // toDisk presente → modalità headless (pipeline): niente download/archivio/toast.
     var toDisk = opts.toDisk || null;
 
-    var modal = document.getElementById('node-labels-print-modal');
-    if (modal) modal.remove();
-
     // `opts.nodes` (packet 0042): i nodi della vista della quarantena; senza, quelli della mappa
     const allNodes = (Array.isArray(opts.nodes) ? opts.nodes : null) || appState.db.nodes || [];
     const nodes = editedCards ? [] : (maxLevel !== null
@@ -327,12 +330,28 @@ window.printAllNodeLabels = async function (opts) {
     }
 
     const projectTitle = appState.db?.rootNodeLabel || appState.rootNodeLabel || "Progetto MappAI";
+    const generaKeyword = !editedCards && layout === 'keywords';
+    const kwApiKey = generaKeyword && !opts.giro && window.getSystemKey ? window.getSystemKey() : '';
+    const conTaratura = Boolean(nlTuneOn && generaKeyword && (kwApiKey || opts.giro));
+    function nomeFoglio(tarato) {
+        if (opts.fileName) return String(opts.fileName);
+        const base = editedCards ? 'Foglio-nodi-' + projectTitle + ' (rivisto)' : 'Label-' + projectTitle;
+        return base + (tarato ? '-[VERDE]' : '') + '.pdf';
+    }
+    // La richiesta delle parole chiave può impegnare il provider. Il docente
+    // deve poter annullare il download prima di avviarla, con il pannello aperto.
+    let partePersonale = '';
+    if (!soloAnalisi && !toDisk && !opts.stampa && opts.destinazionePdf !== 'scarica') {
+        partePersonale = await window.MappAINomePdf.scegliParte(nomeFoglio(conTaratura));
+        if (partePersonale === null) return {ok: false, annullato: true};
+    }
+    const modal = document.getElementById('node-labels-print-modal');
+    if (modal && !soloAnalisi) modal.remove();
 
     // Modalità "keywords": genera le parole chiave con AI (fallback deterministico
     // sui figli/desc se la chiamata fallisce o non c'è una API key)
     var keywordsMap = {};
-    if (!editedCards && layout === 'keywords') {
-        var kwApiKey = opts.giro ? null : (window.getSystemKey ? window.getSystemKey() : '');
+    if (generaKeyword) {
         if (kwApiKey || opts.giro) {
             window.showLoadingOverlay(true, 'Genero le parole chiave dei nodi…');
             var _prevArmed = window.MappAITune ? window.MappAITune.armed : false;
@@ -394,7 +413,7 @@ window.printAllNodeLabels = async function (opts) {
     try {
         // Il carattere dell'app, vendorizzato → offline, zero fetch.
         const _fn = (window.MappAIFont && window.MappAIFont.registraIn)
-            ? await window.MappAIFont.registraIn(doc) : null;
+            ? await window.MappAIFont.registraIn(doc, opts.font) : null;
         if (_fn) {
             fontName = _fn;
         } else if (window.MappAISpaceMono && window.MappAISpaceMono.registerInto(doc)) {
@@ -521,11 +540,38 @@ window.printAllNodeLabels = async function (opts) {
         kwFoglio = avvisiN.corpoKw = scegli(conKw, kwEntra, KW_PT, corpoKw);
         if (avvisiN.sotto.length) {
             const n = avvisiN.sotto.length;
-            avvisiN.messaggio = n === 1 ? window.t('ns_avv_una', '1 scheda stampata più piccola, per non tagliare il testo.')
-                : window.t('ns_avv_piu', '{n} schede stampate più piccole, per non tagliare il testo.').replace('{n}', n);
+            avvisiN.messaggio = avvisiN.troppoLunghe.length
+                ? window.t('ns_avv_6pt', 'Alcuni contenuti non entrano nel PDF nemmeno a 6 pt. Accorcia le descrizioni o le parole chiave.')
+                : n === 1 ? window.t('ns_avv_una', '1 scheda stampata più piccola, per non tagliare il testo.')
+                    : window.t('ns_avv_piu', '{n} schede stampate più piccole, per non tagliare il testo.').replace('{n}', n);
             avvisiN.consiglio = fmt === '2x1' ? window.t('ns_avv_accorcia', 'Per stamparle più grandi accorcia il testo.')
                 : window.t('ns_avv_grandi', 'Per leggerle meglio stampa le schede grandi, 2 per foglio.');
         }
+    }
+
+    // L'editor usa gli stessi a-capo e la stessa scelta dei corpi del PDF, senza disegnare o esportare.
+    if (soloAnalisi) {
+        const limiti = [];
+        entries.forEach((e, i) => {
+            const soloTitolo = e.layout === 'title';
+            const scheda = e.layout === 'card';
+            const pt = scheda ? CARD_TITLE_PT : TITLE_PT;
+            doc.setFont(fontName, 'bold'); doc.setFontSize(pt);
+            const righe = doc.splitTextToSize(e.label, colWidth - (scheda ? 8 : 2 * padX)).length;
+            if (soloTitolo ? righe * pt * PT2MM * 1.3 > rowHeight : righe > 3)
+                limiti.push({i, campo: 'titolo', esito: soloTitolo ? 'fuori' : 'taglio'});
+            if (scheda && descDi(e) && !descEntra(e, CARD_DESC_PT)) {
+                const corpo = corpoDesc[i] || descFoglio;
+                limiti.push({i, campo: 'descrizione', corpo: corpo < CARD_DESC_PT ? corpo : null,
+                    esito: descEntra(e, corpo) ? 'riduzione' : 'taglio'});
+            }
+            if (e.layout === 'keywords' && (e.keywords || []).length && !kwEntra(e, KW_PT)) {
+                const corpo = corpoKw[i] || kwFoglio;
+                limiti.push({i, campo: 'parole', corpo: corpo < KW_PT ? corpo : null,
+                    esito: kwEntra(e, corpo) ? 'riduzione' : 'omissione'});
+            }
+        });
+        return {ok: true, limiti};
     }
 
     let currentNodeIndex = 0;
@@ -751,29 +797,16 @@ function _fontDoc(id) {
        `Materiale Studio/`, il dialogo di salvataggio propone QUELLO. Senza,
        usciva `Label-<mappa>.pdf` — un nome di famiglia diversa da tutti gli
        altri materiali, e per giunta non quello scelto. */
-    const domFileName = opts.fileName ? String(opts.fileName) : (editedCards
-        ? `Foglio-nodi-${projectTitle} (rivisto)${verde}.pdf`
-        : `Label-${projectTitle}${verde}.pdf`);
-    doc.save(domFileName);
-    window.showToast(window.t('tst_labels_pdf', "Download PDF delle etichette avviato!"), "success");
+    const domFileName = nomeFoglio(tuned);
+    if (opts.stampa) return window.MappAIDocBar.stampaPdf(doc, domFileName);
+    const nome = window.MappAINomePdf.componi(domFileName, partePersonale);
+    await window.MappAINomePdf.consegnaDocumento(opts.destinazionePdf || 'salva', nome, doc, {kind: 'nodesheet', mapName: projectTitle});
+    if (conTaratura && !tuned && !opts.fileName) {
+        window.showToast(window.t('pdf_nome_taratura', 'Il file {nome} contiene parole chiave senza taratura.').replace('{nome}', () => nome), 'info');
+    }
     if (senzaTagliN && avvisiN.messaggio) window.showToast(avvisiN.messaggio + ' ' + avvisiN.consiglio, 'warning');
 
-    // Archivio documenti (005): il Foglio nodi è un PDF → salvato come data-URI,
-    // riapribile dalla landing Insegna senza rigenerare.
-    try {
-        if (window.MappAIStudyDocs) {
-            window.MappAIStudyDocs.save({
-                kind: 'nodesheet',
-                // Il foglio rivisto è un documento a sé: senza il suffisso l'archivio
-                // (che deduplica per tipo|titolo|mappa) sovrascriverebbe l'automatico.
-                title: window.t('ui_node_sheet_btn', 'Foglio nodi') + ' — ' + projectTitle +
-                    (editedCards ? ' ' + window.t('ns_revised', '(rivisto)') : '') + (tuned ? ' [VERDE]' : ''),
-                mapName: projectTitle,
-                pdf: doc.output('datauristring')
-            });
-        }
-    } catch (e) { /* archivio best-effort */ }
-    return { ok: true, fileName: domFileName };
+    return { ok: true, fileName: nome };
 };
 
 // ── FOGLIO FLASHCARD PDF (jsPDF) ─────────────────────────────────────────────
@@ -805,15 +838,20 @@ window.printFlashcardSheet = async function (opts) {
     }
     const items = DE ? DE.normItems(opts.items) : (opts.items || []);
     if (!items.length) {
-        if (!opts.toDisk) window.showToast(window.t('fc_no_cards', 'Nessuna carta da stampare.'), 'warning');
+        if (!opts.toDisk && !opts.soloAnalisi) window.showToast(window.t('fc_no_cards', 'Nessuna carta da stampare.'), 'warning');
         return { ok: false, error: 'nessuna carta' };
     }
 
-    const G = PL.flashGeom(opts.fmt);
+    const G = PL.flashGeom(opts.fmt, undefined, window.MappAIFont?.metriche?.(opts.font));
     const fmt = G.key;
-    const duplex = !!opts.backside;
+    /* «A6 PIEGATA» (0133): domanda e risposta affiancate (PL.coppieA6), a una faccia. Per i corpi e le soglie è un fronte e
+       retro rifinito — la domanda ha tutta la metà sinistra, la risposta la destra col margine `safe` — senza la pagina del
+       retro: la risposta sta accanto. Non ha un «retro di prima», quindi l'interruttore del rifinito non la riguarda. */
+    const piegaA6 = !!(PL.coppieA6 && opts.forma === PL.FORMA_A6);
+    const duplex = !!opts.backside || piegaA6;
     let rifinito = false;
-    if (duplex) { try { rifinito = localStorage.getItem('mappai_fronte_retro_rifinito') !== '0'; } catch (e) { rifinito = true; } }
+    if (piegaA6) rifinito = true;
+    else if (duplex) { try { rifinito = localStorage.getItem('mappai_fronte_retro_rifinito') !== '0'; } catch (e) { rifinito = true; } }
     const lato = opts.lato === 'corto' ? 'corto' : 'lungo';
     const SAFE = rifinito ? (G.safe || 0) : 0;
     const withExpl = opts.explanation !== false;
@@ -849,7 +887,7 @@ window.printFlashcardSheet = async function (opts) {
         head.theme ? (themeWord ? themeWord + ' ' + head.theme : head.theme) : ''
     ];
     const fit = PL.fitFlash(cards, G, { lines: headLinesDrawn },
-        { policy: fontMode, withExpl: withExpl, duplex: duplex, retro: rifinito ? { safe: SAFE } : null, senzaTagli: senzaTagli });
+        { policy: fontMode, withExpl: withExpl, duplex: duplex, retro: rifinito ? { safe: SAFE, allineaTestata: true } : null, senzaTagli: senzaTagli });
     // una carta in `sotto` (senza tagli) disegna col suo corpo, anche nel foglio a corpo uniforme
     const corpoDi = function (idx) {
         return ((fontMode === 'card' || (fit.sotto || []).indexOf(idx) >= 0) && fit.perCard[idx]) ? fit.perCard[idx] : fit;
@@ -857,6 +895,20 @@ window.printFlashcardSheet = async function (opts) {
     // Testi definitivi (spiegazioni tolte dove non stavano, «…» dove serviva):
     // gli stessi che disegna il foglio HTML.
     const finali = fit.items;
+    const limiti = finali.flatMap(function (item, i) {
+        const originale = items[i], pt = corpoDi(i);
+        const esiti = [
+            ['question', String(originale.question || ''), pt.q],
+            ['answer', String(originale.answer || '—'), pt.a],
+            ['explanation', String((withExpl && originale.explanation) || ''), pt.e]
+        ].flatMap(([campo, testo, corpo]) => item[campo] !== testo
+            ? [{i, campo, corpo, esito: campo === 'explanation' && !item[campo] ? 'omessa' : 'taglio'}] : []);
+        if (!esiti.length && fit.perCard[i].q < G.q - 0.001 && pt.q < G.q - 0.001) {
+            esiti.push({i, corpo: pt.q, esito: 'riduzione'});
+        }
+        return esiti;
+    });
+    if (opts.soloAnalisi) return {ok: true, limiti};
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: G.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
@@ -1006,6 +1058,7 @@ window.printFlashcardSheet = async function (opts) {
     }
     function drawCardBorder(b) {
         if (G.cut.style === 'grid') return;   // già disegnate come griglia continua
+        if (piegaA6) return;                  // il taglio è attorno alla coppia, mai sulla piega
         stroke(G.cut.color, G.cut.width, G.cut.dash);
         doc.roundedRect(b.x, b.y, b.w, b.h, G.card.radius, G.card.radius, 'D');
         dash([]);
@@ -1058,12 +1111,12 @@ window.printFlashcardSheet = async function (opts) {
 
         if (face !== 'back') {
             // TESTATA ancorata in cima: è l'identità della carta ritagliata.
-            let y = b.y + G.card.padTop;
+            let y = b.y + G.card.padTop + SAFE;
             if (headLinesDrawn[0]) {
-                y = write(headLinesDrawn[0], x, y, G.head, 'bold', G.colors.accent, innerW, G.headLineH, true);
+                y = write(headLinesDrawn[0], x + SAFE, y, G.head, 'bold', G.colors.accent, innerW - 2 * SAFE, G.headLineH, true);
             }
             if (headLinesDrawn[1]) {
-                y = write(headLinesDrawn[1], x, y, G.head, 'bold', G.colors.muted, innerW, G.headLineH, true);
+                y = write(headLinesDrawn[1], x + SAFE, y, G.head, 'bold', G.colors.muted, innerW - 2 * SAFE, G.headLineH, true);
             }
             y += G.card.headGap;
             // DOMANDA centrata verticalmente nello spazio che resta: cresce verso
@@ -1106,7 +1159,38 @@ window.printFlashcardSheet = async function (opts) {
     // ── impaginazione ────────────────────────────────────────────────────────
     const boxes = PL.cardBoxes(G);
     const perPage = G.perPage;
-    const pages = Math.ceil(finali.length / perPage);
+    // «A6 piegata» ha la sua impaginazione, qui sotto: questo giro resta quello delle due forme di sempre
+    const pages = piegaA6 ? 0 : Math.ceil(finali.length / perPage);
+    const A6_NOME = (window.MappAIPipelineCore && window.MappAIPipelineCore.DETTAGLIO_A6) || 'A6 piegata';
+    if (piegaA6) {
+        /* Una coppia per riga: in testa la nota (scala 100%, dove si taglia e dove si piega), poi per ogni carta il fondo
+           della risposta dalla piega al bordo, la domanda a sinistra, la risposta a destra con la sua testata, il contorno
+           di taglio della coppia e la piega tratteggiata. */
+        const coppie = PL.coppieA6(G), perA6 = coppie.length;
+        const notaA6 = window.t('fc_a6_nota', 'A6 piegata · stampa a una faccia, scala 100% · taglia sul bordo arancione · piega sulla linea grigia, con la stampa fuori');
+        const drawNotaA6 = function () {
+            const pt = 7, lh = 1.3;
+            const ls = lines(notaA6, pt, 'normal', G.pageW - 2 * G.marginX);
+            const step = pt * PL.PT2MM * lh;
+            draw(ls, G.marginX, G.marginY - PL.A6_PIEGA.fuori - 2 - pt * PL.PT2MM - (ls.length - 1) * step, pt, 'normal', G.colors.muted, lh);
+        };
+        for (let p = 0; p < Math.ceil(finali.length / perA6); p++) {
+            if (p > 0) doc.addPage();
+            drawBg(); drawNotaA6();
+            finali.slice(p * perA6, (p + 1) * perA6).forEach(function (it, r) {
+                const c = coppie[r], idx = p * perA6 + r;
+                fill(G.colors.back);
+                doc.rect(c.piega.x1, c.a.y, (c.a.x + c.a.w) - c.piega.x1, c.a.h, 'F');
+                drawCard(it, c.q, idx, 'front');
+                drawRetro(it, c.a, idx);
+                stroke(G.cut.color, G.cut.width, G.cut.dash);
+                doc.roundedRect(c.taglio.x, c.taglio.y, c.taglio.w, c.taglio.h, G.card.radius, G.card.radius, 'D');
+                stroke(PL.A6_PIEGA.color, PL.A6_PIEGA.width, PL.A6_PIEGA.dash);
+                doc.line(c.piega.x1, c.piega.y1, c.piega.x2, c.piega.y2);
+                dash([]);
+            });
+        }
+    }
     for (let p = 0; p < pages; p++) {
         const pageItems = finali.slice(p * perPage, (p + 1) * perPage);
         if (p > 0) doc.addPage();
@@ -1151,34 +1235,32 @@ window.printFlashcardSheet = async function (opts) {
        `Materiale Studio/`. Senza, il dialogo di salvataggio del sistema
        proponeva un nome inventato qui e la parte aggiunta a mano spariva: due
        nomi per lo stesso foglio, e quello che si vede è il peggiore. */
-    const fileName = String(opts.fileName || ('Flashcard-' + title + '-' + fmt + '.pdf'));
+    const fileName = String(opts.fileName || ('Flashcard-' + title + '-' + fmt + (piegaA6 ? '-' + A6_NOME : '') + '.pdf'));
     /* L'AVVISO (0128, allargamento 2): quali carte sono uscite sotto il minimo uguale (11 pt) per non
        tagliarle, e che cosa fare. Nel pieghevole si consiglia il fronte e retro (la domanda ha tutta la
        carta); in fronte e retro resta solo accorciare. */
-    const avvisi = senzaTagli ? { sotto: fit.sotto.slice(), troppoLunghe: fit.troppoLunghe.slice(), corpo: fit.q, consiglio: '' } : null;
-    if (avvisi && avvisi.sotto.length) {
-        const n = avvisi.sotto.length;
-        avvisi.messaggio = (n === 1 ? window.t('fc_avv_una', '1 carta stampata più piccola, per non tagliare il testo.')
-            : window.t('fc_avv_piu', '{n} carte stampate più piccole, per non tagliare il testo.').replace('{n}', n));
+    const avvisi = limiti.length ? { sotto: fit.sotto.slice(), troppoLunghe: fit.troppoLunghe.slice(), corpo: fit.q, consiglio: '' } : null;
+    if (avvisi) {
+        const tagliate = new Set(limiti.filter(l => l.esito !== 'riduzione').map(l => l.i)).size;
+        const ridotte = limiti.filter(l => l.esito === 'riduzione').length;
+        const riduzioni = ridotte === 1 ? window.t('fc_avv_una', '1 carta stampata più piccola, con il testo intero.')
+            : ridotte ? window.t('fc_avv_piu', '{n} carte stampate più piccole, con il testo intero.').replace('{n}', ridotte) : '';
+        const omissioni = tagliate === 1 ? window.t('fc_avv_taglio_una', 'In 1 carta parte del testo è omessa nel PDF.')
+            : tagliate ? window.t('fc_avv_taglio_piu', 'In {n} carte parte del testo è omessa nel PDF.').replace('{n}', tagliate) : '';
+        avvisi.messaggio = [riduzioni, omissioni].filter(Boolean).join(' ');
         avvisi.consiglio = duplex ? window.t('fc_avv_accorcia', 'Per stamparle più grandi accorcia il testo nell\'editor.')
             : window.t('fc_avv_fr', 'Per leggerle meglio stampale in fronte e retro: la domanda ha tutta la carta.');
     }
-    if (opts.toDisk) return { ok: true, base64: doc.output('datauristring'), fileName: fileName, avvisi: avvisi };
+    if (opts.toDisk) return { ok: true, base64: doc.output('datauristring'), fileName: fileName, avvisi: avvisi, limiti: limiti };
 
-    doc.save(fileName);
-    window.showToast(window.t('fc_sheet_done', '✓ Foglio flashcard generato'), 'success');
+    if (opts.stampa) return window.MappAIDocBar.stampaPdf(doc, fileName);
+    const nome = opts.destinazionePdf === 'scarica' ? fileName : await window.MappAINomePdf.scegli(fileName);
+    if (!nome) return {ok: false, annullato: true};
+    await window.MappAINomePdf.consegnaDocumento(opts.destinazionePdf || 'salva', nome, doc, {
+        kind: 'flashsheet', mapName: opts.mapName || appState.rootNodeLabel || 'MappAI'
+    });
     if (avvisi && avvisi.messaggio) window.showToast(avvisi.messaggio + ' ' + avvisi.consiglio, 'warning');
-    try {
-        if (window.MappAIStudyDocs) {
-            window.MappAIStudyDocs.save({
-                kind: 'flashsheet',
-                title: (opts.title || 'Flashcard') + ' — ' + fmt,
-                mapName: opts.mapName || (appState.rootNodeLabel || 'MappAI'),
-                pdf: doc.output('datauristring')
-            });
-        }
-    } catch (e) { /* archivio best-effort */ }
-    return { ok: true, fileName: fileName };
+    return { ok: true, fileName: nome };
 };
 
 // ── IL FOGLIO DI PROVA DEL FRONTE/RETRO (0128) ──────────────────────────────
@@ -1260,9 +1342,12 @@ window.printFlashcardTestSheet = async function (opts) {
     if (typeof doc.setLineDashPattern === 'function') doc.setLineDashPattern([], 0);
     const fileName = String(opts.fileName || (t('fc_prova_file', 'Foglio di prova flashcard') + ' - ' + latoTxt + '.pdf'));
     if (opts.toDisk) return { ok: true, base64: doc.output('datauristring'), fileName: fileName };
-    doc.save(fileName);
+    if (opts.stampa) return window.MappAIDocBar.stampaPdf(doc, fileName);
+    const nome = opts.destinazionePdf === 'scarica' ? fileName : await window.MappAINomePdf.scegli(fileName);
+    if (!nome) return {ok: false, annullato: true};
+    await window.MappAINomePdf.scarica(nome, doc.output('blob'));
     window.showToast(t('fc_prova_fatto', '✓ Foglio di prova generato'), 'success');
-    return { ok: true, fileName: fileName };
+    return { ok: true, fileName: nome };
 };
 
 // ── Keyword per le etichette ──────────────────────────────────────────────────
@@ -2459,21 +2544,7 @@ ${_dsPie(_cssDossier(rootMapName), mappaiIconPie)}
                     color: var(--pdf-primary-color);
                 }
 
-                .btn-print {
-                    background: #10b981;
-                    color: #fff;
-                    border: none;
-                    padding: 10px 20px;
-                    border-radius: 8px;
-                    font-size: 14px;
-                    font-weight: 600;
-                    cursor: pointer;
-                    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-                }
-
-                .btn-print:hover {
-                    background: #059669;
-                }
+                ${window.MappAIDocBar?.stileComando?.('.btn-print') || ''}
 
                 .dossier-container {
                     display: flex;
@@ -2870,7 +2941,7 @@ ${_dsPie(_cssDossier(rootMapName), mappaiIconPie)}
                 <div style="display:flex;align-items:center;gap:14px;">
                     ${mappaiIconBase64 ? '<img src="' + mappaiIconBase64 + '" style="width:48px;height:48px;object-fit:contain;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,0.15);" alt="MappAI">' : '<span style="font-weight:900;font-size:18px;color:#4F46E5;">MappAI</span>'}
                 </div>
-                <button class="btn-print" onclick="window.print()">Stampa Dossier</button>
+                <button type="button" class="btn-print" onclick="window.print()" aria-label="Stampa dossier" title="Stampa dossier">${window.MappAIDocBar?.icona('printer') || ''}</button>
             </div>
             ${_dsTestata(dossierTitle, dossierSubtitle, rootMapName)}
             <div class="dossier-container">

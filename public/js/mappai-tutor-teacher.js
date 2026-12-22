@@ -20,6 +20,11 @@
         try { return (typeof appState !== 'undefined') ? appState : window.appState; }
         catch (e) { return window.appState; }
     }
+    /* 0139: il progetto aperto, perché la sessione ricordi di chi è («Attività già svolte» di INSEGNA).
+       `StorageManager` è una `const` di mappai-storage-lang.js: si chiede al nome lessicale. */
+    function idProgetto() {
+        try { return (typeof StorageManager !== 'undefined' && StorageManager.currentProjectId) || ''; } catch (e) { return ''; }
+    }
     /* L'escape passava dal DOM (textContent → innerHTML), che protegge `<` e `&`
        ma NON le virgolette, e finiva anche negli attributi: `value="${esc(c.id)}"`,
        `data-e="${esc(r.emojiKey)}"` (25/9/2026). Ora i cinque caratteri: il nucleo,
@@ -78,8 +83,13 @@
         qr.addData(text); qr.make();
         return qr.createDataURL(cell || 7, 8);
     }
+    function codiceAnnoHtml(codice) {
+      const testo = window.MappAILiveCore.etichettaAnno(codice);
+      return testo ? '<p style="font-size:1.25rem"><span>' + esc(t('lv_codice_anno', 'Codice classe')) + '</span> <strong>' + testo + '</strong></p>' : '';
+    }
+
     function openQrFull(url) {
-        const big = qrDataUrl(url, 14);
+        const big = qrDataUrl(window.MappAILiveCore.urlQrAnno(url, TT.info.codiceAnno, TT.info.token), 14);
         if (!big) return;
         const ov = document.createElement('div');
         /* sopra la dashboard, che il piano ormai lo chiede al motore: un 10001
@@ -88,7 +98,7 @@
         try { if (window.MappAIModal && window.MappAIModal.prossimoZ) z = window.MappAIModal.prossimoZ(); } catch (e) { }
         ov.style.cssText = 'position:fixed;inset:0;z-index:' + z + ';background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;cursor:zoom-out';
         ov.innerHTML = `<img src="${big}" alt="QR" style="width:min(70vh,70vw);image-rendering:pixelated">
-            <div style="font-size:22px;font-weight:800;color:var(--mm-testo, #404040)">${esc(url)}</div>`;
+            <div style="font-size:22px;font-weight:800;color:var(--mm-testo, #404040)">${esc(url)}</div>${codiceAnnoHtml(TT.info.codiceAnno)}`;
         ov.onclick = () => ov.remove();
         document.body.appendChild(ov);
     }
@@ -237,7 +247,7 @@
         const body = `
             <label style="${lblStyle}">${t('tq_class', 'Classe')}</label>
             <select id="tq-class" class="tq-in" style="${selStyle}">${classes.map(c =>
-                `<option value="${esc(c.id)}"${active && active.id === c.id ? ' selected' : ''}>${esc(c.name)}${c.grade ? ' · ' + esc(c.grade) : ''}</option>`).join('')}</select>
+                `<option value="${esc(c.id)}"${active && active.id === c.id ? ' selected' : ''}>${esc(window.MappAIAccesso?.etichettaClasse?.(c, classes) ?? c.name)}${c.grade ? ' · ' + esc(c.grade) : ''}</option>`).join('')}</select>
             <label style="${lblStyle}">${t('tq_topic', 'Argomento (ramo della mappa)')}</label>
             <select id="tq-topic" class="tq-in" style="${selStyle}">${topics.map((o, i) =>
                 `<option value="${i}">${esc(o.label)}</option>`).join('')}</select>
@@ -287,8 +297,10 @@
             if (!pc.model) { toast(t('modello_da_scegliere', 'Scegli il modello AI prima di generare.'), 'error'); return; }
 
             const r = await window.electronAPI.tutorStartSession({
+                classId: cls.id,
                 name: st.rootNodeLabel || 'Mappa',
                 className: cls.name, topic, mode, cap, writingBrief: brief,
+                projectId: idProgetto(),
                 provider: pc.provider, model: pc.model, productId: pc.productId,
                 apiKey: pc.apiKey,
                 systemInstruction: buildSystemInstruction(topic, mode, brief),
@@ -310,12 +322,12 @@
     TT.openDashboard = function () {
         if (!TT.info) return;
         const url = (TT.info.urls && TT.info.urls[0]) || ('http://localhost:' + TT.info.port);
-        const qrSrc = qrDataUrl(url);
+        const qrSrc = qrDataUrl(window.MappAILiveCore.urlQrAnno(url, TT.info.codiceAnno, TT.info.token));
         const body = `
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:start">
-                <div style="text-align:center">
-                    ${qrSrc ? `<img id="tq-qr" src="${qrSrc}" alt="QR" style="width:190px;height:190px;image-rendering:pixelated;border-radius:12px;border:1px solid var(--mm-bordo, #cbd5e1);cursor:zoom-in">` : ''}
-                    <div style="font-size:11.5px;color:#475569;margin-top:6px;word-break:break-all">${TT.info.urls.map(esc).join('<br>')}</div>
+                <div class="mm-live-ingresso">
+                    ${window.MappAILive.accessoQr(qrSrc, TT.info.codiceAnno, 'id="tq-qr"')}
+                    <div class="mm-live-url">${TT.info.urls.map(esc).join('<br>')}</div>
                     ${window.MappAINetMode ? window.MappAINetMode.lanLineHtml(TT.info) : ''}
                     <div style="font-size:10.5px;color:var(--mm-testo-3, #64748b);margin-top:4px">${t('cl_qr_hint', 'Clic sul QR per ingrandirlo a schermo intero (LIM)')}</div>
                     <div id="tq-slow" class="hidden" style="margin-top:8px;font-size:11px;color:#92400e;background:#fef3c7;border-radius:8px;padding:5px 9px">${t('tq_slow', 'Il provider AI sta rallentando (coda attiva)…')}</div>
@@ -329,13 +341,17 @@
             </div>
             <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
                 <button type="button" id="tq-end" style="background:#7f1d1d;color:#fecaca;border:0;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:700;font-size:12.5px">${t('tq_end', 'Chiudi e genera report')}</button>
-                <button type="button" id="tq-folder" style="background:#f1f5f9;color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600;font-size:12.5px">${window.tApriCartella ? window.tApriCartella() : t('cl_folder', 'Apri cartella')}</button>
+                <button type="button" id="tq-folder" style="background:var(--mm-toolbar-fondo, #f1f4f8);color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600;font-size:12.5px">${window.tApriCartella ? window.tApriCartella() : t('cl_folder', 'Apri cartella')}</button>
             </div>`;
-        const ov = modal('message-circle', t('tq_title', 'Chiedi e Rispondi'), body, 'var(--mm-l)', chiediUscita);
-        const qrImg = ov.querySelector('#tq-qr');
+        /* 0134 D19 (Giacomo, 1/11: «questo tipo di finestra va applicato a tutte le attività live»): la sessione nella finestra
+           mobile delle attività live, con l'id del modale di prima; il modale solo con `mappai_live_legacy_modal` */
+        const ML = window.MappAILive;
+        const ov = (ML && ML.finestraMobile && ML.finestraMobile({ id: 'tutorq-modal', icona: 'message-circle', titolo: t('tq_title', 'Chiedi e Rispondi'), corpo: body, onX: chiediUscita })) ||
+            modal('message-circle', t('tq_title', 'Chiedi e Rispondi'), body, 'var(--mm-l)', chiediUscita);
+        const qrImg = ov.querySelector('#tq-qr')?.closest('button');
         if (qrImg) qrImg.onclick = () => openQrFull(url);
         ov.querySelector('#tq-folder').onclick = () => window.electronAPI.tutorOpenFolder && window.electronAPI.tutorOpenFolder();
-        ov.querySelector('#tq-end').onclick = terminaSessione;
+        ov.querySelector('#tq-end').onclick = confermaTermina;
         startPolling();
     };
 
@@ -344,6 +360,16 @@
        report» e «Termina la sessione» della domanda d'uscita (0036). Una volta
        sola: un doppio clic sul rosso, o il rosso e poi «Termina», aprivano due
        report o dicevano «Report non raggiungibile» a sessione già chiusa. */
+    /* 0134 (A4 portata qui; Giacomo, 1/11: «quando chiudo deve sempre chiedere la conferma usando la stessa procedura e gli
+       stessi modali usati per le altre attività»): il bottone rosso chiede come il quiz e la timeline */
+    function confermaTermina() {
+        const MM = window.MappAIModal;
+        if (!MM || !MM.conferma) return terminaSessione();
+        return MM.conferma({
+            titolo: t('lv_close_confirm', 'Chiudere la sessione e generare i report?'), icona: 'message-circle',
+            conferma: t('tq_end', 'Chiudi e genera report')
+        }).then(si => { if (si) return terminaSessione(); });
+    }
     let terminando = false;
     async function terminaSessione() {
         if (terminando || !TT.info) return;

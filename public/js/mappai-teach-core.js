@@ -477,7 +477,38 @@
     return via;
   }
 
+  // ADR 0039. Ricostruire l'indice senza adottare voci o percorsi storici.
+  function indiceAnnuale(vaults, precedenti, files, profiloProgetto) {
+    const vecchie = new Map(precedenti.map(r => [r.id, r]));
+    const ids = new Set(), doppi = new Set();
+    for (const v of vaults) {
+      if (ids.has(v.projectId)) doppi.add(v.projectId);
+      ids.add(v.projectId);
+    }
+    const righe = [];
+    for (const v of vaults) {
+      if (!files.idProgettoValido(v.projectId) || doppi.has(v.projectId)) continue;
+      const p = files.verificaProgetto(v.progetto, v.progetto?.anno);
+      const profilo = p.tipo === 'allievo' ? profiloProgetto?.(p) : null;
+      const profiloId = p.profiloId || profilo?.profiloId;
+      const prima = vecchie.get(v.projectId);
+      const data = prima?.date || v.lastModified || v.mtime || 0;
+      righe.push({
+        id: v.projectId, name: p.titolo, cls: p.classe || null, clsId: p.tipo === 'classe' ? p.destinatario : null,
+        classDir: p.classDir || null, studentDir: p.tipo === 'allievo' ? profilo?.nickname || p.destinatario : null,
+        ...(profiloId && { profiloId }),
+        ...(p.profiloIncerto && { profiloIncerto: true }),
+        disc: p.materia || null, discDir: files.disciplineFolder(p.materia) || null,
+        vault: v.folderName, cartella: [files.SUB.projects, p.anno, v.folderName].join('/'),
+        date: data, created: prima?.created || data, grade: prima?.grade || null, tuned: !!prima?.tuned,
+        nodesCount: v.nodesCount ?? prima?.nodesCount ?? 0, type: v.extractionMode || 'mindmap'
+      });
+    }
+    return righe.sort((a,b) => b.date - a.date);
+  }
+
   var CORE = {
+    indiceAnnuale,
     normGrade: normGrade,
     registryAdd: registryAdd,
     classesForMap: classesForMap,

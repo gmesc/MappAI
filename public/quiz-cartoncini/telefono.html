@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="it" class="ui scanner-telefono">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MappAI · Fotocamera del docente</title>
+  <link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/telefono.css">
+  <script defer src="/rtc.js"></script><script defer src="/telefono.js"></script>
+</head>
+<body>
+<header><strong>MappAI</strong> <span>Cartoncini</span></header>
+<main>
+  <div class="istruzioni">
+    <h1>Fotocamera del docente</h1>
+    <p id="stato" role="status">Attiva la fotocamera per inquadrare i cartoncini sul Wi-Fi dell’aula.</p>
+  </div>
+  <video id="video" aria-label="Anteprima della fotocamera" autoplay muted playsinline hidden></video>
+  <p id="giro" role="status"></p>
+  <div class="ui-azioni">
+    <button id="avvia" type="button" class="ui-btn">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3Z"/><circle cx="12" cy="13.5" r="4"/></svg>
+      Attiva fotocamera
+    </button>
+    <button id="vota" type="button" class="ui-btn" hidden disabled>Apri giro</button>
+    <button id="fine" type="button" class="ui-btn" hidden>Scollega</button>
+  </div>
+</main></body></html>

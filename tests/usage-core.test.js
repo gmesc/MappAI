@@ -11,6 +11,21 @@ const assert = require('node:assert');
 const path = require('path');
 const U = require(path.join(__dirname, '..', 'public', 'js', 'mappai-usage-core.js'));
 
+test('Consumi distingue il nuovo omonimo e conserva il progetto di chi ha cambiato nome', () => {
+    const profiloId = '6575d58a-2f2b-4e77-91de-341c9ab328d4';
+    const altroId = '75f0ad61-123b-4cba-b7cc-2cbb1f77dee7';
+    const p = { id:'proj_1790000000008', vault:'Luce', studentDir:'Ada', profiloId };
+    const v = { fullPath:'/Progetti/Luce', folderName:p.vault, studentDir:'Adele', profiloId };
+    const records = [{ projectId:p.id }];
+    const [progetto] = U.vaultProjects(records, [v], [p]);
+    assert.strictEqual(progetto.profiloId, profiloId);
+    assert.strictEqual(progetto.allievo, 'Adele');
+    assert.strictEqual(progetto.records.length, 1);
+    const [omonimo] = U.vaultProjects(records, [{ ...v, studentDir:'Ada', profiloId:altroId }], [p]);
+    assert.strictEqual(omonimo.profiloId, altroId);
+    assert.strictEqual(omonimo.records.length, 0);
+});
+
 // ── Tassonomia ──────────────────────────────────────────────────────────
 test('CATS: ogni categoria ha label e almeno una sottocategoria', () => {
     const cats = Object.keys(U.CATS);

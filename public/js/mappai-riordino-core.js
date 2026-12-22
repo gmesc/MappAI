@@ -128,6 +128,16 @@
       if (s.mappeVuota) vuoteDaTogliere.push([ALL, s.nome, SUB.maps]);   // la «Mappe» di prima, vuota
     });
 
+    // Solo uno scheletro interamente vuoto si pulisce senza registro. Con dati veri
+    // Diagnostica si sposta per prima anche se vuota: deve ricevere il registro.
+    if (!conflitti.length && spostamenti.every(function (s) {
+      return s.tipo === 'sistema' && s.da.length === 1 && radice.some(function (v) {
+        return v && v.dir && v.vuota && v.nome === s.da[0];
+      });
+    })) {
+      spostamenti.forEach(function (s) { vuoteDaTogliere.push(s.da); });
+      spostamenti = [];
+    }
     return {
       spostamenti: spostamenti, conflitti: conflitti, intatti: intatti, vuoteDaTogliere: vuoteDaTogliere,
       cartelle: FC.RADICE_V2.map(function (n) { return [n]; })

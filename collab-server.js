@@ -74,6 +74,7 @@ const BODY_CAP = 1024 * 1024;   // 1 MB
 function token(n) { return crypto.randomBytes(n).toString('base64url').slice(0, n); }
 
 function createCollabServer(opts) {
+  const annualita = opts.annualita || {};
   const repoRoot = opts.repoRoot;
   const dir = opts.dir;
   const groupsDir = path.join(dir, 'groups');
@@ -82,7 +83,9 @@ function createCollabServer(opts) {
   // ── Stato: nuovo o RIPRESA da disco (riavvio a metà lezione = zero perdite) ──
   let session;
   let groups = {};   // slug → { nick, color, deviceId, nodes, rev, updatedAt }
-  const roster = Array.isArray(opts.roster) ? opts.roster : [];   // US5: login individuale
+  const roster = annualita.roster || (Array.isArray(opts.roster) ? opts.roster : []);   // US5: login individuale
+  // il nick di un allievo del roster: il nome, se c'è, altrimenti «panda-08» (lo stesso al join e nell'elenco del docente)
+  const nickDiAllievo = r => (r.name && String(r.name).trim()) ? String(r.name).trim() : (r.emojiKey + '-' + r.num);
   const sessionFile = path.join(dir, 'session.json');
   if (fs.existsSync(sessionFile)) {
     const s = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
@@ -98,11 +101,13 @@ function createCollabServer(opts) {
       '·', Object.keys(groups).length, 'gruppi');
   } else {
     session = {
+      annualitaId: annualita.annualitaId,
       schema: 'mappai-collab-session@1',
       name: (opts.session && opts.session.name) || 'Lavagna',
       rootLabel: (opts.session && opts.session.rootLabel) || 'Tema centrale',
       activity: 'lavagna',   // 010: per il registro attività
       className: (opts.session && opts.session.className) || '',
+      projectId: (opts.session && opts.session.projectId) || '',   // 0139: il progetto, per il registro; mai ai telefoni
       scope: (opts.session && opts.session.scope) || '',
       // Login flessibile (008 US5): 'group' (storico, nickname) o 'individual'
       // (roster emoji+numero). Default = comportamento storico a gruppi.
@@ -190,6 +195,7 @@ function createCollabServer(opts) {
     const p = u.pathname;
 
     if (p === '/') {
+      if (u.searchParams.has('sessione') && u.searchParams.get('sessione') !== session.token) return json(res, 410, { error: 'sessione-terminata' });
       res.writeHead(302, { Location: '/public/collab/student.html?s=' + session.token });
       res.end();
       return;
@@ -205,6 +211,7 @@ function createCollabServer(opts) {
           schema: 'mappai-collab-session@1',
           session: { name: session.name, rootLabel: session.rootLabel, startedAt: session.startedAt },
           // 0134: la riga 2 e la riga 3 dell'accesso (classe vuota = la riga 2 non compare)
+          richiedeCodiceAnno: !!session.annualitaId,
           className: session.className || '', attivita: CC.NOME_ATTIVITA,
           palette: CC.PALETTE, sizes: CC.SIZES, limits: CC.LIMITS,
           loginMode: session.loginMode,
@@ -224,6 +231,13 @@ function createCollabServer(opts) {
         if (!isAdmin(u.searchParams.get('admin'))) return json(res, 403, { error: 'token' });
         return json(res, 200, {
           session: { name: session.name, rootLabel: session.rootLabel, startedAt: session.startedAt },
+          /* 0134 (A2, gate del 1/11: «non vedo gli ID degli allievi»): in modalità individuale la finestra del docente
+             elenca gli allievi come il quiz — emoji, numero, entrato — non i gruppi */
+          loginMode: session.loginMode,
+          roster: session.loginMode === 'individual' ? roster.map(r => ({
+            emojiKey: r.emojiKey, emoji: (LC.emojiByKey(r.emojiKey) || {}).emoji || '?', num: r.num, name: r.name || '',
+            joined: !!groups[CC.slugify(nickDiAllievo(r))]
+          })) : undefined,
           groups: Object.keys(groups).map(k => {
             const g = groups[k];
             return { nick: g.nick, emojiLabel: g.emojiLabel || CC.comboEmojiLabel(g.nick) || undefined, color: g.color, nodeCount: (g.nodes || []).length, linkCount: (g.links || []).length, done: !!g.done, rev: g.rev, updatedAt: g.updatedAt };
@@ -237,6 +251,9 @@ function createCollabServer(opts) {
           if (err) return json(res, 400, { error: 'bad-json' });
 
           if (p === '/api/join') {
+            if (session.annualitaId && (session.phase === 'closed' || annualita.annualitaId !== session.annualitaId ||
+                !annualita.codiceAnno || body.codiceAnno !== annualita.codiceAnno ||
+                (annualita.iscritta && !annualita.iscritta(body.emojiKey, body.num)))) return json(res, 401, { error: 'accesso-non-valido' });
             if (body.token !== session.token) return json(res, 403, { error: 'token' });
             if (!body.deviceId || typeof body.deviceId !== 'string') return json(res, 400, { error: 'bad-device' });
             let nick, emojiLabel;
@@ -244,7 +261,8 @@ function createCollabServer(opts) {
               // US5: identità dal roster (emoji + numero). nick = nome allievo o "volpe-03".
               const rEntry = roster.find(r => r.emojiKey === body.emojiKey && String(r.num) === String(body.num));
               if (!rEntry) return json(res, 401, { error: 'not-in-roster' });
-              nick = (rEntry.name && String(rEntry.name).trim()) ? String(rEntry.name).trim() : (body.emojiKey + '-' + body.num);
+              nick = nickDiAllievo(rEntry);
+              emojiLabel = ((LC.emojiByKey(rEntry.emojiKey) || {}).emoji || '') + ' ' + rEntry.num;   // 0134 A2: «🐼 08»
             } else if (Array.isArray(body.combo)) {
               // Group mode a emoji: la tripletta È l'identità (nick ASCII stabile,
               // display = emoji). Vedi mappai-collab-core.validateGroupCombo.

@@ -32,12 +32,12 @@ const J = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 const B64 = s => Buffer.from(String(s), 'utf8').toString('base64');
 
 const K = 'mappai_cassetto_solo_indice';
-const ROOT = '/Users/prova/Documents/MappAI - file';
+const ROOT = '/collaudo/profilo-1/Documents/MappAI - file';
 const MAPPE = ROOT + '/Mappe';
 const ID = 'proj_1789000000001', ID_ALTRO = 'proj_1789000000002';
 const NOME = 'La Carta';
 const DIR = MAPPE + '/4R/Storia/' + NOME;
-const FUORI = '/Users/prova/Desktop/Analisi/' + NOME;
+const FUORI = '/collaudo/profilo-1/Desktop/Analisi/' + NOME;
 const YAML = id => 'projectId: ' + id + '\nextractionMode: mindmap\nrootNodeLabel: ' + NOME + '\n';
 const YAML_SENZA_ID = 'extractionMode: mindmap\nrootNodeLabel: ' + NOME + '\n';
 
@@ -163,6 +163,23 @@ function banco(caso = {}) {
   return h;
 }
 const registroCon = (h, re) => h.registro.filter(r => re.test(r.messaggio || '')).length;
+
+test('fine anno: due recenti omonimi, un solo ID archiviato, indice e fotografia conservati', async () => {
+  const altro = 'proj_1790000000002';
+  const righe = JSON.stringify([riga(), riga({ id: altro })]);
+  const h = banco({ cassetto: { tutor_ai_projects: righe, [ID]: 'fotografia' } });
+  h.window.MappAIFineAnnoCore = require('../public/js/mappai-fine-anno-core.js');
+  h.window.MappAIClasses.data = { archivedClasses: [{ projectIds: [ID] }] };
+  const elenco = { innerHTML: '' };
+  h.ctx.document.getElementById = () => elenco;
+  h.window.safeCreateIcons = () => {};
+  h.S.renderRecentProjects();
+  assert.ok(elenco.innerHTML.includes(altro));
+  assert.ok(!elenco.innerHTML.includes(ID));
+  assert.equal(await h.S.loadProject(ID), false);
+  assert.equal(h.local.get('tutor_ai_projects'), righe);
+  assert.equal(h.local.get(ID), 'fotografia');
+});
 
 // ═══ spento = oggi ═══════════════════════════════════════════════════════════
 

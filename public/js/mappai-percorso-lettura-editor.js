@@ -4,9 +4,9 @@
 (function (root, factory) {
   'use strict';
   if (typeof module === 'object' && module.exports) module.exports = factory(
-    require('./mappai-percorso-lettura'), require('./mappai-doc-head'), require('./mappai-percorso-lettura-core'));
-  else root.MappAIPercorsoLetturaEditor = factory(root.MappAIPercorsoLettura, root.MappAIDocHead, root.MappAIPercorsoLetturaCore);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Generation, Head, Core) {
+    require('./mappai-percorso-lettura'), require('./mappai-doc-head'), require('./mappai-percorso-lettura-core'), require('./mappai-docedit-core'));
+  else root.MappAIPercorsoLetturaEditor = factory(root.MappAIPercorsoLettura, root.MappAIDocHead, root.MappAIPercorsoLetturaCore, root.MappAIDocEdit);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Generation, Head, Core, DocEdit) {
   'use strict';
   const copy = x => JSON.parse(JSON.stringify(x));
   function inheritTheme(root, host) {
@@ -65,12 +65,20 @@
     labelsNeeded().forEach(k => check(typeof labels[k] === 'string' && labels[k].trim(), 'labels.' + k));
     const types = new Map(c.activityTypes.map(t => [t.id, t]));
     let plan = copy(o.plan || emptyPlan(o)), mode = 'custom', pending = false, destroyed = false;
+    let scelto = null;   // 0137 B (gate di Giacomo, 1/11): il percorso pronto scelto resta segnato finché non se ne sceglie un altro
+    // 0137 C1 (Giacomo, 1/11: «Sì, va bene»): in CREA si parte da un percorso pronto, quello adatto al tipo di testo (il primo
+    // dell'elenco se nessuno lo è), mai da 0 attività. Finché il docente non tocca le quantità il percorso segue il tipo di testo.
+    let automatico = false;
+    const prontoPer = genre => (PRESETS.find(p => p.genre === genre) || PRESETS[0]).id;
+    const vuoto = () => plan.rows.every(r => !r.count);
+    if (o.partiDaPronto && !o.readOnlyContext && vuoto()) { scelto = prontoPer(plan.genre); plan = planForPreset(scelto, plan); automatico = true; }
     validateEditable(plan, o.idPrefix);
     // CREA ospita già setup-form: il box non deve annidare form né inviarlo.
     const inConsole = o.layout === 'console';
     const bento = o.layout === 'bento' || inConsole;
     const doc = host.ownerDocument, root = doc.createElement(bento ? 'section' : 'form');
-    root.className = (bento || (host.closest && host.closest('.ui')) ? '' : 'ui ') + 'lettura-planner' + (bento ? ' lettura-planner--bento' : '') + (inConsole ? ' lettura-planner--console' : '');
+    root.className = (bento || (host.closest && host.closest('.ui')) ? '' : 'ui ') + 'lettura-planner' + (bento ? ' lettura-planner--bento' : '') + (inConsole ? ' lettura-planner--console' : '') +
+      (o.partiDaPronto ? ' lettura-planner--pronto' : '');   // 0137 C1: la famiglia aperta su tutta la larghezza (CSS del percorso)
     inheritTheme(root, host);
     const text = k => esc(labels[k]);
     const buttonClass = inConsole ? 'mm-btn mm-btn--secondario' : bento ? 'mn-btn' : 'ui-btn';
@@ -92,7 +100,7 @@
           '" aria-pressed="' + (m === mode) + '">' + text(m) + '</button>').join('') + '</div>' +
         '<section class="lettura-plan-presets"' + (!bento && mode !== 'ready' ? ' hidden' : '') + '>' +
         PRESETS.map(p => '<div class="' + (inConsole ? 'mm-sez' : bento ? 'mn-lettura-preset' : 'ui-pannello') + '"><h3>' + text('preset.' + p.id) + '</h3><p>' + text('presetHint.' + p.id) +
-          '</p><button class="' + buttonClass + '" type="button" data-preset="' + p.id + '">' + text('apply') + '</button></div>').join('') +
+          '</p><button class="' + buttonClass + '" type="button" data-preset="' + p.id + '" aria-pressed="' + (p.id === scelto) + '">' + text('apply') + '</button></div>').join('') +
         '<p>' + text('presetNotice') + '</p></section><div class="lettura-plan-groups">' + c.goals.map((goal, gi) =>
           '<details data-goal="' + goal.id + '"' + (opened.has(goal.id) || (!bento && (gi === 0 || plan.rows.some(r => r.count > 0 && types.get(r.activityType).goal === goal.id))) ? ' open' : '') +
           '><summary>' + text('goal.' + goal.id) + ' <span data-goal-count="' + goal.id + '"></span></summary>' +
@@ -130,8 +138,11 @@
     function read(event) {
       const target = event.target, field = target.dataset.field; if (!field || pending) return;
       const container = target.closest('[data-row]');
-      if (container) plan.rows[Number(container.dataset.row)][field] = field === 'count' ? target.valueAsNumber : target.value;
-      else if (!o.readOnlyContext && (field === 'purpose' || field === 'genre')) plan[field] = target.value;
+      if (container) { plan.rows[Number(container.dataset.row)][field] = field === 'count' ? target.valueAsNumber : target.value; automatico = false; }
+      else if (!o.readOnlyContext && (field === 'purpose' || field === 'genre')) {
+        plan[field] = target.value;
+        if (automatico && field === 'genre') { scelto = prontoPer(plan.genre); plan = planForPreset(scelto, plan); render(); return; }
+      }
       refresh();
     }
     root.addEventListener('input', read); root.addEventListener('change', read);
@@ -139,7 +150,7 @@
       const b = event.target.closest('button'); if (!b || !root.contains(b) || pending) return;
       if (b.dataset.mode) { mode = b.dataset.mode; root.querySelector('.lettura-plan-presets').hidden = mode !== 'ready';
         root.querySelectorAll('[data-mode]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.mode === mode))); }
-      if (b.dataset.preset) { plan = planForPreset(b.dataset.preset, plan); render();
+      if (b.dataset.preset) { plan = planForPreset(b.dataset.preset, plan); scelto = b.dataset.preset; automatico = false; render();
         setStatus(labels.planChanged, ''); }
       if (b.hasAttribute('data-remove-variant')) {
         const index = Number(b.dataset.removeVariant), row = plan.rows[index];
@@ -281,7 +292,7 @@
       "saving": t("pl_source_saving", "Salvataggio…"),
       "reviewing": t("pl_source_reviewing", "Apertura del controllo del testo…"),
       "saved": t("pl_source_saved", "Correzioni salvate."),
-      "reviewOpened": t("pl_source_reviewOpened", "Consulta nel Banco lo stato della revisione del testo."),
+      "reviewOpened": t("pl_source_reviewOpened", "Consulta lo stato della revisione del testo nel pannello Revisione."),
       "failed": t("pl_source_failed", "Il salvataggio non è riuscito. Le correzioni restano aperte."),
       "invalid": t("pl_source_invalid", "Controlla i blocchi: il testo non può essere vuoto e tutti i rimandi devono restare validi."),
       "readOnly": t("pl_source_readOnly", "Testo consultabile. La modifica del percorso non è attiva."),
@@ -302,15 +313,60 @@
       "type.heading": t("pl_source_type_heading", "Titolo"),
       "type.dialogue": t("pl_source_type_dialogue", "Dialogo"),
       "type.list-item": t("pl_source_type_list_item", "Voce di elenco"),
+      "type.reference": t("pl_source_type_reference", "Riferimento"),   // 0137 B: autore, raccolta, editore, fonte
+      // 0137 (B2): il documento continuo, con gli strumenti sul blocco col cursore
+      "docNotice": t("pl_source_docNotice", "L’estrazione non recupera grassetti e corsivi: confrontali con l’originale."),
+      "blocksCount": t("pl_source_blocksCount", "blocchi"),
+      "blockOne": t("pl_source_blockOne", "blocco"),
+      "originalShort": t("pl_source_originalShort", "Originale"),
+      "openFile": t("pl_source_openFile", "Apri il file"),
+      "originalLoading": t("pl_source_originalLoading", "Apertura dell’originale…"),
+      "originalFailed": t("pl_source_originalFailed", "L’originale non si apre qui: usa «Apri il file»."),
+      "verify": t("pl_source_verify", "Verifica il testo"),
+      "generate": t("pl_source_generate", "Genera le attività"),
+      "configure": t("pl_source_configure", "Attività da preparare"),
+      "exit": t("pl_source_exit", "Esci"),
+      "saveShort": t("pl_source_saveShort", "Salva"),
+      "splitHere": t("pl_source_splitHere", "Dividi qui"),
+      "mergeShort": t("pl_source_mergeShort", "Unisci al seguente"),
+      "blockTools": t("pl_source_blockTools", "Strumenti del blocco"),
+      "editBlock": t("pl_source_editBlock", "Modifica il blocco"),
+      "zoomOut": t("pl_source_zoomOut", "Testo più piccolo"),
+      "zoomIn": t("pl_source_zoomIn", "Testo più grande"),
+      "zoomReset": t("pl_source_zoomReset", "Grandezza normale del testo"),
+      // gate del 1/11: la maniglia fra l'originale e il testo, e lo zoom delle pagine
+      "origZoomOut": t("pl_source_origZoomOut", "Pagine più piccole"),
+      "origZoomIn": t("pl_source_origZoomIn", "Pagine più grandi"),
+      "origZoomReset": t("pl_source_origZoomReset", "Grandezza normale delle pagine"),
+      "origOpen": t("pl_source_origOpen", "Riapri l’originale: trascina o fai clic"),
+      "origMove": t("pl_source_origMove", "Sposta il confine fra l’originale e il testo; oltre il bordo sinistro l’originale si chiude"),
     };
   }
+  const SOURCE_DOC_LABELS = ['docNotice', 'blocksCount', 'blockOne', 'originalShort', 'openFile', 'originalLoading', 'originalFailed', 'verify', 'generate',
+    'configure', 'exit', 'saveShort', 'splitHere', 'mergeShort', 'blockTools', 'editBlock', 'zoomOut', 'zoomIn', 'zoomReset',
+    'origZoomOut', 'origZoomIn', 'origZoomReset', 'origOpen', 'origMove'];
   function sourceLabelsNeeded() {
     return ['title', 'original', 'originalFallback', 'edited', 'provenance', 'block', 'blockType', 'blockText',
       'save', 'review', 'saving', 'reviewing', 'saved', 'reviewOpened', 'failed', 'invalid', 'readOnly',
       'emphasisNotice', 'emphasisPresent', 'removeEmphasis', 'boldSelection', 'italicSelection', 'emphasisInvalid', 'emphasisChanged', 'mergeNext', 'split',
       'splitHint', 'splitInvalid', 'structureLocked', 'idFailed',
-      ...['paragraph', 'heading', 'dialogue', 'list-item'].map(x => 'type.' + x)];
+      ...Core.BLOCK_TYPES.map(x => 'type.' + x), ...SOURCE_DOC_LABELS];
   }
+  function barraZoom(editor, attr, labels, classe = '') {
+    const opzioni = {classe:'de-zoom' + classe, icona:'zoom-in', etichetta:labels.reset,
+      meno:labels.meno, piu:labels.piu, reset:labels.reset, azione:d=>' '+attr+'="'+d+'"'};
+    if (editor?.comandoMisura) return editor.comandoMisura(opzioni);
+    return '<div class="' + opzioni.classe + '"><button type="button" class="de-zbtn"' + opzioni.azione(-1) + ' aria-label="' + Head.esc(labels.meno) +
+      '">−</button><button type="button" class="de-zlbl"' + opzioni.azione(0) + ' title="' + Head.esc(labels.reset) +
+      '"></button><button type="button" class="de-zbtn"' + opzioni.azione(1) + ' aria-label="' + Head.esc(labels.piu) + '">+</button></div>';
+  }
+
+  function mostraMisuraZoom(editor, label, zoom) {
+    if (!label) return;
+    if (editor?.aggiornaZoom) editor.aggiornaZoom(label, zoom);
+    else label.textContent = Math.round(zoom * 100) + '%';
+  }
+
   let sourceInstance = 0;
   function mountSource(host, options) {
     const o = options || {}, labels = o.labels || {}, esc = Head.esc, readOnly = !!o.readOnly;
@@ -319,10 +375,14 @@
     if (!readOnly) {
       check(typeof o.onSave === 'function', 'onSave'); check(typeof o.onReview === 'function', 'onReview');
     }
+    // 0137 (B2): con `documento` la fonte è un documento solo che scorre, nella veste degli editor (.de-*); gli strumenti
+    // compaiono sopra il blocco col cursore e la barra porta le azioni della console. Senza, il disegno di sempre.
+    const D = !!o.documento;
+    if (D) check(typeof o.onExit === 'function', 'onExit');
     const doc = host.ownerDocument, root = doc.createElement('section'), prefix = 'lettura-source-' + (++sourceInstance);
     const inConsole = !!host.closest?.('.mm-box');
     const buttonClass = inConsole ? 'mm-btn mm-btn--secondario' : 'ui-btn';
-    root.className = (inConsole ? '' : 'ui ') + 'lettura-source-editor' + (inConsole ? ' lettura-source-editor--console' : '');
+    root.className = (inConsole ? '' : 'ui ') + 'lettura-source-editor' + (inConsole ? ' lettura-source-editor--console' : '') + (D ? ' lettura-source-doc de-doc' : '');
     inheritTheme(root, host);
     let draft = copy(o.draft), pending = false, destroyed = false;
     let emphasisTexts = new Map(draft.source.paragraphs.map(p => [p.id, p.text]));
@@ -333,7 +393,29 @@
     const sourceName = [provenance.name, provenance.kind, provenance.originalPath || provenance.vaultRel].filter(Boolean).join(' · ');
     const text = k => esc(labels[k]);
     const fail = key => { const e = new Error(labels[key]); e.sourceEditor = true; throw e; };
-    root.innerHTML = '<h2>' + text('title') + '</h2><p class="lettura-source-provenance">' + text('provenance') + ': ' + esc(sourceName) + '</p>' +
+    const icon = name => '<i data-lucide="' + name + '" aria-hidden="true"></i>', orig = D && o.originale ? o.originale : null;
+    const editorDoc = doc.defaultView?.MappAIDocEditor;
+    const barraDoc = () => '<div class="de-bar lettura-source-barra">' +
+      barraZoom(editorDoc,'data-source-zoom',{meno:labels.zoomOut,piu:labels.zoomIn,reset:labels.zoomReset}) + '<div class="de-spacer"></div>' +
+      (orig ? '<button type="button" class="de-btn" data-source-originale aria-pressed="false">' + icon('columns-2') + '<span>' + text('originalShort') + '</span></button>' : '') +
+      (!readOnly && typeof o.onConfigure === 'function' ? '<button type="button" class="de-btn" data-source-configura>' + icon('sliders-horizontal') + '<span>' + text('configure') + '</span></button>' : '') +
+      (readOnly ? '' : '<button type="button" class="de-btn" data-source-save title="' + text('saveShort') + '" aria-label="' + text('saveShort') + '">' +
+        icon('save') + '</button><button type="button" class="de-btn de-primary" data-source-principale></button>') +
+      '<button type="button" class="de-btn' + (readOnly ? ' de-primary' : '') + '" data-source-esci>' + text('exit') + '</button></div>';
+    const documentoHtml = () => barraDoc() + '<div class="lettura-source-corpo" data-orig="0">' +
+      (orig ? '<aside class="lettura-source-orig" hidden aria-label="' + text('originalShort') + '"><div class="lettura-source-orig-testa de-toolbar-controls"><span>' +
+        text('originalShort') + ' · ' + esc(orig.nome || provenance.name || draft.title) + '</span>' +
+        barraZoom(editorDoc,'data-source-orig-zoom',{meno:labels.origZoomOut,piu:labels.origZoomIn,reset:labels.origZoomReset},
+          ' lettura-source-orig-zoom') +
+        (typeof orig.apri === 'function' ? '<button type="button" class="de-btn" data-source-apri-file>' + icon('external-link') + '<span>' + text('openFile') + '</span></button>' : '') +
+        '</div><div class="lettura-source-orig-pagine" data-source-orig-pagine></div></aside><div class="lettura-source-maniglia" role="separator" aria-orientation="vertical" tabindex="0"></div>' : '') +
+      '<div class="lettura-source-scorre"><div class="lettura-source-foglio">' +
+      '<p class="lettura-source-testa"><b>' + esc(provenance.name || draft.title) + '</b> <span data-source-conta></span></p>' +
+      (o.errore ? '<p class="lettura-source-errore" role="alert">' + esc(o.errore) + '</p>' : '') +
+      '<p class="lettura-source-avviso">' + text('docNotice') + '</p>' + (readOnly ? '<p class="lettura-source-avviso">' + text('readOnly') + '</p>' : '') +
+      '<div class="lettura-source-blocchi" data-source-blocks></div></div></div></div>' +
+      '<p class="lettura-source-status" role="status" aria-live="polite" tabindex="-1"></p>';
+    root.innerHTML = D ? documentoHtml() : '<h2>' + text('title') + '</h2><p class="lettura-source-provenance">' + text('provenance') + ': ' + esc(sourceName) + '</p>' +
       '<p class="lettura-source-notice">' + text('emphasisNotice') + '</p>' +
       (readOnly ? '<p class="lettura-source-notice">' + text('readOnly') + '</p>' : '') +
       '<div class="lettura-source-columns"><section class="lettura-source-original" aria-labelledby="' + prefix + '-original"><h3 id="' + prefix + '-original">' +
@@ -343,15 +425,19 @@
         '<div class="lettura-source-actions"><button type="button" class="' + buttonClass + '" data-source-save>' + text('save') + '</button>' +
         '<button type="button" class="' + buttonClass + '" data-source-review>' + text('review') + '</button></div>') + '</footer>';
     const blocks = root.querySelector('[data-source-blocks]'), status = root.querySelector('.lettura-source-status');
-    function say(message, error) { status.setAttribute('role', error ? 'alert' : 'status'); status.textContent = message; }
+    function say(message, error) {
+      status.setAttribute('role', error ? 'alert' : 'status'); status.textContent = message;
+      if (D && message && (error || message === labels.saved) && typeof o.avvisa === 'function') o.avvisa(message, error ? 'error' : 'success');
+    }
     function errorMessage(error) {
       say(error && error.sourceEditor ? error.message
         : error && error.code === 'invalid_reading_path' ? labels.invalid : (error && error.message) || labels.failed, true);
     }
-    function renderBlocks() {
+    function renderBlocks() { if (D) renderDoc(); else renderTabella(); }
+    function renderTabella() {
       blocks.innerHTML = draft.source.paragraphs.map((p, i) => '<fieldset class="lettura-source-block" data-source-block="' + esc(p.id) + '"><legend>' +
         text('block') + ' ' + (i + 1) + '</legend><label>' + text('blockType') + '<select class="' + (inConsole ? 'mm-campo' : '') + '" data-source-type' + (readOnly ? ' disabled' : '') + '>' +
-        ['paragraph', 'heading', 'dialogue', 'list-item'].map(type => '<option value="' + type + '"' + (type === p.type ? ' selected' : '') + '>' + text('type.' + type) + '</option>').join('') +
+        Core.BLOCK_TYPES.map(type => '<option value="' + type + '"' + (type === p.type ? ' selected' : '') + '>' + text('type.' + type) + '</option>').join('') +
         '</select></label><label>' + text('blockText') + '<textarea class="' + (inConsole ? 'mm-campo mm-campo--cresce' : '') + '" data-source-text rows="3"' + (readOnly ? ' readonly' : '') + '>' + esc(p.text) + '</textarea></label>' +
         (p.emphasis.length ? '<p class="lettura-source-notice">' + text('emphasisPresent') + ' (' + p.emphasis.length + ')</p><ul>' + p.emphasis.map(e => '<li><' + e.kind + '>' + esc(p.text.slice(e.start, e.end)) + '</' + e.kind + '></li>').join('') + '</ul>' +
           (readOnly ? '' : '<div class="lettura-source-actions"><button type="button" class="' + buttonClass + '" data-source-clear-emphasis>' + text('removeEmphasis') + '</button></div>') : '') +
@@ -359,12 +445,147 @@
           '<button type="button" class="' + buttonClass + '" data-source-split' + (draft.activities.length ? ' disabled' : '') + '>' + text('split') + '</button>' +
           '<button type="button" class="' + buttonClass + '" data-source-merge' + (draft.activities.length || i === draft.source.paragraphs.length - 1 ? ' disabled' : '') + '>' + text('mergeNext') + '</button></div>') + '</fieldset>').join('');
     }
+    // ── 0137 (B2): il documento ─────────────────────────────────────────────
+    let attivoId = null, disegnato = false, zoom = 1;
+    try { zoom = DocEdit.nearestZoom(globalThis.localStorage?.getItem(ZOOM_KEY)); } catch (_) { /* preferenza facoltativa */ }
+    const forma = d => JSON.stringify(d.source.paragraphs.map(p => [p.id, p.type, p.text, p.emphasis]));
+    let salvato = forma(draft);
+    // grassetti e corsivi resi sul testo (le enfasi possono sovrapporsi: si apre e si chiude a ogni cambio)
+    function conEnfasi(p) {
+      const f = new Array(p.text.length).fill(0);
+      p.emphasis.forEach(e => { for (let i = e.start; i < e.end; i++) f[i] |= e.kind === 'strong' ? 1 : 2; });
+      let out = '', run = '', cur = f[0] || 0;
+      const flush = () => { if (run) out += (cur & 1 ? '<strong>' : '') + (cur & 2 ? '<em>' : '') + esc(run) + (cur & 2 ? '</em>' : '') + (cur & 1 ? '</strong>' : ''); run = ''; };
+      for (let i = 0; i < p.text.length; i++) { if (f[i] !== cur) { flush(); cur = f[i]; } run += p.text[i]; }
+      flush(); return out;
+    }
+    function renderDoc() {
+      const total = draft.source.paragraphs.length, locked = !!draft.activities.length;
+      blocks.innerHTML = draft.source.paragraphs.map((p, i) => {
+        const on = !readOnly && p.id === attivoId;
+        const strumenti = !on ? '' : '<div class="lettura-source-strumenti de-toolbar-controls" role="toolbar" aria-label="' + text('blockTools') + '">' +
+          '<select class="de-ns-sel" data-source-type aria-label="' + text('blockType') + '" title="' + text('blockType') + '">' +
+          Core.BLOCK_TYPES.map(type => '<option value="' + type + '"' + (type === p.type ? ' selected' : '') + '>' + text('type.' + type) + '</option>').join('') + '</select>' +
+          '<button type="button" class="de-btn lettura-source-ico" data-source-emphasis="strong" title="' + text('boldSelection') + '" aria-label="' + text('boldSelection') + '"><b>B</b></button>' +
+          '<button type="button" class="de-btn lettura-source-ico" data-source-emphasis="em" title="' + text('italicSelection') + '" aria-label="' + text('italicSelection') + '"><i>I</i></button>' +
+          (p.emphasis.length ? '<button type="button" class="de-btn" data-source-clear-emphasis title="' + text('emphasisPresent') + ' (' + p.emphasis.length + ')">' + text('removeEmphasis') + '</button>' : '') +
+          '<button type="button" class="de-btn" data-source-split title="' + text(locked ? 'structureLocked' : 'splitHint') + '"' + (locked ? ' disabled' : '') + '>' + text('splitHere') + '</button>' +
+          '<button type="button" class="de-btn" data-source-merge title="' + text(locked ? 'structureLocked' : 'mergeNext') + '"' + (locked || i === total - 1 ? ' disabled' : '') + '>' + text('mergeShort') + '</button></div>';
+        const corpo = on ? '<textarea class="lettura-source-campo" data-source-text rows="1" aria-label="' + text('block') + ' ' + (i + 1) + '">' + esc(p.text) + '</textarea>'
+          : '<div class="lettura-source-leggi" data-source-leggi>' + conEnfasi(p) + '</div>';
+        // il numero del blocco è il bottone per entrarci da tastiera; il testo resta testo, letto per intero dai lettori di schermo
+        const numero = numeroHtml(i + 1, p.type);
+        return '<div class="lettura-source-blocco' + (on ? ' is-attivo' : '') + '" data-source-block="' + esc(p.id) + '" data-tipo="' + esc(p.type) + '">' + strumenti +
+          (on || readOnly ? '<div class="lettura-source-num">' + numero + '</div>'
+            : '<button type="button" class="lettura-source-num" data-source-modifica aria-label="' + text('editBlock') + ' ' + (i + 1) + '">' + numero + '</button>') + corpo + '</div>';
+      }).join('');
+      root.querySelector('[data-source-conta]').textContent = total + ' ' + (total === 1 ? labels.blockOne : labels.blocksCount);
+      const campo = blocks.querySelector('[data-source-text]'); if (campo) adatta(campo);
+      const tipo = blocks.querySelector('[data-source-type]');
+      if (tipo) editorDoc?.menuDaSelect?.(tipo);
+      aggiorna(); doc.defaultView?.safeCreateIcons?.({ root });
+    }
+    // il campo cresce col testo da sé (field-sizing, anche quando la colonna si stringe aprendo l'originale); altrimenti a mano
+    // il numero e il chip del tipo sulla stessa riga, il chip su ogni blocco (gate di Giacomo, 1/11)
+    function numeroHtml(n, type) { return '<span class="lettura-source-n">' + n + '</span><span class="lettura-source-tipo">' + text('type.' + type) + '</span>'; }
+    function adatta(campo) {
+      if (!campo.style || globalThis.CSS?.supports?.('field-sizing', 'content')) return;
+      campo.style.height = 'auto'; if (campo.scrollHeight) campo.style.height = campo.scrollHeight + 'px';
+    }
+    // il bottone principale: «Genera le attività» solo col testo approvato (G1) e uguale a quello aperto o salvato
+    function aggiorna() {
+      const b = root.querySelector('[data-source-principale]'); if (!b) return;
+      let genera = false;
+      try { genera = typeof o.approvato === 'function' && !!o.approvato() && forma(collect(false)) === salvato; } catch (_) { genera = false; }
+      if (b.dataset.modo === (genera ? 'genera' : 'verifica')) return;
+      b.setAttribute('data-modo', genera ? 'genera' : 'verifica');
+      b.innerHTML = icon(genera ? 'sparkles' : 'shield-check') + '<span>' + text(genera ? 'generate' : 'verify') + '</span>';
+      doc.defaultView?.safeCreateIcons?.({ root: b });
+    }
+    // il punto del clic nel testo letto diventa il cursore nel campo (dove il browser lo sa dire)
+    function offsetDalPunto(el, event) {
+      const r = typeof doc.caretRangeFromPoint === 'function' && Number.isFinite(event?.clientX) ? doc.caretRangeFromPoint(event.clientX, event.clientY) : null;
+      if (!r || typeof doc.createTreeWalker !== 'function' || !el.contains(r.startContainer)) return null;
+      let n = 0; const walker = doc.createTreeWalker(el, 4);
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) { if (t === r.startContainer) return n + r.startOffset; n += t.nodeValue.length; }
+      return null;
+    }
+    function attiva(id, offset) {
+      if (readOnly || pending || destroyed) return;
+      draft = collect(false); attivoId = id; renderDoc();
+      const campo = blocks.querySelector('[data-source-text]'); if (!campo) return;
+      campo.focus(); if (Number.isSafeInteger(offset) && typeof campo.setSelectionRange === 'function') campo.setSelectionRange(offset, offset);
+    }
+    // L'originale a sinistra (gate del 1/11): la maniglia di ELABORA (MappAIManiglia) lo allarga, lo stringe e lo chiude oltre il
+    // bordo sinistro; «Originale» apre e chiude la stessa colonna. La prima volta è chiuso, poi resta come lo si è lasciato.
+    // Senza la maniglia (Node, o un modulo che manca) la colonna si apre e si chiude con `hidden`.
+    const vista = doc.defaultView || {}, ORIG_KEY = 'mappai_lettura_originale', ORIG_ZOOM_KEY = 'mappai_lettura_orig_zoom';
+    let maniglia = null, osservatore = null, origZoom = 1;
+    try { origZoom = DocEdit.nearestZoom(globalThis.localStorage?.getItem(ORIG_ZOOM_KEY)); } catch (_) { /* preferenza facoltativa */ }
+    function montaManiglia() {
+      const M = vista.MappAIManiglia, K = vista.MappAIManigliaCore, corpo = root.querySelector('.lettura-source-corpo');
+      const lato = root.querySelector('.lettura-source-orig'), man = root.querySelector('.lettura-source-maniglia');
+      if (!M || !K || !lato || !man) return;
+      try { if (globalThis.localStorage && globalThis.localStorage.getItem(ORIG_KEY) == null) globalThis.localStorage.setItem(ORIG_KEY, K.scrivi({ frazione: 0.5, chiusa: true })); }
+      catch (_) { /* senza preferenza vale la predefinita */ }
+      lato.hidden = false;
+      maniglia = M.monta({ contenitore: corpo, pannello: lato, maniglia: man, chiave: ORIG_KEY, variabile: '--lettura-orig-w', lato: 'sinistra',
+        minPannello: 260, minAltro: 360, predefinita: 0.5, stretta: '(max-width: 900px)', etichette: { apri: labels.origOpen, sposta: labels.origMove } });
+      if (maniglia) corpo.classList.add('con-maniglia');   // il CSS della colonna a maniglia (il modulo mette solo le sue classi di stato)
+    }
+    const aperto = () => maniglia ? !maniglia.stato().chiusa : !root.querySelector('.lettura-source-orig').hidden;
+    async function statoOriginale() {
+      if (!orig || destroyed) return;
+      const apri = aperto();
+      root.querySelector('[data-source-originale]').setAttribute('aria-pressed', apri ? 'true' : 'false');
+      root.querySelector('.lettura-source-corpo').setAttribute('data-orig', apri ? '1' : '0');
+      if (apri && !disegnato) await disegnaOriginale();
+    }
+    async function disegnaOriginale() {
+      const pagine = root.querySelector('[data-source-orig-pagine]');
+      pagine.style.setProperty('--lettura-orig-zoom', String(origZoom));
+      if (typeof orig.testo === 'string') { disegnato = true; pagine.innerHTML = '<pre>' + esc(orig.testo) + '</pre>'; return; }
+      if (typeof orig.disegna !== 'function') return;
+      disegnato = true; pagine.textContent = labels.originalLoading;   // lo toglie chi disegna, quando arrivano le pagine
+      try { await orig.disegna(pagine, { zoom: origZoom }); }
+      catch (_) { disegnato = false; if (!destroyed) pagine.textContent = labels.originalFailed; }
+    }
+    async function originale() {
+      if (maniglia) {
+        const st = maniglia.stato(), K = vista.MappAIManigliaCore;
+        try { globalThis.localStorage?.setItem(ORIG_KEY, K.scrivi({ frazione: st.frazione, chiusa: !st.chiusa })); } catch (_) { /* resta com'è */ }
+        maniglia.smonta(); maniglia = null; montaManiglia();
+      } else { const lato = root.querySelector('.lettura-source-orig'); lato.hidden = !lato.hidden; }
+      await statoOriginale();
+    }
+    function mostraZoomOrig() { mostraMisuraZoom(editorDoc, root.querySelector('[data-source-orig-zoom="0"]'), origZoom); }
+    async function origZoomA(dir) {
+      origZoom = dir === 0 ? 1 : DocEdit.stepZoom(origZoom, dir);
+      try { globalThis.localStorage?.setItem(ORIG_ZOOM_KEY, String(origZoom)); } catch (_) { /* preferenza facoltativa */ }
+      mostraZoomOrig();
+      if (disegnato && aperto()) { disegnato = false; await disegnaOriginale(); }
+    }
+    function mostraZoom() {
+      mostraMisuraZoom(editorDoc, root.querySelector('[data-source-zoom="0"]'), zoom);
+      root.querySelector('.lettura-source-foglio').style.setProperty('--lettura-src-zoom', String(zoom));
+    }
+    function zoomA(dir) {
+      zoom = dir === 0 ? 1 : DocEdit.stepZoom(zoom, dir);
+      try { globalThis.localStorage?.setItem(ZOOM_KEY, String(zoom)); } catch (_) { /* preferenza facoltativa */ }
+      mostraZoom();
+    }
+    async function azione(lavoro) {
+      if (pending || destroyed) return;
+      pending = true;
+      try { await lavoro(); } catch (error) { if (!destroyed) errorMessage(error); } finally { pending = false; }
+    }
     function collect(validate) {
       const candidate = copy(draft);
       blocks.querySelectorAll('[data-source-block]').forEach(el => {
         const p = candidate.source.paragraphs.find(p => p.id === el.dataset.sourceBlock);
-        p.text = el.querySelector('[data-source-text]').value;
-        p.type = el.querySelector('[data-source-type]').value;
+        const field = el.querySelector('[data-source-text]'), type = el.querySelector('[data-source-type]');
+        if (field) p.text = field.value;
+        if (type) p.type = type.value;
       });
       if (validate) {
         if (candidate.source.paragraphs.some(p => p.emphasis.length && p.text !== emphasisTexts.get(p.id))) fail('emphasisChanged');
@@ -424,13 +645,37 @@
         if (saved === false || (saved && saved.ok === false)) fail('failed');
         const next = saved && saved.kind === 'percorso-lettura' ? saved : candidate;
         Core.validateDraft(next);
-        if (!destroyed) { draft = copy(next); emphasisTexts = new Map(draft.source.paragraphs.map(p => [p.id, p.text]));
+        if (!destroyed) { draft = copy(next); emphasisTexts = new Map(draft.source.paragraphs.map(p => [p.id, p.text])); salvato = forma(draft);
           renderBlocks(); say(labels[review ? 'reviewOpened' : 'saved'], false); }
       } catch (error) { if (!destroyed) errorMessage(error); }
       finally { pending = false; if (!destroyed) { root.removeAttribute('aria-busy'); controls.forEach(([el, disabled]) => { el.disabled = disabled; }); } }
     }
     function onClick(event) {
-      if (destroyed || pending || readOnly) return;
+      if (destroyed) return;
+      if (D && !pending) {
+        const leggi = event.target.closest('[data-source-leggi], [data-source-modifica]');
+        if (leggi && root.contains(leggi)) {
+          attiva(leggi.closest('[data-source-block]').dataset.sourceBlock, leggi.hasAttribute('data-source-leggi') ? offsetDalPunto(leggi, event) : null); return;
+        }
+        const nav = event.target.closest('button');
+        if (nav && root.contains(nav) && !nav.disabled) {
+          if (nav.hasAttribute('data-source-esci')) { o.onExit(); return; }
+          if (nav.hasAttribute('data-source-originale')) { originale(); return; }
+          if (nav.hasAttribute('data-source-apri-file')) { azione(() => orig.apri()); return; }
+          if (nav.hasAttribute('data-source-zoom')) {
+            const dir = Number(nav.dataset.sourceZoom); if (DocEdit.zoomActivation(event, dir)) zoomA(dir); return;
+          }
+          if (nav.hasAttribute('data-source-orig-zoom')) {
+            const dir = Number(nav.dataset.sourceOrigZoom); if (DocEdit.zoomActivation(event, dir)) return origZoomA(dir); return;
+          }
+          if (!readOnly && nav.hasAttribute('data-source-configura')) { azione(() => o.onConfigure()); return; }
+          if (!readOnly && nav.hasAttribute('data-source-principale')) {
+            if (nav.dataset.modo === 'genera') azione(() => o.onGenerate()); else persist(true);
+            return;
+          }
+        }
+      }
+      if (pending || readOnly) return;
       const button = event.target.closest('button'); if (!button || !root.contains(button) || button.disabled) return;
       if (button.hasAttribute('data-source-save')) { persist(false); return; }
       if (button.hasAttribute('data-source-review')) { persist(true); return; }
@@ -444,11 +689,38 @@
         else if (button.hasAttribute('data-source-merge')) changeStructure('merge', block);
       } catch (error) { errorMessage(error); }
     }
-    function onKeyDown(event) { if (event.key === 'Enter' && !event.isComposing && event.target.matches('input,select')) event.preventDefault(); }
+    function onKeyDown(event) {
+      if (event.key === 'Enter' && !event.isComposing && event.target.matches('input,select')) event.preventDefault();
+    }
+    function onInput(event) { if (D && event.target.matches('[data-source-text]')) { adatta(event.target); aggiorna(); } }
+    function onChange(event) {
+      if (!D || destroyed || !event.target.matches('[data-source-type]')) return;
+      const blocco = event.target.closest('[data-source-block]'), num = blocco.querySelector('.lettura-source-num');
+      blocco.setAttribute('data-tipo', event.target.value);
+      num.innerHTML = numeroHtml(num.querySelector('.lettura-source-n').textContent, event.target.value); aggiorna();
+    }
+    const doppioZoom = event => { if (event.target.closest?.('[data-source-zoom="0"],[data-source-orig-zoom="0"]')) onClick(event); };
+    root.addEventListener('dblclick', doppioZoom);
     root.addEventListener('click', onClick); root.addEventListener('keydown', onKeyDown);
-    renderBlocks(); host.appendChild(root);
+    root.addEventListener('input', onInput); root.addEventListener('change', onChange);
+    renderBlocks(); if (D) mostraZoom(); host.appendChild(root);
+    if (D) {
+      editorDoc?.montaTipografiaCorrezione?.(root.querySelector('.lettura-source-barra'), root);
+      doc.defaultView?.safeCreateIcons?.({root});
+    }
+    if (D) doc.defaultView?.safeCreateIcons?.({ root });
+    if (D && orig) {
+      mostraZoomOrig(); montaManiglia();
+      // la maniglia apre e chiude anche da sé (trascinando, con la linguetta, da tastiera): il bottone e il disegno la seguono
+      if (maniglia && typeof vista.MutationObserver === 'function') {
+        osservatore = new vista.MutationObserver(() => { statoOriginale(); });
+        osservatore.observe(root.querySelector('.lettura-source-corpo'), { attributes: true, attributeFilter: ['class'] });
+      }
+      statoOriginale();
+    }
     return { element: root, getDraft: () => { check(!destroyed, 'destroyed'); return collect(true); },
-      destroy: () => { destroyed = true; root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKeyDown); root.remove(); } };
+      destroy: () => { destroyed = true; osservatore?.disconnect(); maniglia?.smonta(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKeyDown);
+        root.removeEventListener('input', onInput); root.removeEventListener('change', onChange); root.removeEventListener('dblclick', doppioZoom); root.remove(); } };
   }
   // Invio in contenteditable produce div/p; il sanitizer inline scarta quei
   // contenitori. Traduci prima i confini di riga, conservando enfasi e righe vuote.
@@ -636,6 +908,7 @@
       o.host.appendChild(root); renderInline(build()); root.addEventListener('click', click);
       return { element: root, hasUnsaved: () => !destroyed && JSON.stringify({ values: currentValues(), evidenceRows, inline: inlineValues }) !== baseline,
         isBusy: () => pending,
+        currentActivity() { Object.assign(values, currentValues()); return candidate(); },
         async save() { if (destroyed || pending) return false; accepted = null; Object.assign(values, currentValues()); return apply(root); },
         destroy() { destroyed = true; root.removeEventListener('click', click); root.remove(); } };
     }
@@ -693,7 +966,7 @@
       available: t('pl_materials_available', 'Disponibili con questi filtri: {count}'),
       clear: t('pl_materials_clear', 'Svuota la selezione'), selected: t('pl_materials_selected', 'Attività selezionate'),
       testTitle: t('pl_materials_testTitle', 'Nome della verifica'), export: t('pl_materials_export', 'Prepara esportazione'),
-      review: t('pl_materials_review', 'Apri il Banco dei materiali'), working: t('pl_materials_working', 'Operazione in corso…'),
+      review: t('pl_materials_review', 'Apri la revisione dei materiali'), working: t('pl_materials_working', 'Operazione in corso…'),
       done: t('pl_materials_done', 'Operazione completata.'), failed: t('pl_materials_failed', 'Operazione non riuscita. Le scelte sono conservate.'),
       invalid: t('pl_materials_invalid', 'La risposta non contiene una versione valida del percorso.'),
       titleRequired: t('pl_materials_titleRequired', 'Indica il nome della verifica e seleziona almeno un’attività confermata.'),
@@ -895,8 +1168,307 @@
     return { element: root, isBusy: () => pending || Array.from(editors.values()).some(editor => editor.isBusy()),
       hasUnsaved: () => Array.from(editors.values()).some(editor => editor.hasUnsaved()), save,
       refresh(result) { if (destroyed) return; Core.validateDraft(result.draft); validateStates(result.states); draft = copy(result.draft); states = copy(result.states); render(); },
-      exportSelection, getDraft: () => copy(draft), getSelection: () => draft.sequence.filter(b => b.kind === 'activity' && chosen.has(b.activityId)).map(b => b.activityId),
+      exportSelection, getDraft: () => copy(draft),
+      workingDraft() {
+        const snapshot = copy(draft);
+        snapshot.activities = snapshot.activities.map(a => editors.get(a.id)?.hasUnsaved() ? editors.get(a.id).currentActivity() : a);
+        return snapshot;
+      },
+      getSelection: () => draft.sequence.filter(b => b.kind === 'activity' && chosen.has(b.activityId)).map(b => b.activityId),
       destroy() { destroyed = true; editors.forEach(editor => editor.destroy()); editors.clear(); root.removeEventListener('click', onClick); root.removeEventListener('change', onChange); root.removeEventListener('input', onInput); root.remove(); } };
   }
-  return Object.freeze({ presets, planForPreset, emptyPlan, labelsNeeded, mountPlanner, plannerLabels, sourceLabelsNeeded, sourceLabels, mountSource, materialsLabelsNeeded, materialsLabels, mountMaterials, editActivity });
+  // 0137 (A2): il pannello unico «Crea e apri PDF». Una riga per attività con «Nella verifica» e «Riletta»
+  // in testa; «Riletta» è la stessa conferma di sempre (`onConfirm`, ADR 0012): una per una, mai in blocco.
+  function pdfPanelLabels() {
+    const t = (key, fallback) => typeof window !== 'undefined' && typeof window.t === 'function' ? window.t(key, fallback) : fallback;
+    return { ...materialsLabels(),
+      counts: t('pl_pdf_counts', '{n} nella verifica · {k} di {n} rilette · {tot} domande'),
+      sub: t('pl_pdf_sub', 'Verifica di lettura'), questions: t('pl_pdf_questions', 'Domande'), questionN: t('de_q_n', 'Domanda'),
+      pickAll: t('pl_pdf_pick_all', 'Scegli tutte'), pickNone: t('pl_pdf_pick_none', 'Nessuna'),
+      inTest: t('pl_pdf_in_test', 'Nella verifica'), reread: t('pl_pdf_reread', 'Riletta'),
+      editInEditor: t('ec_modifica', 'Modifica'), save: t('de_save', 'Salva'),
+      print: t('de_print', 'Stampa'), html: 'HTML',
+      bold: t('de_bold', 'Grassetto'), italic: t('de_italic', 'Corsivo'), underline: t('de_underline', 'Sottolineato'),
+      editing: t('pl_pdf_editing', 'Salva o annulla la domanda {n}.'),
+      content: t('pl_pdf_content', 'Contenuto'), show: t('pl_pdf_show', 'Mostra'),
+      full: t('pl_print_full', 'Testo e domande'), questionsOnly: t('pl_print_questions', 'Solo domande'),
+      printHelp: t('pl_pdf_help', 'Aiuti alle domande'), printGuide: t('pl_pdf_guide', 'Guida del docente'),
+      allFormats: t('pl_pdf_all_formats', 'Tutti i formati'), allDifficulties: t('pl_pdf_all_difficulties', 'Tutte le difficoltà'),
+      allOperations: t('pl_pdf_all_operations', 'Tutte le operazioni'),
+      size: t('de_passo_corpo', 'Dimensione del testo'), line: t('de_interlinea', 'Interlinea'),
+      gap: t('pl_print_gap', 'Spazio fra paragrafi (em)'), spacing: t('pl_print_spacing', 'Spazio fra lettere (em)'),
+      less: t('de_corpo_meno', 'Più piccolo'), more: t('de_corpo_piu', 'Più grande'), reset: t('de_passo_serie', 'Torna al valore di serie'),
+      layout: t('pl_pdf_layout', 'Margini e preset…'),
+      info: t('pl_pdf_info', 'La guida del docente esce in un PDF a parte. Dimensione e spazi valgono per il PDF.'),
+      where: t('pl_pdf_where', 'Dove'), paragraphN: t('pl_pdf_paragraph', 'Paragrafo'),
+      criteriaTitle: t('pl_pdf_criteria', 'Criteri di correzione'), font: t('pl_print_font', 'Carattere'),
+      zoomOut: t('de_zoom_out', 'Rimpicciolisci l\'anteprima'), zoomIn: t('de_zoom_in', 'Ingrandisci l\'anteprima'),
+      zoomReset: t('de_zoom_reset', 'Torna alla dimensione normale'),
+      exit: t('de_exit', 'Esci'), review: t('pl_toolbar_review', 'Controllo G2') };
+  }
+  /* 0137 (A2, decisione 7): il pannello «Crea e apri PDF» veste come gli editor dei materiali di DIFFERENZIAZIONE — barra
+     (carattere, zoom, Esci, Crea e apri PDF), testata, riquadro delle regolazioni, una cornice per domanda — con le classi
+     `.de-*` del doc-editor (il chiamante le carica con `MappAIDocEditor.assicuraStili`). Nella barra solo bottoni (Giacomo, gate di A3):
+     il motivo del bottone spento è il suo `title`, i conti stanno nella testata, un errore va in un avviso dell'app.
+     Le regole sono quelle di A2: «Riletta» = `onConfirm`, una per una; «Nella verifica» è solo una scelta; le impostazioni vanno al PDF con `request().print`. Lo stato del G2 arriva da
+     `calcola` a ogni disegno: una correzione salvata lo riapre, e allora la barra offre «Controllo G2» (`onReview`).
+     A3 (decisione 8, l'editor unico): la matita mette QUELLA domanda in modifica nella sua cornice, con i campi dell'editor in linea
+     di sempre (`editActivity` con `host`) e «Salva» che passa da `onSave` (il `saveActivity` del controller); una domanda alla volta,
+     e intanto il resto aspetta. Frecce su/giù (`onMove`); nella barra HTML (`onHtml`) e la stampa, solo icona (`onPrint`). */
+  const ZOOM_KEY = 'mappai_doc_zoom_lettura';
+  function mountPdfPanel(host, options) {
+    const o = options || {}, labels = o.labels || pdfPanelLabels(), esc = Head.esc;
+    check(host && host.ownerDocument, 'host'); Core.validateDraft(o.draft);
+    ['onConfirm', 'onSave', 'onLayout', 'onCreate', 'calcola', 'passo'].forEach(k => check(typeof o[k] === 'function', k));
+    const doc = host.ownerDocument, root = doc.createElement('section');
+    root.className = 'lettura-pdf de-doc';
+    let draft = copy(o.draft), states = copy(o.states || {}), values = { ...(o.values || {}) }, pending = false, destroyed = false, ultimo = null;
+    let editing = null, handle = null, salvato = null, salvando = false;   // la domanda in modifica e il suo editor in linea
+    const serie = { ...(o.serie || o.values || {}) }, fonts = o.fonts || [], chosen = new Set(o.initialSelection || []), aperte = new Set();
+    let zoom = 1;
+    try { zoom = DocEdit.nearestZoom(globalThis.localStorage?.getItem(ZOOM_KEY)); } catch (_) { /* preferenza facoltativa */ }
+    const text = key => esc(labels[key]), icon = name => '<i data-lucide="' + name + '" aria-hidden="true"></i>';
+    const order = () => draft.sequence.filter(b => b.kind === 'activity').map(b => b.activityId);
+    const current = id => states[id]?.current === true;
+    const num = v => String(Math.round(Number(v) * 100) / 100).replace('.', ',');
+    const PASSI = [['size', 'a-large-small', v => num(v) + ' pt'], ['line', 'list-chevrons-up-down', num],
+      ['gap', 'pilcrow', v => num(v) + ' em'], ['spacing', 'move-horizontal', v => num(v) + ' em']];
+    const editorDoc = doc.defaultView?.MappAIDocEditor, comandoMisura = editorDoc?.comandoMisura;
+    const classePasso = campo => campo === 'size' || campo === 'line' ? 'de-passo de-passo-testo' : 'de-passo';
+    const passo = ([campo, ic]) => {
+      const classe = classePasso(campo);
+      if (comandoMisura) return comandoMisura({classe, icona:ic, attr:' data-pdf-passi="'+campo+'"',
+        etichetta:labels[campo], meno:labels.less, piu:labels.more, reset:labels.reset,
+        azione:d=>' data-pdf-passo="'+campo+'" data-dir="'+d+'"'});
+      return '<span class="' + classe + '" role="group" data-pdf-passi="' + campo + '" aria-label="' + text(campo) + '" title="' + text(campo) + '">' + icon(ic) +
+        '<button type="button" class="de-zbtn" data-pdf-passo="' + campo + '" data-dir="-1" aria-label="' + text('less') + '">−</button>' +
+        '<button type="button" class="de-zlbl" data-pdf-passo="' + campo + '" data-dir="0" title="' + text('reset') + '"></button>' +
+        '<button type="button" class="de-zbtn" data-pdf-passo="' + campo + '" data-dir="1" aria-label="' + text('more') + '">+</button></span>';
+    };
+    const filtro = (key, all, choices) => '<select class="de-ns-sel" data-pdf-filtro="' + key + '" aria-label="' + text(key) + '"><option value="">' + text(all) + '</option>' +
+      choices.map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + '</option>').join('') + '</select>';
+    const spunta = (attr, id, label, checked, disabled, cls) => '<label class="lettura-pdf-sp' + (cls || '') + '"><input type="checkbox" ' + attr + '="' + esc(id) + '"' +
+      (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '><span>' + esc(label) + '</span></label>';
+    const modo = (v, l) => '<button type="button" class="de-ns-fmt" data-pdf-mode="' + v + '" aria-pressed="false">' + esc(l) + '</button>';
+    const font = fonts.length ? '<select class="de-ns-sel de-font" data-pdf-font aria-label="' + text('font') + '">' +
+      fonts.map(f => '<option value="' + esc(f.id) + '">' + esc(f.etichetta) + '</option>').join('') + '</select>' : '';
+    const tipografia = comandoMisura ? '<div class="de-bar-tipografia">' + font +
+      '<div class="de-bar-passi">' + PASSI.slice(0,2).map(passo).join('') + '</div></div>' : font;
+    root.innerHTML = '<div class="de-bar lettura-pdf-barra">' + tipografia +
+      barraZoom(editorDoc,'data-pdf-zoom',{meno:labels.zoomOut,piu:labels.zoomIn,reset:labels.zoomReset}) +
+      '<div class="de-spacer"></div>' +
+      (o.onReview ? '<button type="button" class="de-btn" data-pdf-g2 hidden>' + icon('list-checks') + '<span>' + text('review') + '</span></button>' : '') +
+      (o.onHtml ? '<button type="button" class="de-btn" data-pdf-html title="' + text('html') + '" aria-label="' + text('html') + '">' + icon('file-code-2') + '</button>' : '') +
+      (o.onPrint ? '<button type="button" class="de-btn" data-pdf-stampa title="' + text('print') + '" aria-label="' + text('print') + '">' + icon('printer') + '</button>' : '') +
+      '<button type="button" class="de-btn" data-pdf-crea data-menu-pdf aria-haspopup="menu" aria-expanded="false">' +
+        (doc.defaultView?.MappAINomePdf?.contenuto() || 'PDF') + '</button>' +
+      '<button type="button" class="de-btn de-primary" data-pdf-esci>' + text('exit') + '</button></div>' +
+      '<div class="de-sheet-wrap lettura-pdf-scorre"><div class="de-sheet quiz lettura-pdf-foglio">' +
+      '<div class="de-sheet-head"><div class="de-sheet-title">' + esc(o.title || draft.title || '') + '</div>' +
+      (o.sub ? '<div class="de-sheet-sub">' + esc(o.sub) + '</div>' : '') + '<div class="de-badge" data-pdf-conti aria-live="polite"></div></div>' +
+      '<div class="de-ns-ctrl de-set lettura-pdf-set">' +
+      '<div class="de-ns-ctrl-row"><span class="de-ns-lbl">' + text('content') + '</span>' +
+      (o.guidaDedicata ? '' : modo('text-and-questions', labels.full) + modo('questions-only', labels.questionsOnly)) +
+      spunta('data-pdf-opzione', 'includeHelp', labels.printHelp) +
+      (o.guidaDedicata ? '' : spunta('data-pdf-opzione', 'includeGuide', labels.printGuide)) + '</div>' +
+      '<div class="de-ns-ctrl-row"><span class="de-ns-lbl">' + text('show') + '</span>' +
+      filtro('format', 'allFormats', ['open', 'mc'].map(x => [x, labels[x]])) +
+      filtro('difficulty', 'allDifficulties', ['base', 'intermedia', 'avanzata'].map(x => [x, labels[x]])) +
+      filtro('operation', 'allOperations', Core.OPERATIONS.map(x => [x, labels['operation.' + x]])) +
+      '<span class="de-spacer"></span><button type="button" class="de-ns-fmt" data-pdf-tutte>' + text('pickAll') + '</button>' +
+      '<button type="button" class="de-ns-fmt" data-pdf-nessuna>' + text('pickNone') + '</button></div>' +
+      '<div class="de-ns-ctrl-row de-set-testo">' + (comandoMisura ? PASSI.slice(2) : PASSI).map(passo).join('') +
+      '<button type="button" class="de-ns-fmt" data-pdf-layout>' + text('layout') + '</button></div>' +
+      '<div class="de-set-info">' + text('info') + '</div></div>' +
+      (comandoMisura ? '' : '<div class="de-sec-title">' + text('questions') + '</div>') + '<div class="de-items" data-pdf-lista></div>' +
+      '<p class="lettura-pdf-vuoto" data-pdf-vuoto hidden>' + text('none') + '</p></div></div>';
+    const sceltaFont = root.querySelector('[data-pdf-font]');
+    const menuFont = doc.defaultView?.MappAIDocEditor?.menuDaSelect?.(sceltaFont, {sede: root});
+    const list = root.querySelector('[data-pdf-lista]'), sheet = root.querySelector('.lettura-pdf-foglio');
+    const crea = root.querySelector('[data-pdf-crea]');
+    const filter = () => Object.fromEntries(['format', 'difficulty', 'operation'].map(k => [k, root.querySelector('[data-pdf-filtro="' + k + '"]')?.value || '']));
+    const matches = a => { const f = filter(); return (!f.format || a.format === f.format) && (!f.difficulty || a.difficulty === f.difficulty) && (!f.operation || a.operation === f.operation); };
+    const pn = id => labels.paragraphN + ' ' + (draft.source.paragraphs.findIndex(p => p.id === id) + 1);
+    const plain = v => Array.isArray(v) ? '<ul>' + v.map(x => '<li>' + esc(typeof x === 'string' ? x : JSON.stringify(x)) + '</li>').join('') + '</ul>' :
+      '<p>' + esc(typeof v === 'string' ? v : JSON.stringify(v)) + '</p>';
+    // I criteri di correzione: quello che la guida del docente diceva chiusa, ora sempre in vista nella cornice (decisione 7).
+    function criteri(a) {
+      const prove = (a.teacher.evidence || []).map(e => '<li><b>' + esc(pn(e.paragraphId)) + '</b>: «' + esc(e.quote) + '»</li>').join('');
+      return '<div class="de-expl-row"><span class="de-lbl">' + text('criteriaTitle') + '</span><div class="de-expl lettura-pdf-crit">' + plain(a.teacher.criteria) +
+        '<p class="lettura-pdf-crit-t">' + text('answer') + '</p>' + plain(a.teacher.answer) +
+        (prove ? '<p class="lettura-pdf-crit-t">' + text('evidence') + '</p><ul>' + prove + '</ul>' : '') + '</div></div>';
+    }
+    // La cornice in modifica: i campi li disegna `editActivity` dentro [data-pdf-campi] (render), qui la testata e il piede.
+    function editCard(id, i) {
+      const a = draft.activities.find(x => x.id === id);
+      return '<div class="de-item lettura-pdf-att lettura-pdf-modifica" data-pdf-att="' + esc(id) + '"><div class="de-item-h"><span class="de-qn">' + text('questionN') + ' ' + (i + 1) +
+        '</span><span class="lettura-pdf-tag">' + esc(labels[a.format]) + '</span><span class="lettura-pdf-stile">' +
+        [['bold', '<b>B</b>'], ['italic', '<i>I</i>'], ['underline', '<u>U</u>']].map(([c, h]) => '<button type="button" class="de-sbtn" data-pdf-formato="' + c +
+          '" title="' + text(c) + '" aria-label="' + text(c) + '">' + h + '</button>').join('') + '</span></div><div class="lettura-pdf-campi" data-pdf-campi></div>' +
+        '<div class="lettura-pdf-piede"><p class="lettura-pdf-nota">' + text('editNotice') + '</p><button type="button" class="de-btn" data-pdf-annulla>' + text('cancel') +
+        '</button><button type="button" class="de-btn de-primary" data-pdf-salva>' + icon('check') + '<span>' + text('save') + '</span></button></div></div>';
+    }
+    function item(id, i) {
+      if (id === editing) return editCard(id, i);
+      const a = draft.activities.find(x => x.id === id), [first, ...rest] = String(a.question || '').split('\n'), dentro = chosen.has(id), ok = current(id);
+      const blocca = pending || !!editing, ultima = order().length - 1;
+      const righe = Number(a.lines) || 4;
+      const corpo = a.format === 'mc'
+        ? '<div class="de-opts">' + (a.options || []).map((v, k) => '<div class="de-opt' + (v.id === a.teacher.correctOptionId ? ' correct' : '') + '"><span class="de-letter">' +
+          String.fromCharCode(65 + k) + '</span><span class="de-opt-txt">' + esc(v.text) + '</span></div>').join('') + '</div>'
+        // le righe per scrivere a mano si aprono a richiesta (Giacomo, gate di A2: «collassabile e di default collassato»)
+        : '<details class="lettura-pdf-righe-box" data-pdf-righe="' + esc(id) + '"' + (aperte.has(id) ? ' open' : '') + '><summary class="de-lbl">' + icon('chevron-right') +
+          text('lines') + ' · ' + righe + '</summary><div class="lettura-pdf-righe" aria-hidden="true">' + '<div class="lettura-pdf-riga"></div>'.repeat(righe) + '</div></details>';
+      const dove = a.reference.scope === 'whole' ? text('whole') : a.reference.paragraphIds.map(p => esc(pn(p))).join(', ');
+      return '<div class="de-item lettura-pdf-att' + (dentro ? '' : ' is-fuori') + '" data-pdf-att="' + esc(id) + '"' + (matches(a) ? '' : ' hidden') + '>' +
+        '<div class="de-item-h"><span class="de-qn">' + text('questionN') + ' ' + (i + 1) + '</span>' +
+        [labels[a.format], labels[a.difficulty], labels['operation.' + a.operation]].map(x => '<span class="lettura-pdf-tag">' + esc(x) + '</span>').join('') +
+        '<span class="lettura-pdf-spunte">' + spunta('data-pdf-scelta', id, labels.inTest, dentro, blocca) +
+        spunta('data-pdf-riletta', id, labels.reread, ok, blocca || ok || (ultimo?.gate ?? o.gate) === false, ok ? ' is-ok' : '') +
+        '<button type="button" class="de-t" data-pdf-modifica="' + esc(id) + '" title="' + text('editInEditor') + '" aria-label="' + text('editInEditor') + ' — ' +
+        text('questionN') + ' ' + (i + 1) + '"' + (blocca ? ' disabled' : '') + '>' + icon('pencil') + '</button>' +
+        (o.onMove ? '<span class="lettura-pdf-sposta">' + [[-1, 'chevron-up', 'up', i === 0], [1, 'chevron-down', 'down', i === ultima]].map(([d, ic, l, fine]) =>
+          '<button type="button" class="de-t" data-pdf-sposta="' + esc(id) + '" data-dir="' + d + '" title="' + text(l) + '" aria-label="' + text(l) + ' — ' + text('questionN') + ' ' + (i + 1) +
+          '"' + (blocca || fine ? ' disabled' : '') + '>' + icon(ic) + '</button>').join('') + '</span>' : '') + '</span></div>' +
+        '<div class="de-q">' + esc(first) + (rest.length ? '<span class="lettura-pdf-consegna">' + esc(rest.join('\n')) + '</span>' : '') + '</div>' + corpo +
+        (a.help ? '<div class="lettura-pdf-aiuto"><span class="de-lbl">' + text('help') + '</span>' + esc(a.help) + '</div>' : '') +
+        '<div class="lettura-pdf-meta">' +
+        '<span class="de-lbl">' + text('where') + '</span><b>' + dove + '</b></div>' + criteri(a) + '</div>';
+    }
+    function render() {
+      if (handle) { handle.destroy(); handle = null; }
+      ultimo = o.calcola(order().filter(id => chosen.has(id)), states);
+      list.innerHTML = order().map(item).join('');
+      if (editing) handle = editActivity(draft, editing, { host: list.querySelector('[data-pdf-campi]'), richText: true, teacherMode: true, guideOpen: true, helpOpen: true,
+        async onSave(changed) { const result = await o.onSave(changed); if (result?.draft) salvato = result; return result; } });
+      paint(); doc.defaultView?.safeCreateIcons?.({ root });
+    }
+    // I valori del riquadro e della barra; l'anteprima segue dimensione, interlinea e carattere come negli altri editor.
+    function paint() {
+      root.querySelectorAll('[data-pdf-mode]').forEach(el => { const on = (values.mode || 'text-and-questions') === el.dataset.pdfMode;
+        el.className = 'de-ns-fmt' + (on ? ' active' : ''); el.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      root.querySelectorAll('[data-pdf-opzione]').forEach(el => { el.checked = values[el.dataset.pdfOpzione] !== false; });
+      if (sceltaFont && values.font) sceltaFont.value = values.font;
+      PASSI.forEach(([campo, , fmt]) => {
+        const lbl = root.querySelector('[data-pdf-passo="' + campo + '"][data-dir="0"]');
+        if (lbl) {
+          lbl.textContent = fmt(values[campo]);
+          if (campo === 'line') lbl.setAttribute('aria-label', lbl.textContent + ' · ' + labels.reset);
+        }
+        const box = root.querySelector('[data-pdf-passi="' + campo + '"]');
+        if (box) box.className = classePasso(campo) + (comandoMisura ? ' de-misura' : '') +
+          (Number(values[campo]) !== Number(serie[campo]) ? ' changed' : '');
+      });
+      mostraMisuraZoom(editorDoc,root.querySelector('[data-pdf-zoom="0"]'),zoom);
+      sheet.style.setProperty('--de-user', zoom);
+      if (values.size) sheet.style.setProperty('--de-tk', Number(values.size) / 13);
+      if (values.line) sheet.style.setProperty('--de-tlk', Number(values.line) / 1.7);
+      const stack = fonts.find(x => x.id === values.font)?.stack;
+      if (stack) { root.style.setProperty('--doc-font', stack); root.classList.add('de-fontdoc'); }
+      const visibili = Array.from(root.querySelectorAll('[data-pdf-att]')).filter(el => !el.hidden).length;
+      root.querySelector('[data-pdf-vuoto]').hidden = visibili > 0;
+      sync();
+    }
+    function sync() {
+      const stato = ultimo = o.calcola(order().filter(id => chosen.has(id)), states);
+      root.querySelector('[data-pdf-conti]').textContent = labels.counts.replace(/\{n\}/g, stato.scelte).replace('{k}', stato.rilette).replace('{tot}', stato.totale);
+      const occupato = pending || salvando, blocca = occupato || !!editing;
+      root.querySelectorAll('[data-pdf-att]').forEach(el => { const id = el.dataset.pdfAtt;
+        el.className = 'de-item lettura-pdf-att' + (id === editing ? ' lettura-pdf-modifica' : chosen.has(id) ? '' : ' is-fuori'); });
+      root.querySelectorAll('[data-pdf-tutte],[data-pdf-nessuna],[data-pdf-layout],[data-pdf-mode],[data-pdf-opzione],[data-pdf-filtro],[data-pdf-font],[data-pdf-passo],[data-pdf-stampa]')
+        .forEach(el => { el.disabled = blocca; });
+      menuFont?.aggiorna();
+      root.querySelector('[data-pdf-esci]').disabled = occupato;
+      crea.disabled = blocca || !stato.pronto;
+      const html = root.querySelector('[data-pdf-html]'); if (html) html.disabled = blocca || !stato.pronto;
+      const g2 = root.querySelector('[data-pdf-g2]'); if (g2) { g2.hidden = stato.gate !== false; g2.disabled = blocca; }
+      const msg = occupato ? labels.working : editing ? labels.editing.replace('{n}', order().indexOf(editing) + 1) : stato.motivo;
+      if (msg) crea.setAttribute('title', msg); else crea.removeAttribute('title');   // il perché del bottone spento, senza frasi nella barra
+      o.onStato?.(stato, occupato); return stato;
+    }
+    async function run(work) {
+      if (pending || destroyed) return; pending = true; root.setAttribute('aria-busy', 'true'); render();
+      let errore = null;
+      try { await work(); } catch (error) { errore = error?.message || labels.failed; }
+      finally { if (!destroyed) { pending = false; root.removeAttribute('aria-busy'); render(); if (errore) globalThis.showToast?.(errore, 'error'); } }
+    }
+    // «Salva» della cornice: è `editActivity` a convalidare e a scrivere l'errore nella cornice; il pannello si ridisegna solo se ha salvato.
+    async function salva() {
+      if (!handle || salvando) return; salvando = true; salvato = null; root.setAttribute('aria-busy', 'true'); sync();
+      const fermi = Array.from(root.querySelectorAll('[data-pdf-salva],[data-pdf-annulla],[data-pdf-formato]')); fermi.forEach(b => { b.disabled = true; });
+      let ok = false;
+      try { ok = await handle.save(); } finally { salvando = false; root.removeAttribute('aria-busy'); }
+      if (destroyed) return;
+      if (ok && salvato) { Core.validateDraft(salvato.draft); draft = copy(salvato.draft); states = copy(salvato.states); salvato = null; editing = null; render(); return; }
+      fermi.forEach(b => { b.disabled = false; }); sync();
+    }
+    function onChange(event) {
+      const el = event.target; if (destroyed || pending || el.closest?.('[data-pdf-campi]')) return;
+      if (el.matches('[data-pdf-filtro]')) { root.querySelectorAll('[data-pdf-att]').forEach(row => { row.hidden = !matches(draft.activities.find(a => a.id === row.dataset.pdfAtt)); }); paint(); return; }
+      if (el.matches('[data-pdf-font]')) { values.font = el.value; paint(); return; }
+      if (el.matches('[data-pdf-scelta]')) { if (el.checked) chosen.add(el.dataset.pdfScelta); else chosen.delete(el.dataset.pdfScelta); sync(); return; }
+      if (el.matches('[data-pdf-opzione]')) { values[el.dataset.pdfOpzione] = el.checked; sync(); return; }
+      if (el.matches('[data-pdf-riletta]')) {
+        const id = el.dataset.pdfRiletta;
+        if (!el.checked || current(id)) { el.checked = current(id); return; }
+        return run(async () => { const next = await o.onConfirm(id); if (next === false || next?.ok === false) throw new Error(''); if (!destroyed) states = copy(next); });
+      }
+    }
+    async function onClick(event) {
+      const button = event.target.closest?.('button'); if (destroyed || pending || salvando || !button || !root.contains(button) || button.disabled) return;
+      if (button.closest('[data-pdf-campi]')) return;   // prove, passaggi: li gestisce l'editor in linea
+      if (button.hasAttribute('data-pdf-formato')) { doc.execCommand?.(button.dataset.pdfFormato); return; }
+      if (button.hasAttribute('data-pdf-annulla')) { editing = null; render(); return; }
+      if (button.hasAttribute('data-pdf-salva')) return salva();
+      if (button.hasAttribute('data-pdf-modifica')) { if (editing) return; editing = button.dataset.pdfModifica; render(); return; }
+      if (button.hasAttribute('data-pdf-sposta')) return run(async () => {
+        const result = await o.onMove(button.dataset.pdfSposta, Number(button.dataset.dir)); if (!result || destroyed) return;
+        Core.validateDraft(result.draft); draft = copy(result.draft); states = copy(result.states);
+      });
+      if (button.hasAttribute('data-pdf-stampa')) return run(() => o.onPrint(request()));
+      if (button.hasAttribute('data-pdf-html')) { if (!sync().pronto) return; return run(() => o.onHtml(request())); }
+      if (button.hasAttribute('data-pdf-zoom')) {
+        const d = Number(button.dataset.pdfZoom);
+        if (!DocEdit.zoomActivation(event, d)) return;
+        zoom = d === 0 ? 1 : DocEdit.stepZoom(zoom, d);
+        try { globalThis.localStorage?.setItem(ZOOM_KEY, String(zoom)); } catch (_) { /* preferenza facoltativa */ }
+        paint(); return;
+      }
+      if (button.hasAttribute('data-pdf-passo')) { values = o.passo(values, button.dataset.pdfPasso, Number(button.dataset.dir), serie); paint(); return; }
+      if (button.hasAttribute('data-pdf-mode')) { values.mode = button.dataset.pdfMode; paint(); return; }
+      if (button.hasAttribute('data-pdf-tutte')) { order().forEach(id => { if (matches(draft.activities.find(a => a.id === id))) chosen.add(id); }); render(); return; }
+      if (button.hasAttribute('data-pdf-nessuna')) { chosen.clear(); render(); return; }
+      if (button.hasAttribute('data-pdf-esci')) { o.onExit?.(); return; }
+      // Si esce DOPO che il lavoro è finito: a pannello occupato il motore leggerebbe «sporco» e chiederebbe «Uscire senza salvare?»
+      if (button.hasAttribute('data-pdf-crea')) {
+        if (!sync().pronto) return;
+        return (doc.defaultView?.MappAINomePdf || window.MappAINomePdf).apri(button, async modo => {
+          if (pending || destroyed || !sync().pronto) return;
+          if (modo === 'scarica') return run(() => o.onDownload(request()));
+          let fatto = false;
+          await run(async () => { fatto = await o.onCreate(request()) !== false; });
+          if (fatto && !destroyed) o.onExit?.();
+        });
+      }
+      if (button.hasAttribute('data-pdf-g2')) return run(async () => {
+        const result = await o.onReview(); if (!result || destroyed) return;
+        Core.validateDraft(result.draft); draft = copy(result.draft); states = copy(result.states);
+      });
+      if (button.hasAttribute('data-pdf-layout')) return run(async () => {
+        const next = await o.onLayout({ ...values }); if (next && !destroyed) values = { ...next };
+      });
+    }
+    const request = () => ({ activityIds: order().filter(id => chosen.has(id)), print: { ...values } });
+    const onToggle = event => { const d = event.target; if (d?.matches?.('[data-pdf-righe]')) { if (d.open) aperte.add(d.dataset.pdfRighe); else aperte.delete(d.dataset.pdfRighe); } };
+    // B, I, U non devono togliere la selezione al campo che si sta scrivendo
+    const onMouseDown = event => { if (event.target.closest?.('[data-pdf-formato]')) event.preventDefault?.(); };
+    const doppioZoom = event => { if (event.target.closest?.('[data-pdf-zoom="0"]')) onClick(event); };
+    root.addEventListener('dblclick', doppioZoom);
+    root.addEventListener('change', onChange); root.addEventListener('click', onClick); root.addEventListener('toggle', onToggle, true); root.addEventListener('mousedown', onMouseDown);
+    host.appendChild(root); render();
+    return { element: root, isBusy: () => pending || salvando, hasUnsaved: () => !!handle?.hasUnsaved(), stato: () => o.calcola(order().filter(id => chosen.has(id)), states), request,
+      destroy() { destroyed = true; handle?.destroy(); handle = null; root.removeEventListener('change', onChange); root.removeEventListener('click', onClick);
+        root.removeEventListener('toggle', onToggle, true); root.removeEventListener('dblclick', doppioZoom); root.removeEventListener('mousedown', onMouseDown); root.remove(); } };
+  }
+  return Object.freeze({ presets, planForPreset, emptyPlan, labelsNeeded, mountPlanner, plannerLabels, sourceLabelsNeeded, sourceLabels, mountSource, materialsLabelsNeeded, materialsLabels, mountMaterials, editActivity, pdfPanelLabels, mountPdfPanel });
 }));

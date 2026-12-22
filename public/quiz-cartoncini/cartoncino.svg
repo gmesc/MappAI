@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- Icona della console. La griglia interna è distinta dal mazzo in tutte le rotazioni. -->
+  <g id="cartoncino" fill="currentColor" stroke="none">
+    <path fill-rule="evenodd" d="M0 0h24v24H0z M4 4v16h16V4z"/>
+    <path d="M4 4h4v4H4z M12 4h4v4h-4z M4 8h8v4H4z M12 12h4v4h-4z M4 16h4v4H4z M16 16h4v4h-4z"/>
+  </g>
+</svg>

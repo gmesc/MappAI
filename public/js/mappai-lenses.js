@@ -313,7 +313,7 @@ window.renderLensesUI = function () {
         '.lenses-group-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; display: block; margin-bottom: 5px; }',
         '.lenses-chips { display: flex; flex-wrap: wrap; gap: 5px; }',
         '.lens-chip { padding: 4px 10px; border-radius: 999px; border: 1.5px solid; background: white; font-size: 10px; font-weight: 600; cursor: pointer; transition: all 0.15s; font-family: inherit; }',
-        '.lens-chip:hover { opacity: 0.85; transform: scale(1.03); }',
+        '.lens-chip:hover { opacity: 0.85; }',
         '.lens-chip.active { box-shadow: 0 2px 6px rgba(0,0,0,0.15); }'
     ].join('\n');
     document.head.appendChild(style);

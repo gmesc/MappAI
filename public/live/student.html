@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
+<link rel="stylesheet" href="/public/css/mappai-modal-tokens.css">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <!-- «Aggiungi a Home» → l'app si apre senza barre del browser (schermo intero su iPhone) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -51,23 +52,51 @@
   #login { overflow-y: auto; }
 
   /* ── Lobby ── */
-  #lobby { align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
-  #lobby .big { font-size: 64px; }
-  #lobby h2 { font-size: 20px; font-weight: 700; }
-  #lobby p { color: #64748b; font-size: 14px; }
+  .live-panel { width:100%; border-radius:var(--mm-r-box); padding:var(--live-pad);
+                background:var(--mm-fondo); overflow-wrap:anywhere; min-width:0; }
+  #lobby .live-panel, #done .live-panel { display:grid; gap:14px; justify-items:start; grid-template-columns:minmax(0,1fr); }
+  .live-panel h2, #pcount { font-size:20px; line-height:1.25; font-weight:700; }
+  .live-panel .big { font-size:24px; }
+  .live-panel p { font-size:16px; line-height:1.45; }
   .badge { display: inline-flex; align-items: center; gap: 8px; background: #eef2ff; color: #4f46e5;
            border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 15px; }
 
   /* ── Player ── */
-  #player { }
+  :root { --live-pad:var(--mm-pad); }
+  @media(max-width:700px) { :root { --live-pad:14px; } }
+  #player, #lobby, #done {
+    background:var(--mm-neutro); align-items:flex-start; overflow:auto;
+    padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right),calc(50% - 30rem))
+            max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left),calc(50% - 30rem));
+    gap:14px;
+  }
+  .live-page-title { font-size:27px; line-height:1.15; font-weight:700; }
+  #player .live-panel { display:flex; flex-direction:column; min-height:0; padding-block:0; }
+  #player #pbar { padding:10px 0; border:0; }
+  #player #qwrap { flex:0 1 auto; overflow-y:auto; padding:4px; }
+  #player .q-head { align-items:center; margin-bottom:12px; }
+  #player .qmc :is(.q-testo,.opt) { font-size:16px; font-weight:400; min-width:0; overflow-wrap:anywhere; }
+  #player #pfoot { padding:12px 0; border:0; flex-wrap:wrap; }
+  #player #pfoot button { width:auto; max-width:100%; padding:var(--mm-btn-pad-testo); min-height:44px; font-size:16px; font-weight:400; }
+  #player #pnum { flex:none; }
+  @media (min-width:541px) {
+    #back::after { content:" " attr(aria-label); }
+    #next::before { content:attr(aria-label) " "; }
+  }
+  @media (max-width:540px) {
+    #player #pfoot button { font-size:20px; min-width:44px; }
+    #player #pnum { flex:1; }
+  }
+  @media (max-height:450px) { #player .live-page-title { display:none; } }
   /* safe-area: con viewport-fit=cover il contenuto va sotto notch/bordi arrotondati
      → padding minimo garantito + inset del dispositivo (iPhone con notch/isola) */
   #pbar { display: flex; align-items: center; gap: 10px;
           padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
           background: #fff; border-bottom: 1px solid var(--mm-bordo, #cbd5e1); }
-  #pcount { font-size: 13px; font-weight: 700; color: var(--mm-testo, #404040); }
-  #pprogress { flex: 1; height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
-  #pprogress i { display: block; height: 100%; background: #4f46e5; width: 0; transition: width .2s; }
+  /* 0134 B2 (D14, Giacomo: «applica all'attività timeline la barra delle domande aperte»): in alto «Domanda n di N»
+     come `.sc-cnt` di mappai-scelta-view.js, niente barra colorata; in basso ‹ n / N › come `.sc-nav` */
+  #pcount { flex: 1; color: var(--mm-testo, #404040); }
+  #pcount b { color: #4f46e5; }
   #ptimer { font-size: 13px; font-weight: 700; color: #64748b; }
   #ptimer.low { color: #dc2626; }
   #sync { font-size: 16px; }
@@ -79,12 +108,15 @@
      .opt, .verd) si disegnano in mappai-quiz-mc-view.js, che porta con sé il suo CSS: è la stessa
      scelta multipla che l'iPad mostra all'allievo (packet 0112, invariante 6). */
   .tf-row { display: flex; gap: 12px; }
-  .tf-btn { flex: 1; padding: 26px 8px; border-radius: 14px; border: 2px solid var(--mm-bordo, #cbd5e1); background: #fff;
+  .tf-btn { color:var(--mm-testo); flex:1; min-height:64px; min-width:0; overflow-wrap:anywhere; padding:var(--mm-btn-pad-testo); border-radius:var(--mm-r-btn); border: 2px solid var(--mm-bordo, #cbd5e1); background: #fff;
             font-size: 22px; font-weight: 800; }
   .tf-btn.sel-t { border-color: #16a34a; background: #dcfce7; color: #166534; }
   .tf-btn.sel-f { border-color: #dc2626; background: #fee2e2; color: #991b1b; }
-  #qopen { width: 100%; min-height: 130px; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--mm-bordo, #cbd5e1);
-           font-size: 19px; outline: none; resize: vertical; }
+  /* Come le Domande aperte per il testo libero. L'anno della Timeline resta un campo su una riga. */
+  #qopen { width: 100%; padding: 14px 16px; border-radius: 12px; border: 2px solid var(--mm-bordo, #cbd5e1);
+           font-family: inherit; font-size: 19px; font-weight: 400; outline: none; }
+  textarea#qopen { min-height: 130px; resize: vertical; }
+  input#qopen { min-height: 44px; padding: 10px 14px; font-size: var(--mm-fs-testo, 16px); }
   #qopen:focus { border-color: #6366f1; }
   /* bottone schermo intero nella barra */
   #pfull { flex: 0 0 auto; background: none; color: #64748b; font-size: 19px; padding: 2px 6px; }
@@ -92,39 +124,30 @@
      ampi (con notch/isola sul lato → safe-area sinistra/destra abbondante) */
   @media (orientation: landscape) and (max-height: 560px) {
     #qwrap { padding: 14px max(34px, env(safe-area-inset-right)) 14px max(34px, env(safe-area-inset-left)); }
-    .tf-btn { padding: 16px 8px; }
+    .tf-btn { min-height:48px; }
     #pbar { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
     #pfoot { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
-    #pfoot button { padding: 10px 10px; }
   }
 
-  #pfoot { display: flex; gap: 10px;
+  #pfoot { display: flex; align-items: center; gap: 12px;
            padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
            background: #fff; border-top: 1px solid var(--mm-bordo, #cbd5e1); }
-  #pfoot button { border-radius: 12px; padding: 14px 10px; font-weight: 800; font-size: 15px; }
-  #back { background: #f1f5f9; color: var(--mm-testo, #404040); flex: 0 0 auto; padding-left: 18px; padding-right: 18px; }
-  #back:disabled { opacity: .4; }
-  #skip { background: #fff; color: #b45309; border: 2px solid #fde68a; flex: 0 0 auto; }
-  #next { background: #4f46e5; color: #fff; flex: 1; }
+  #pfoot button { flex:none; }
+  #pnum { flex: 1; text-align: center; font-size: 14px; font-weight: 700; color: var(--mm-testo, #404040); }
 
   /* ── Done ── */
-  #done { align-items: center; justify-content: center; gap: 16px; padding: 26px; text-align: center; }
-  #done .big { font-size: 64px; }
-  #done h2 { font-size: 22px; font-weight: 700; white-space: nowrap; }   /* la misura vera la dà fitTitolo(): 90% dello schermo */
-  #done p { color: #64748b; font-size: 14px; max-width: 340px; }
-  #done .recap { background: #fff; border: 1px solid var(--mm-bordo, #cbd5e1); border-radius: 14px; padding: 16px 22px;
-                 font-size: 15px; }
-  #done button { width: min(320px, 84vw); padding: 14px; border-radius: 12px; font-size: 16px; font-weight: 700; }
-  #review { background: #f1f5f9; color: var(--mm-testo, #404040); }
-  #submit { background: #16a34a; color: #fff; }
+  #done .recap { font-size:16px; }
+  .live-done-actions { display:flex; flex-wrap:wrap; gap:12px; }
+  #done button { max-width:100%; min-height:44px; padding:var(--mm-btn-pad-testo); border-radius:var(--mm-r-btn); font-size:16px; font-weight:400; }
+  #done #submit { font-weight:700; }
   /* Dashboard risultato studente */
   #done { overflow-y: auto; }
   #result-dash { text-align: left; margin-top: 6px; }
-  #result-score { text-align: center; margin-bottom: 14px; }
-  #result-score .pct { font-size: 54px; font-weight: 800; line-height: 1; }
-  #result-score .sub { font-size: 13px; color: #64748b; margin-top: 4px; }
-  #result-list { max-height: 52vh; overflow-y: auto; }
-  .rq { background: #fff; border: 1px solid var(--mm-bordo, #cbd5e1); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  #result-score { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+  #result-score .pct { font-size:20px; font-weight:700; line-height:1.25; }
+  #result-score .sub { font-size:16px; color:var(--mm-testo); }
+  #result-list { overflow-wrap:anywhere; }
+  .rq { padding:12px 14px; margin-bottom:10px; }
   /* Domande e risposte del risultato: la dimensione che «Hai finito!» aveva (22px). Richiesta di Giacomo, gate (a) dello 0112 */
   .rq-q { font-weight: 700; font-size: 22px; margin-bottom: 6px; line-height: 1.35; }
   /* Le righe di una risposta (Giacomo, gate (a) dello 0112, 20/10): titoletto in MAIUSCOLO bold 18px · testo 22px normale ·
@@ -135,37 +158,53 @@
   .rq-a.rq-vuoto { color: var(--mm-testo-3, #64748b); }
   .rq-c { font-size: 22px; font-weight: 400; color: #16a34a; margin-top: 2px; line-height: 1.35; }
   .rq-e { font-size: 18px; font-style: italic; color: #475569; margin-top: 14px; padding-top: 8px; border-top: 1px solid #f1f5f9; line-height: 1.4; }
-  /* «Risposte: n / N» e il salvataggio stanno sulla stessa riga, in alto: il bottone è la sola icona del floppy
-     (l'etichetta resta per chi usa la voce, in aria-label). Richiesta di Giacomo al gate (a) dello 0112, 20/10/2026. */
-  #done .done-top { display: flex; align-items: stretch; justify-content: center; gap: 10px; }
-  #done #result-save { width: 54px; padding: 0; margin: 0; font-size: 24px; background: #4f46e5; color: #fff;
-                       display: flex; align-items: center; justify-content: center; }
+  #done .done-top { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+  #done #result-save { margin:0; display:flex; align-items:center; justify-content:center; gap:var(--mm-toolbar-gap-affini); }
+  #result-save svg { width: 18px; height: 18px; flex: none; }
   @media print { #review, #submit, #result-save, header { display: none !important; } #result-list { max-height: none; overflow: visible; } }
-  /* La scheda da salvare (0112): in stampa si vede SOLO lei, nella sua radice (shadow DOM) fuori dal body */
-  #print-sheet { display: none; }
-  @media print { body > *:not(#print-sheet) { display: none !important; } #print-sheet { display: block !important; } }
+
+  /* Regola 12: dalla sala d’attesa al riepilogo, entro la misura del documento. */
+  #pfull, #pfoot button, #review, #result-save, .live-hint {
+    background:var(--mm-toolbar-fondo); color:var(--mm-testo); border:0; border-radius:var(--mm-r-btn);
+  }
+  #pfull { min-width:44px; min-height:44px; }
+  .live-hint { min-height:44px; padding:var(--mm-btn-pad-testo); font-size:var(--mm-fs-testo); }
+  :is(#player,#done) button:disabled { opacity:.6; cursor:default; }
+  #submit { background:var(--man-verde,#6ee7b7); color:var(--mm-testo); }
+  @media (hover:hover) {
+    #player :is(#pfull,#pfoot button,.live-hint,.tf-btn:not(.sel-t,.sel-f)):enabled:hover,
+    #done button:not(#submit):enabled:hover {
+      color:var(--mm-toolbar-hover-testo); background:var(--mm-toolbar-hover-fondo);
+    }
+  }
+  :is(#lobby,#player,#done) :is(button,textarea,input,a):focus-visible { outline:2px solid var(--mm-focus); outline-offset:2px; }
+  #result-dash { width:100%; }
 </style>
 <!-- 0099: prova il font emoji locale su questo dispositivo; dove non si legge, --emoji ripiega sulle emoji di sistema -->
 <script src="/public/js/mappai-emoji-prova.js?v=0108" defer></script>
 </head>
-<body>
+<body class="qmc-live">
 
 <!-- ── LOGIN ── -->
 <section id="login" class="on"></section>
 
 <!-- ── LOBBY ── -->
 <section id="lobby">
+  <h1 class="live-page-title">Quiz LIVE</h1>
+  <div class="live-panel">
   <div class="big emoji" id="lobby-emoji">✅</div>
   <h2>Sei dentro!</h2>
   <div class="badge"><span class="emoji" id="lobby-who"></span><span id="lobby-num"></span></div>
   <p id="lobby-msg">Aspetta che l'insegnante avvii le domande…</p>
+  </div>
 </section>
 
 <!-- ── PLAYER ── -->
 <section id="player">
+  <h1 class="live-page-title">Quiz LIVE</h1>
+  <div class="live-panel">
   <div id="pbar">
-    <span id="pcount">1 / 1</span>
-    <div id="pprogress"><i></i></div>
+    <span id="pcount"></span>
     <button id="pfull" type="button" aria-label="Schermo intero" title="Schermo intero">⛶</button>
     <span id="ptimer"></span>
     <span id="sync" class="ok">●</span>
@@ -175,37 +214,50 @@
     <div id="qbody"></div>
   </div>
   <div id="pfoot">
-    <button id="back">←</button>
-    <button id="skip">Salta</button>
-    <button id="next">Avanti</button>
+    <button id="back" type="button" aria-label="Domanda precedente">‹</button>
+    <span id="pnum">1 / 1</span>
+    <button id="next" type="button" aria-label="Domanda successiva">›</button>
+  </div>
   </div>
 </section>
 
 <!-- ── DONE ── -->
 <section id="done">
+  <h1 class="live-page-title">Quiz LIVE</h1>
+  <div class="live-panel">
   <div class="big" id="done-emoji">🎉</div>
   <h2 id="done-title">Hai finito!</h2>
   <div class="done-top">
     <div class="recap" id="done-recap"></div>
-    <button id="result-save" type="button" style="display:none" aria-label="Salva il mio risultato" title="Salva il mio risultato">💾</button>
+    <button id="result-save" type="button" style="display:none">PDF</button>
   </div>
-  <p id="done-msg">Puoi ancora rivedere e cambiare le risposte finché l'insegnante non chiude.</p>
+  <p id="done-msg" role="status">Puoi ancora rivedere e cambiare le risposte finché l'insegnante non chiude.</p>
+  <div class="live-done-actions">
   <button id="review">Rivedi le risposte</button>
   <button id="submit">Consegna</button>
+  </div>
   <!-- Dashboard risultato (dopo la Consegna, se il docente ha attivato le soluzioni) -->
-  <div id="result-dash" style="display:none;width:min(560px,92vw)">
+  <div id="result-dash" style="display:none">
     <div id="result-score"></div>
     <div id="result-list"></div>
+  </div>
   </div>
 </section>
 
 <script src="/public/js/mappai-font-core.js?v=0112"></script>
 <script src="/public/js/mappai-live-font.js?v=0112"></script>
-<script src="/public/js/mappai-quiz-mc-view.js?v=0112"></script>
+<script src="/public/js/mappai-quiz-mc-view.js?v=0112-regia-1215"></script>
 <script src="/public/js/mappai-live-core.js"></script>
-<script src="/public/js/mappai-accesso-allievi.js?v=0134"></script>
+<script src="/public/js/mappai-accesso-allievi.js?v=0134-anno4"></script>
 <!-- 0132: la veste dei report (testata e misure), per la scheda del 💾 stampata dalla pagina; il modulo dei report la trova già qui -->
 <script src="/public/js/mappai-doc-head.js?v=0132-1"></script>
+<script src="/public/js/mappai-doc-bar.js"></script>
+<script src="/public/js/lucide.min.js"></script>
+<script src="/public/js/mappai-files-core.js"></script>
+<script src="/public/js/mappai-modal-core.js"></script>
+<script src="/public/js/mappai-modal.js"></script>
+<script src="/public/js/mappai-nome-pdf.js"></script>
+<script src="/public/live/salva-pdf.js"></script>
 <script>
 (function () {
   'use strict';
@@ -247,15 +299,17 @@
     api('/api/session?s=' + encodeURIComponent(TOKEN)).then(function (r) {
       if (r.status !== 200) { A.monta($('login'), { errore: 'Sessione non raggiungibile.' }); return; }
       SESS = r.body;
+      const titolo = SESS.attivita || SESS.activity || 'Quiz';
+      document.querySelectorAll('.live-page-title').forEach(h => { h.textContent = /live$/i.test(titolo) ? titolo : titolo + ' LIVE'; });
       MappAILiveFont.daSessione(SESS);   // il carattere scelto dal docente, subito: anche il login
-      A.monta($('login'), { progetto: SESS.name, classe: SESS.className, attivita: SESS.attivita || SESS.activity,
+      A.monta($('login'), { progetto: SESS.name, richiedeCodiceAnno: SESS.richiedeCodiceAnno, classe: SESS.className, attivita: SESS.attivita || SESS.activity,
         modo: 'singolo', emoji: SESS.emojiSet || (LC ? LC.EMOJI_SET : []), entra: entra });
     }).catch(function () { A.monta($('login'), { errore: 'Connessione assente. Sei sulla rete della classe?' }); });
   }
 
   function entra(scelta) {
     var chosenEmoji = scelta.emojiKey, num = scelta.num;
-    post('/api/join', { token: TOKEN, emojiKey: chosenEmoji, num: num, deviceId: deviceId }).then(function (r) {
+    post('/api/join', { codiceAnno: scelta.codiceAnno, token: TOKEN, emojiKey: chosenEmoji, num: num, deviceId: deviceId }).then(function (r) {
       if (r.status === 404) { A.errore('Emoji e numero non trovati per questa classe.'); return; }
       if (r.status === 409) { A.errore('Sei già collegato su un altro dispositivo. Chiedi all\'insegnante di sbloccarti.'); return; }
       if (r.status !== 200) { A.errore('Errore di accesso. Riprova.'); return; }
@@ -345,8 +399,7 @@
   function renderQuestion() {
     var q = QUESTIONS[i];
     qStart = Date.now();
-    $('pcount').textContent = (i + 1) + ' / ' + QUESTIONS.length + puntiTesto();
-    $('pprogress').firstElementChild.style.width = Math.round((i) / QUESTIONS.length * 100) + '%';
+    contatori();
     $('back').disabled = (i === 0);
     var giaCorretta = !!VERDETTI[q.idx];
     var body = $('qbody');
@@ -370,7 +423,7 @@
         var yi = document.createElement('input'); yi.id = 'qopen'; yi.type = 'text';
         yi.setAttribute('inputmode', 'numeric'); yi.setAttribute('pattern', '[0-9]*');
         yi.autocomplete = 'off'; yi.placeholder = 'Anno (es. 1947)';
-        yi.style.cssText = 'width:100%;padding:12px 14px;border-radius:12px;border:2px solid var(--mm-bordo, #cbd5e1);font-family:inherit;font-size:16px;';
+
         if (a.text) yi.value = a.text;
         body.appendChild(yi);
       } else {
@@ -391,7 +444,7 @@
         var already = !!(a.hintUsed);
         var btn = document.createElement('button');
         btn.textContent = already ? '💡 Indizio' : '💡 Mostra indizio';
-        btn.style.cssText = 'background:#f1f5f9;border:none;border-radius:10px;padding:8px 14px;cursor:pointer;font-family:inherit;font-size:14px;color:#475569;';
+        btn.className = 'live-hint';
         var hintText = document.createElement('div');
         hintText.style.cssText = 'display:' + (already ? 'block' : 'none') + ';margin-top:8px;font-size:13px;color:#475569;font-style:italic;background:#f8fafc;border-left:3px solid #cbd5e1;padding:8px 12px;border-radius:8px;';
         hintText.textContent = q.hint;
@@ -426,7 +479,12 @@
   function mostraVerdetto(idx) {
     var v = VERDETTI[idx]; if (!v) return;
     QMC.verdetto($('qbody'), v);
-    $('pcount').textContent = (i + 1) + ' / ' + QUESTIONS.length + puntiTesto();
+    contatori();
+  }
+  /* 0134 B2: «Domanda n di N» (più i punti) in alto, «n / N» fra ‹ e › in basso */
+  function contatori() {
+    $('pcount').innerHTML = 'Domanda <b>' + (i + 1) + '</b> di ' + QUESTIONS.length + esc(puntiTesto());
+    $('pnum').textContent = (i + 1) + ' / ' + QUESTIONS.length;
   }
   /* ⚠️ Una domanda già corretta non si ripensa: correggere e poi lasciar
      cambiare la risposta trasformerebbe il punteggio in un contatore di
@@ -436,10 +494,6 @@
       if (el.closest && el.closest('.verd')) return;
       el.disabled = true; el.style.opacity = '.75';
     });
-    /* «Salta» vive nel piè, fuori da #qbody: senza questa riga cancellava una
-       risposta già corretta (il server ora la rifiuta comunque, ma un comando
-       che risponde 409 è un comando inerte — inv. 21) */
-    var sk = $('skip'); if (sk) { sk.disabled = true; sk.style.opacity = '.55'; }
   }
 
   // mc/tf: selezione immediata + autosave
@@ -523,17 +577,41 @@
   }
 
   $('back').onclick = function () { if (i === 0) return; flushCurrent(); i--; renderQuestion(); };
-  $('next').onclick = function () {
+  $('next').onclick = avanti;
+  /* 0134 B2 (D14: «›» senza risposta vale come Salta): via il bottone «Salta». Una domanda lasciata vuota passando oltre
+     si segna saltata, come faceva «Salta»; una già risposta (o già corretta) resta com'è. */
+  function avanti() {
     flushCurrent();
+    var q = QUESTIONS[i];
+    var a = q && ANSWERS[q.idx];
+    var risposta = a && (a.choice !== undefined || (a.text && String(a.text).trim()));
+    if (q && !risposta && !(a && a.skipped) && !VERDETTI[q.idx]) {
+      a = a || {}; a.skipped = true; delete a.choice; delete a.text;
+      ANSWERS[q.idx] = a; saveAnswer(q.idx);
+    }
     if (i < QUESTIONS.length - 1) { i++; renderQuestion(); }
     else showDone(false);
-  };
-  $('skip').onclick = function () {
-    var q = QUESTIONS[i]; accumMs();
-    var a = ANSWERS[q.idx] || {}; a.skipped = true; delete a.choice; delete a.text;
-    ANSWERS[q.idx] = a; saveAnswer(q.idx);
-    if (i < QUESTIONS.length - 1) { i++; renderQuestion(); } else showDone(false);
-  };
+  }
+
+  /* 0134 B1 (Giacomo, 1/11: «quando appare la tastiera la barra con i bottoni … deve alzarsi e apparire sopra la
+     tastiera»): su iPad e telefono la tastiera accorcia la parte visibile (`visualViewport`) ma non la pagina, e la
+     barra in fondo finiva sotto i tasti. La pagina segue la parte visibile, come il velo dei modali (mappai-modal.js,
+     `adatta`); il campo dove si scrive resta in vista. Sul computer la parte visibile è la finestra: non cambia niente. */
+  (function () {
+    var vv = window.visualViewport; if (!vv) return;
+    function adatta() {
+      var b = document.body, alta = window.innerHeight || vv.height;
+      if (vv.height < alta - 1 || vv.offsetTop > 0) {
+        b.style.position = 'fixed'; b.style.left = '0'; b.style.right = '0';
+        b.style.top = Math.round(vv.offsetTop) + 'px'; b.style.height = Math.round(vv.height) + 'px';
+        var a = document.activeElement;
+        if (a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
+      } else {
+        b.style.position = b.style.left = b.style.right = b.style.top = b.style.height = '';
+      }
+    }
+    vv.addEventListener('resize', adatta); vv.addEventListener('scroll', adatta);
+  })();
 
   // ── Schermo intero (concentrazione) ──────────────────────────────────────
   // Fullscreen API dove supportata (Android/iPad/desktop). Su iPhone Safari NON
@@ -559,12 +637,11 @@
   })();
 
   // ── Done ──
-  /* «Hai finito!» (o «Sessione chiusa») largo il 90% dello schermo: si misura il testo a 100px e si scala */
   function fitTitolo() {
-    var h = $('done-title'); if (!h || !$('done').classList.contains('on')) return;
-    h.style.fontSize = '100px';
-    var w = h.scrollWidth || h.offsetWidth;
-    if (w > 0) h.style.fontSize = Math.max(16, Math.floor(100 * 0.9 * document.documentElement.clientWidth / w)) + 'px';
+    var titolo = $('done-title');
+    if (!titolo || !$('done').classList.contains('on')) return;
+    // Mantiene il corpo del pannello e limita la larghezza anche dopo una rotazione.
+    titolo.style.maxWidth = Math.min(0.9 * document.documentElement.clientWidth, titolo.parentElement.clientWidth) + 'px';
   }
   window.addEventListener('resize', fitTitolo);
   function showDone(closed) {
@@ -593,10 +670,18 @@
   $('review').onclick = function () { i = 0; startPlayerResume(); };
   function startPlayerResume() { show('player'); renderQuestion(); if (!pollTimer) startPlayer(); }
   $('submit').onclick = function () {
+    var submit = $('submit');
+    submit.disabled = true;
+    $('done-msg').textContent = 'Consegna in corso…';
     flushCurrent();
     post('/api/finish', { token: TOKEN, emojiKey: IDENT.emojiKey, num: IDENT.num, deviceId: deviceId }).then(function (r) {
+      if (r.status !== 200 || !r.body?.ok) throw new Error();
       $('done-msg').textContent = 'Consegnato!';
       if (r && r.body && r.body.result) renderResult(r.body);
+    }).catch(function () {
+      $('done-msg').textContent = 'Consegna non riuscita. Controlla il collegamento e riprova.';
+    }).finally(function () {
+      submit.disabled = false;
     });
   };
   /* ── La scheda da salvare (packet 0112, richiesta di Giacomo al gate (a)) ──────────────────────────
@@ -614,36 +699,21 @@
     });
     return LR_PROMESSA;
   }
-  var SCHEDA = null;   // l'ultimo risultato, pronto da stampare
-  /* Il nome del file lo decide il TITOLO del documento che si stampa, e una pagina vera lo porta già dentro:
-     la scheda è una pagina del server (/api/my-sheet), che si apre in una scheda nuova e apre da sola la stampa.
-     Due tentativi falliti prima: cambiare `document.title` qui (il telefono tiene il titolo della pagina) e
-     riempire a mano una finestra vuota (iOS la stampava bianca). La finestra si apre SUBITO, nel gesto del
-     tocco; se il telefono la nega, si stampa dalla pagina, nella sua radice. */
-  function stampaScheda() {
-    var finestra = null;
-    var chi = IDENT && IDENT.nick ? ('&nick=' + encodeURIComponent(IDENT.nick))
-      : ('&emojiKey=' + encodeURIComponent((IDENT && IDENT.emojiKey) || '') + '&num=' + encodeURIComponent((IDENT && IDENT.num) || ''));
-    try { finestra = window.open('/api/my-sheet?s=' + encodeURIComponent(TOKEN) + chi + '&deviceId=' + encodeURIComponent(deviceId), '_blank'); } catch (e) { finestra = null; }
-    if (finestra) return;
-    caricaReport().then(function (LR) {
-      if (!SCHEDA) { window.print(); return; }
-      var p = LR.studentSheetParts(SCHEDA.meta, SCHEDA.student, { date: new Date() });
-      var host = $('print-sheet');
-      if (!host) { host = document.createElement('div'); host.id = 'print-sheet'; document.body.appendChild(host); }
-      var radice = host.shadowRoot || host.attachShadow({ mode: 'open' });
-      radice.innerHTML = '<style>' + p.css + '</style><div class="lr-root">' + p.body + '</div>';
-      var titolo = document.title; document.title = p.title;
-      function dopo() { document.title = titolo; window.removeEventListener('afterprint', dopo); }
-      window.addEventListener('afterprint', dopo);
-      window.print();
-    }).catch(function () { window.print(); });
-  }
-  $('result-save').onclick = stampaScheda;
+  var SCHEDA = null;
+  window.MappAINomePdf.collega($('result-save'), modo => window.MappAILivePdf.scheda(modo, {
+    token:TOKEN, identita:IDENT, deviceId, font:SESS?.font,
+    async ripiego() {
+      if (!SCHEDA) throw new Error('Scheda non disponibile.');
+      const LR = await caricaReport();
+      return LR.buildStudentSheetHtml(SCHEDA.meta, SCHEDA.student, {date:new Date(),
+        extraCss: window.MappAILiveFont.css(SESS?.font || 'space-mono')});
+    }
+  }));
 
   // Dashboard risultato: % + (se il docente ha attivato le soluzioni) dettaglio per domanda.
   function renderResult(data) {
     var res = (data && data.result) || {};
+    $('done-title').textContent = 'Report della sessione';
     $('review').style.display = 'none';
     $('submit').style.display = 'none';
     $('done-msg').textContent = data.revealAnswers

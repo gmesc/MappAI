@@ -37,6 +37,7 @@ function nodo(tag) {
 }
 const cerca = (radice, ok) => { for (const f of radice.figli) { if (ok(f)) return f; const x = cerca(f, ok); if (x) return x; } return null; };
 const tutti = (radice, ok, out = []) => { for (const f of radice.figli) { if (ok(f)) out.push(f); tutti(f, ok, out); } return out; };
+const avvisoFase = (host, fase) => cerca(host, n => n.figli.some(f => f.id === 'modelli-' + fase)).figli.find(n => n.tag === 'p').textContent;
 
 function app(o = {}) {
   const host = nodo('div'); host.id = 'modelli-setup';
@@ -65,7 +66,7 @@ function app(o = {}) {
     voci: fase => { const c = cerca(host, n => n.id === 'modelli-' + fase); return c ? c.figli.map(f => [f.value, f.textContent]) : null; },
     campo: fase => cerca(host, n => n.id === 'modelli-' + fase),
     valore: fase => { const c = cerca(host, n => n.id === 'modelli-' + fase); return c ? c.value : null; },
-    etichetta: fase => { const riga = tutti(host, n => n.tag === 'label').find(l => cerca(l, n => n.id === 'modelli-' + fase)); return riga && riga.figli.find(f => f.tag === 'span').textContent; },
+    etichetta: fase => cerca(host, n => n.tag === 'label' && n.htmlFor === 'modelli-' + fase)?.textContent,
     salva: () => {
       const b = cerca(host, n => n.tag === 'button' && n.textContent === 'Salva assegnazioni');
       b.scatena('click');
@@ -270,7 +271,7 @@ test('0088 B13: «scegli un modello» in inglese, e il segnaposto ha la sua chia
 
 test('0088 B13: sotto il menu resta solo la disponibilità (il prezzo sta già nella voce), segue la scelta, e un valore fuori catalogo lo dice', () => {
   const a = app({ local: { ...ACCESO, infomaniak_selected_model: QWEN, infomaniak_available_models: CATALOGO_GRANDE } });
-  const riga = fase => { const l = tutti(a.host, n => n.tag === 'label').find(x => cerca(x, n => n.id === 'modelli-' + fase)); return l.figli[l.figli.length - 1].textContent; };
+  const riga = fase => avvisoFase(a.host, fase);
   assert.equal(/Elencato dal prodotto|Accesso del prodotto da verificare/.test(riga('mappa')), true, riga('mappa'));
   assert.equal(/CHF/.test(riga('mappa')), false, 'il prezzo non si ripete sotto la voce: ' + riga('mappa'));
   const gemma = 'google/gemma-4-31B-it';
@@ -280,8 +281,7 @@ test('0088 B13: sotto il menu resta solo la disponibilità (il prezzo sta già n
   const profilo = JSON.stringify({ schema: 'mappai-modelli@1', provider: 'infomaniak',
     modelli: { mappa: 'vecchio/Modello-Ritirato-9B', materiali: QWEN, embeddings: 'bge_multilingual_gemma2', giudice: null, reranking: null } });
   const b = app({ local: { ...ACCESO, mappai_modelli_infomaniak: profilo, infomaniak_available_models: CATALOGO_GRANDE } });
-  const l = tutti(b.host, n => n.tag === 'label').find(x => cerca(x, n => n.id === 'modelli-mappa'));
-  assert.equal(l.figli[l.figli.length - 1].textContent.includes('Modello non verificato per questa funzione'), true);
+  assert.match(avvisoFase(b.host, 'mappa'), /Modello non verificato per questa funzione/);
 });
 
 // ── B13 · i vettori NON prendono mai i modelli di chat (ADR 0004; richiesta di ADMIN dopo `fff38c95`) ─────────────────
@@ -291,7 +291,7 @@ test('0088 B13: con Google la tendina dei vettori ha solo i modelli di embedCont
   const vuoto = app({ provider: 'google', modelSelect: CHATG, local: { ...ACCESO, gemini_selected_model: GEMINI } });
   assert.deepEqual(ID(vuoto.voci('embeddings')), ['', 'gemini-embedding-001'], 'segnaposto e scelta di adesso, nient\'altro');
   assert.equal(ID(vuoto.voci('embeddings')).some(id => id.includes('flash') || id.includes('pro')), false);
-  const riga = fase => { const l = tutti(vuoto.host, n => n.tag === 'label').find(x => cerca(x, n => n.id === 'modelli-' + fase)); return l.figli[l.figli.length - 1].textContent; };
+  const riga = fase => avvisoFase(vuoto.host, fase);
   assert.equal(riga('embeddings'), 'Elenco non ancora caricato: premi «Aggiorna Modelli» qui sopra.');
   assert.equal(riga('mappa'), '', 'gli altri menu non hanno l\'avviso');
   /* con il deposito pieno: solo quelli; una scelta salvata che il deposito non conosce sta in CIMA, subito dopo il segnaposto */

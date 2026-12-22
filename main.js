@@ -35,8 +35,6 @@ const FilesCore = require('./public/js/mappai-files-core.js');
 const NomeCartellaCore = require('./public/js/mappai-nome-cartella-core.js');
 // 0124 (ADR 0025): «Riassegna…» e «Copia…» — i pezzi del percorso di destinazione, index.yaml con classe e materia.
 const RiassegnaCopiaCore = require('./public/js/mappai-riassegna-copia-core.js');
-// 0104 (ADR 0023): il piano della riorganizzazione di «MappAI - file» (Allievi, Classi, Sistema).
-const RiordinoCore = require('./public/js/mappai-riordino-core.js');
 // Leggere un'immagine con un modello di visione locale (20/8): formati, misure,
 // prompt e diagnosi dei guasti stanno nel core, qui c'è solo l'I/O.
 const VisioneCore = require('./public/js/mappai-visione-core.js');
@@ -51,6 +49,26 @@ const { pathToFileURL } = require('url');
 let mainWindow;
 let launcherWindow;
 let studioWindow;
+
+function consoleCartoncini(event) {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame ||
+        event.sender.getURL() !== pathToFileURL(path.join(__dirname, 'public/index.html')).href) {
+        throw Error('Apri lo scanner da INSEGNA.');
+    }
+    const { Registro } = require('./public/quiz-cartoncini/registro.cjs');
+    return new Registro(path.join(liveBaseDir(), 'Cartoncini'));
+}
+ipcMain.handle('apri-scanner-cartoncini', async (event, quiz) => {
+    const registro = consoleCartoncini(event);
+    await require('./public/quiz-cartoncini/finestra.cjs').apriScanner(registro, registro.crea(quiz), { font: quiz.font });
+    return true;
+});
+ipcMain.handle('cartoncini-elenco', event => consoleCartoncini(event).elenco());
+ipcMain.handle('cartoncini-raccolta', (event, id) => consoleCartoncini(event).leggi(id));
+ipcMain.handle('cartoncini-riprendi', async (event, id, font) => {
+    const registro = consoleCartoncini(event);
+    await require('./public/quiz-cartoncini/finestra.cjs').apriScanner(registro, registro.leggi(id), { font });
+});
 
 // Launcher all'avvio: scegli MappAI o Memory Dungeon Studio.
 // Presente ANCHE nella build pacchettizzata (richiesta 7/7/26: i docenti devono
@@ -156,32 +174,6 @@ function copyRecursiveSync(src, dest) {
     }
 }
 
-function initDefaultVaultFolder() {
-    try {
-        const vaultDir = mapsBaseDir();   // 010: Mappe se organizzato, altrimenti MappAI - Vault
-
-        // 1. Crea la cartella se non esiste
-        if (!fs.existsSync(vaultDir)) {
-            fs.mkdirSync(vaultDir, { recursive: true });
-        }
-
-        // 2. Copia i file demo se presenti nel pacchetto
-        const demoBundledDir = path.join(__dirname, 'public', 'vault_demo');
-        if (fs.existsSync(demoBundledDir)) {
-            const items = fs.readdirSync(demoBundledDir);
-            items.forEach(item => {
-                const srcPath = path.join(demoBundledDir, item);
-                const destPath = path.join(vaultDir, item);
-                if (!fs.existsSync(destPath)) {
-                    copyRecursiveSync(srcPath, destPath);
-                }
-            });
-        }
-    } catch (err) {
-        console.error("Errore inizializzazione default vault:", err);
-    }
-}
-
 // In dev mode (npm start), separa userData in una sottocartella "dev/"
 // per non contaminare il localStorage dell'app installata sullo stesso Mac.
 // In produzione (.app installata) usa il path standard.
@@ -259,6 +251,219 @@ function mappaiRootDir() {
 }
 function subDir(kind) { return path.join(mappaiRootDir(), FilesCore.SUB[kind]); }
 
+// ADR 0039. Solo il setup esplicito può ricreare una radice configurata.
+function cartellaReale(dir, crea = false) {
+    let st = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (!st && crea) {
+        fs.mkdirSync(dir, { mode: 0o700 });
+        st = fs.lstatSync(dir);
+    }
+    if (!st?.isDirectory()) throw new Error('Cartella non disponibile o collegata: ' + dir);
+    return dir;
+}
+
+function preparaProgetti() {
+    const root = cartellaReale(mappaiRootDir(), !filesOrganized());
+    return cartellaReale(path.join(root, FilesCore.SUB.projects), true);
+}
+
+function configuraProgetti(filesRoot) {
+    if (copieInCorso.size) throw new Error('Copia in corso. Riprova dopo il salvataggio.');
+    const root = cartellaReale(path.join(cartellaReale(filesRoot), FilesCore.ROOT_FOLDER), true);
+    const base = cartellaReale(path.join(root, FilesCore.SUB.projects), true);
+    completaSpostamento(base);
+    const settings = writeSettings({ filesRoot, filesOrganized:true, struttura:2 });
+    if (settings.filesRoot !== filesRoot || !filesOrganized()) throw new Error('Posizione non salvata.');
+    if (_sessioneAperta) apriSessione();
+    return { success:true, rootDir:root, projectsBaseDir:base, moved:0, skipped:0, vaultMap:{} };
+}
+
+function leggiIndiceProgetto(dir) {
+    const file = path.join(dir, 'index.yaml');
+    if (!fs.lstatSync(file).isFile()) throw new Error('Indice non valido');
+    const doc = yaml.load(fs.readFileSync(file, 'utf8'));
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc) ||
+        !(typeof doc.rootNodeLabel === 'string' || typeof doc.extractionMode === 'string'))
+        throw new Error('Indice MappAI illeggibile.');
+    return doc;
+}
+
+function inventarioAnnuale(rigoroso = false) {
+    const base = preparaProgetti(), unici = new Map(), doppi = new Set(), errori = [];
+    for (const anno of fs.readdirSync(base)) {
+        if (!/^\d{4}-\d{4}$/.test(anno)) continue;
+        const annoDir = cartellaReale(path.join(base, anno));
+        for (const voce of fs.readdirSync(annoDir, { withFileTypes:true })) {
+            if (voce.name.startsWith('.') || voce.isFile()) continue;
+            const fullPath = path.join(annoDir, voce.name);
+            try {
+                cartellaReale(fullPath);
+                if (!fs.lstatSync(path.join(fullPath,'index.yaml'),{throwIfNoEntry:false})) continue;
+                const doc = leggiIndiceProgetto(fullPath);
+                if (!doc.progetto) continue; // Copia manuale del vecchio formato, importabile esplicitamente.
+                const progetto = FilesCore.progettoDaIndice(doc, anno);
+                const id = doc.projectId;
+                if (!FilesCore.idProgettoValido(id)) throw new Error('ID non valido');
+                if (unici.has(id)) { doppi.add(id); throw new Error('ID duplicato ' + id); }
+                const costi = doc.generationUsage?.costRecords;
+                const runIds = [...new Set((Array.isArray(costi) ? costi : []).map(r => r?.runId).filter(Boolean))];
+                unici.set(id, {
+                    projectId:id, progetto, fullPath, folderName:voce.name, classDir:progetto.classDir || null,
+                    discDir:FilesCore.disciplineFolder(progetto.materia) || null,
+                    studentDir:progetto.tipo === 'allievo' ? progetto.destinatario : null,
+                    classeDichiarata:progetto.classe, materiaDichiarata:progetto.materia, runIds,
+                    extractionMode:doc.extractionMode || 'mindmap', dossier:!!doc.dossier,
+                    rootNodeLabel:doc.rootNodeLabel || progetto.titolo, lastUpdated:doc.lastUpdated || '',
+                    mtime:fs.statSync(path.join(fullPath, 'index.yaml')).mtimeMs
+                });
+            } catch (e) { errori.push(anno + '/' + voce.name + ' — ' + e.message); }
+        }
+    }
+    for (const id of doppi) unici.delete(id);
+    if (errori.length) {
+        if (rigoroso) throw new Error(errori.join('\n'));
+        console.warn('[Progetti] Esclusi dall’inventario', errori);
+    }
+    return [...unici.values()];
+}
+
+function progettoGestito(dir, id) {
+    if (!dir || !path.isAbsolute(dir)) return null;
+    const parti = path.relative(mapsBaseDir(), dir).split(path.sep);
+    if (parti.length !== 2 || parti.some(s => s.startsWith('.'))) return null;
+    return inventarioAnnuale().find(v => (!id || v.projectId === id) &&
+        NomeCartellaCore.stessoPercorso(v.fullPath, path.resolve(dir))) || null;
+}
+
+function registroProgetti() {
+    const f = classiFile();
+    return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { classes:[] };
+}
+
+function archiviato(id) {
+    return (registroProgetti().archivedClasses || []).some(c => c.projectIds?.includes(id));
+}
+
+function verificaDestinatario(p) {
+    if (!p) throw new Error('Seleziona una destinazione annuale.');
+    FilesCore.verificaProgetto(p, p.anno);
+    if (p.tipo !== 'classe') return;
+    const classi = registroProgetti().classes.filter(c => c.id === p.destinatario);
+    const c = classi[0];
+    if (classi.length !== 1 || c.name !== p.classe || (c.sede || '') !== p.sede ||
+        (c.year && FilesCore.annoProgetto(c.year) !== p.anno) ||
+        FilesCore.mapClassFolder(c.sede,c.name,c.classDir) !== p.classDir)
+        throw new Error('Classe o anno cambiati. Verifica la destinazione.');
+}
+
+function destinazioneAnnuale(progetto, origine, riservati = []) {
+    const base = preparaProgetti();
+    const anno = path.join(base, FilesCore.annoProgetto(progetto.anno));
+    const fratelli = fs.lstatSync(anno,{throwIfNoEntry:false}) ? fs.readdirSync(cartellaReale(anno)) : [];
+    const altri = fratelli.filter(n => !origine || !NomeCartellaCore.stessoPercorso(path.join(anno,n), origine));
+    const libero = NomeCartellaCore.nomeLibero(FilesCore.nomeProgetto(progetto), altri, riservati);
+    return path.join(anno, libero.nome);
+}
+
+function riservaIdentita() {
+    const registro = registroProgetti(), ids = new Set();
+    for (const c of registro.archivedClasses || []) for (const id of c.projectIds || []) ids.add(id);
+    for (const v of registro.riusoInCorso?.cartelle || []) ids.add(v.id);
+    for (const elenco of Object.values(registro.riusi || {})) for (const id of elenco) ids.add(id);
+    function visita(dir) {
+        const stat = fs.lstatSync(dir, {throwIfNoEntry:false});
+        if (!stat?.isDirectory()) return;
+        for (const f of fs.readdirSync(dir,{withFileTypes:true})) {
+            const full = path.join(dir,f.name);
+            if (f.isDirectory()) visita(full);
+            if (f.isFile() && f.name === 'session.json') {
+                const id = JSON.parse(fs.readFileSync(full,'utf8')).projectId;
+                if (FilesCore.idProgettoValido(id)) ids.add(id);
+            }
+        }
+    }
+    for (const r of studyRootsForListing()) visita(r.dir);
+    return ids;
+}
+
+function verificaNuovoId(id) {
+    if (!FilesCore.idProgettoValido(id) || inventarioAnnuale(true).some(v => v.projectId === id) ||
+        riservaIdentita().has(id)) throw new Error('Identità del progetto non disponibile.');
+}
+
+// Non seguire collegamenti, neppure negli allegati o nelle cartelle nascoste.
+function verificaAlbero(dir, impronta = false) {
+    const hash = crypto.createHash('sha256');
+    function visita(d) {
+        for (const nome of fs.readdirSync(d).sort()) {
+            const p = path.join(d, nome), st = fs.lstatSync(p);
+            if (st.isDirectory()) {
+                if (path.relative(dir,p).split(path.sep)[0] !== '.versioni' &&
+                    fs.existsSync(path.join(p,'index.yaml'))) throw new Error('Seleziona un singolo vault.');
+                visita(p);
+            } else if (!st.isFile() || st.nlink !== 1) throw new Error('File o collegamento non ammesso: ' + nome);
+            else if (impronta) hash.update(JSON.stringify([path.relative(dir,p),st.size])).update(fs.readFileSync(p));
+        }
+    }
+    visita(cartellaReale(dir));
+    return hash.digest('hex');
+}
+
+function pubblicaProgetto(pronto, finale) {
+    cartellaReale(path.dirname(finale), true);
+    if (fs.lstatSync(finale, {throwIfNoEntry:false})) throw new Error('Destinazione occupata');
+    fs.renameSync(pronto, finale);
+}
+const copieInCorso = new Set();
+
+function datiAnnuali(doc, progetto, projectId, profilo) {
+    let userProfile = null;
+    if (progetto.tipo === 'allievo') {
+        const id = progetto.profiloId;
+        const stessaScheda = id ? profilo?.profiloId === id : profilo?.nickname === progetto.destinatario;
+        userProfile = { ...(stessaScheda ? profilo : {}), nickname:progetto.destinatario, ...(id && { profiloId:id }) };
+        delete userProfile.nomeProgettiPreId;
+    }
+    return { ...doc, projectId, progetto, classe:progetto.classe, materia:progetto.materia,
+        userProfile };
+}
+
+function scriviDestinazione(dir, progetto, id, profilo) {
+    const doc = leggiIndiceProgetto(dir);
+    if (doc.projectId !== id) throw new Error('Identità cambiata');
+    scriviAtomico(path.join(dir, 'index.yaml'), yaml.dump(datiAnnuali(doc,progetto,id,profilo),{lineWidth:-1}));
+}
+
+function preparaSalvataggio(dir, dati) {
+    if (!dir || !path.isAbsolute(dir) || !dati) throw new Error('Destinazione mancante');
+    for (const n of [...(dati.nodes || []), ...(dati.studySets || [])]) {
+        if (/[\\/\0]/.test(String(n.id))) throw new Error('Identificativo file non valido');
+    }
+    // Esportazione Jigsaw del docente. Solo una nuova sottocartella nella
+    // posizione appena selezionata, senza accesso ai progetti preesistenti.
+    if (dati.branchFolders && !dati.progetto && !dati.projectId && destinazioneRamo(dir)) {
+        if (fs.lstatSync(dir,{throwIfNoEntry:false})) throw new Error('Destinazione occupata');
+        const tmp = fs.mkdtempSync(path.join(path.dirname(dir),'.ramo-'));
+        return { tmp, finale:dir, dati, ramo:true };
+    }
+    const attuale = progettoGestito(dir);
+    if (attuale) {
+        if (archiviato(attuale.projectId))
+            throw new Error('Progetto archiviato. Usa il comando Riusa.');
+        if (dati.progetto || (dati.projectId && dati.projectId !== attuale.projectId))
+            throw new Error('Progetto già presente o cambiato');
+        verificaAlbero(dir);
+        const indice = leggiIndiceProgetto(dir);
+        return { dati:datiAnnuali(dati, attuale.progetto, attuale.projectId, indice.userProfile) };
+    }
+    verificaDestinatario(dati.progetto);
+    verificaNuovoId(dati.projectId);
+    const finale = destinazioneAnnuale(dati.progetto);
+    if (!NomeCartellaCore.stessoPercorso(finale,dir)) throw new Error('Destinazione cambiata. Riprova.');
+    const tmp = fs.mkdtempSync(path.join(preparaProgetti(), '.crea-'));
+    return { tmp, finale, dati:datiAnnuali(dati,dati.progetto,dati.projectId,dati.userProfile) };
+}
+
 /* LA STRUTTURA DELLA BETA.8 (0104, ADR 0023): «MappAI - file» con Allievi,
    Classi (le classi, Senza classe, Credenziali) e Sistema (tutto il resto che
    l'app scrive). Vale quando la riorganizzazione è avvenuta: `struttura: 2` nelle
@@ -273,12 +478,12 @@ function sistemaDir(...segs) { return path.join(mappaiRootDir(), FilesCore.SUB.s
 function credenzialiDir() { return path.join(subDir('classes'), FilesCore.CREDENZIALI); }
 /* Dove scrive l'app ciò che NON è un progetto e stava in Mappe/: i contenitori di
    ripiego (Chat, Quiz e Flashcard, Studio Attivo: N2) e le copie mm_/kg_ (N1). */
-function ripiegoDir(nome) { return strutturaV2() ? sistemaDir(nome) : path.join(mapsBaseDir(), nome); }
-function copieMappeDir() { return strutturaV2() ? sistemaDir(FilesCore.COPIE_MAPPE) : mapsBaseDir(); }
+function ripiegoDir(nome) { return sistemaDir(nome); }
+function copieMappeDir() { return sistemaDir(FilesCore.COPIE_MAPPE); }
 
-// Base-dir per tipo: nuova struttura se organizzata, altrimenti cartella storica.
-// 0104: con la struttura della beta.8 i progetti stanno in Classi/, il resto in Sistema/.
-function mapsBaseDir()     { return filesOrganized() ? (strutturaV2() ? subDir('classes') : subDir('maps')) : path.join(documentsDir(), 'MappAI - Vault'); }
+// ADR 0039. Progetti ha una sola posizione. Il flag strutturaV2 resta
+// pertinente agli altri archivi, fra cui il registro e le attività.
+function mapsBaseDir()     { return subDir('projects'); }
 function sharedBaseDir()   { return filesOrganized() ? (strutturaV2() ? sistemaDir(FilesCore.SUB.shared) : subDir('shared')) : path.join(documentsDir(), 'MappAI - Materiali docente'); }
 function classesBaseDir()  { return filesOrganized() ? subDir('classes')  : path.join(documentsDir(), 'MappAI - Classi'); }
 function gardensBaseDir()  { return filesOrganized() ? (strutturaV2() ? sistemaDir(FilesCore.SUB.gardens) : subDir('gardens')) : path.join(documentsDir(), 'MappAI - Knowledge Garden'); }
@@ -303,33 +508,6 @@ function studySessionDir(o) {
 function bootPrimaryWindow() {
     if (legacyLauncherEnabled()) createLauncherWindow();
     else createWindow();
-}
-
-/* ADOZIONE DELLA CARTELLA MADRE ESISTENTE (15/8/26)
- * Le impostazioni vivono in `userData`, che è DIVERSO fra `npm start` (sotto
- * `dev/`) e l'app pacchettizzata — e diverso di nuovo dopo una reinstallazione
- * o un cambio di macchina. Risultato: la stessa cartella «MappAI - file» piena
- * di dati esisteva su disco, ma senza il flag l'app tornava a scrivere nelle
- * posizioni storiche, come se non l'avesse mai vista.
- * Qui la CARTELLA torna a essere la fonte di verità, com'è già per vault e
- * classi: se esiste ed è abitata (almeno una sottocartella nota), la si adotta
- * e il flag si scrive una volta sola. Chi non l'ha mai creata non è toccato —
- * non si inventa nessuna cartella e non si sposta niente.
- */
-function adottaRootEsistente() {
-    try {
-        if (filesOrganized()) return false;
-        const root = path.join(documentsDir(), FilesCore.ROOT_FOLDER);
-        if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) return false;
-        /* «Abitata» = almeno una delle sottocartelle che crea il setup. Una
-           cartella vuota (o omonima creata a mano) non basta: adottarla
-           nasconderebbe i dati storici di chi non ha mai fatto il setup. */
-        const abitata = Object.keys(FilesCore.SUB).some(k => fs.existsSync(path.join(root, FilesCore.SUB[k])));
-        if (!abitata) return false;
-        writeSettings({ filesRoot: documentsDir(), filesOrganized: true });
-        console.log('[files] adottata la cartella madre già presente:', root);
-        return true;
-    } catch (e) { console.warn('[files] adozione fallita:', e.message); return false; }
 }
 
 // ── Confini delle finestre (0123, lotto 1; packet 0028) ──────────────────────
@@ -382,10 +560,10 @@ function impostaPermessi() {
 
 app.whenReady().then(() => {
     impostaPermessi();       // 0123: la sessione esiste solo da qui
-    adottaRootEsistente();
-    try { riorganizzaStruttura(); } catch (e) { console.warn('[files] riorganizzazione beta.8 fallita:', e.message); }   // 0104, prima della finestra
-    apriSessione();          // e registra la chiusura improvvisa di quella prima
-    initDefaultVaultFolder();
+    try {
+        completaSpostamento(preparaProgetti());
+        apriSessione();
+    } catch (e) { console.warn('[Progetti]', e.message); }
     bootPrimaryWindow();
 
     app.on('activate', () => {
@@ -1070,6 +1248,19 @@ async function potaSorgentiOrfane(vaultPath) {
    percorso che sta per nascere (save-vault crea la cartella) si confronta con
    le radici risolte allo stesso modo (/tmp è /private/tmp). */
 const radiciScelte = new Set();
+const ramiEsportati = new Set();
+function destinazioneRamo(dir) {
+    const parent = path.dirname(dir);
+    return radiciScelte.has(parent) && !dentroDi(dir,[mappaiRootDir()]) &&
+        !fs.existsSync(path.join(parent,'index.yaml')) && !!cartellaReale(parent);
+}
+function ramoScelto(dir) {
+    if (!destinazioneRamo(dir)) return false;
+    verificaAlbero(dir);
+    const indice = leggiIndiceProgetto(cartellaReale(dir));
+    return !indice.progetto && !indice.projectId && _vaultWalkMd(path.join(dir,'Nodi')).some(file =>
+        fs.existsSync(path.join(path.dirname(file),'_lock.yaml')));
+}
 function radiciAmmesse() {
     const r = [mappaiRootDir(), documentsDir()];
     radiciScelte.forEach(x => r.push(x));
@@ -1106,8 +1297,14 @@ function vaultDellApp(dir) {
         return /^(projectId|extractionMode|rootNodeLabel):/m.test(t);
     } catch (e) { return false; }
 }
-function cartellaAmmessa(dir) {
+function cartellaAmmessa(dir, scrittura = false) {
     if (typeof dir !== 'string' || !dir) return false;
+    if (typeof mapsBaseDir === 'function' && path.basename(mapsBaseDir()) === FilesCore.SUB.projects) {
+        try {
+            const v = progettoGestito(dir);
+            return !!v && (!scrittura || !archiviato(v.projectId));
+        } catch { return false; }
+    }
     if (dentroRadici(dir)) return true;
     return readSettings().ponteFuori === true && vaultDellApp(dir);
 }
@@ -1156,13 +1353,13 @@ ipcMain.handle('save-vault-file', async (event, { vaultPath, relPath, base64, te
     try {
         if (!vaultPath || !fs.existsSync(vaultPath)) return { ok: false, error: 'vault inesistente' };
         // 0123 lotto 4: la cartella sta sotto le radici o è un progetto dell'app
-        if (!cartellaAmmessa(vaultPath)) return { ok: false, error: FUORI };
+        if (!cartellaAmmessa(vaultPath,true)) return { ok: false, error: FUORI };
         const safe = FilesCore.sanitizeVaultRelPath(relPath);
         if (!safe) return { ok: false, error: 'percorso non valido: ' + relPath };
         if (base64 == null && text == null) return { ok: false, error: 'nessun contenuto' };
         const dest = path.join(vaultPath, safe);
         // e il file resta nel vault anche dopo i link simbolici (una sottocartella che porta fuori)
-        if (!dentroDi(dest, [vaultPath])) return { ok: false, error: FUORI };
+        if (!dentroDi(dest, [vaultPath]) || /^index\.yaml$/i.test(safe)) return { ok: false, error: FUORI };
         if (safe === 'pipeline.json') {
             if (ifAbsent && fs.existsSync(dest)) return { ok: false, error: 'exists', exists: true };
             const manifestText = text != null ? String(text) : Buffer.from(String(base64).replace(/^data:[^,]*,/, ''), 'base64').toString('utf8');
@@ -1217,7 +1414,7 @@ ipcMain.handle('pipeline-open-folder', async (event, { folderPath } = {}) => {
         if (!folderPath) return { ok: false, error: 'percorso mancante' };
         const base = mapsBaseDir();
         const resolved = path.resolve(folderPath);
-        if (!dentroDi(resolved, [base])) {   // 0123 lotto 4: la regola unica, stesso esito
+        if (!dentroDi(resolved, [base]) || !cartellaAmmessa(resolved)) {
             return { ok: false, error: 'fuori da Mappe' };
         }
         if (!fs.existsSync(resolved)) return { ok: false, error: 'cartella-non-trovata' };
@@ -1237,14 +1434,68 @@ ipcMain.handle('delete-vault-file', async (event, { vaultPath, relPath } = {}) =
         if (!vaultPath || !fs.existsSync(vaultPath)) return { ok: false, error: 'vault inesistente' };
         const base = path.resolve(mapsBaseDir());
         const vault = path.resolve(vaultPath);
-        if (!dentroDi(vault, [base])) return { ok: false, error: 'fuori da Mappe' };
+        if (!dentroDi(vault, [base]) || !cartellaAmmessa(vault,true)) return { ok: false, error: FUORI };
         const safe = FilesCore.sanitizeVaultRelPath(relPath);
         if (!safe) return { ok: false, error: 'percorso non valido: ' + relPath };
         const target = path.join(vault, safe);
+        if (!dentroDi(target,[vault]) || /^index\.yaml$/i.test(safe)) return { ok:false, error:FUORI };
         if (!fs.existsSync(target)) return { ok: false, error: 'file-non-trovato', missing: true };
         if (fs.statSync(target).isDirectory()) return { ok: false, error: 'è una cartella, non un file' };
         await shell.trashItem(target);
         return { ok: true, path: target };
+    } catch (err) {
+        return { ok: false, error: err.message };
+    }
+});
+
+// Il renderer propone il nome. La cartella di destinazione è sempre quella del sistema.
+ipcMain.handle('scarica-pdf', async (event, { nome, bytes, vaultPath, relPath } = {}) => {
+    try {
+        if (!mainWindow || event.sender !== mainWindow.webContents ||
+            event.senderFrame !== event.sender.mainFrame ||
+            event.senderFrame.url.split('#')[0] !== pathToFileURL(path.join(__dirname, 'public/index.html')).href) {
+            throw new Error('Apri il PDF nella finestra docente.');
+        }
+        const { componi } = require('./public/js/mappai-nome-pdf');
+        const nomePdf = componi(nome);
+        let pdf;
+        if (bytes instanceof Uint8Array) {
+            pdf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        } else {
+            const safe = FilesCore.sanitizeVaultRelPath(relPath);
+            if (!cartellaAmmessa(vaultPath) || !safe || path.extname(safe).toLowerCase() !== '.pdf') {
+                throw new Error('Fonte PDF non valida.');
+            }
+            const src = path.join(vaultPath, safe);
+            if (!dentroDi(src, [vaultPath])) throw new Error(FUORI);
+            if (!(await fs.promises.stat(src)).isFile()) throw new Error('La fonte deve essere un file PDF.');
+            pdf = await fs.promises.readFile(src);
+        }
+        if (!pdf.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('Il documento non è un PDF.');
+
+        const downloads = app.getPath('downloads');
+        for (let copia = 1; ; copia++) {
+            const file = copia === 1 ? nomePdf : componi(nomePdf, String(copia));
+            const dest = path.join(downloads, file);
+            let handle;
+            try {
+                handle = await fs.promises.open(dest, 'wx');
+            } catch (err) {
+                if (err.code === 'EEXIST') continue;
+                throw err;
+            }
+            try {
+                try {
+                    await handle.writeFile(pdf);
+                } finally {
+                    await handle.close();
+                }
+            } catch (err) {
+                await fs.promises.unlink(dest);
+                throw err;
+            }
+            return { ok: true, nome: file };
+        }
     } catch (err) {
         return { ok: false, error: err.message };
     }
@@ -1269,6 +1520,7 @@ ipcMain.handle('vault-file-download', async (event, { vaultPath, relPath } = {})
         const safe = FilesCore.sanitizeVaultRelPath(relPath);
         if (!safe) return { ok: false, error: 'percorso non valido: ' + relPath };
         const sorgente = path.join(vault, safe);
+        if (!cartellaAmmessa(vault) || !dentroDi(sorgente,[vault])) return { ok:false, error:FUORI };
         if (!fs.existsSync(sorgente)) return { ok: false, error: 'file-non-trovato', missing: true };
         if (fs.statSync(sorgente).isDirectory()) return { ok: false, error: 'è una cartella, non un file' };
 
@@ -1310,6 +1562,7 @@ ipcMain.handle('vault-file-print', async (event, { vaultPath, relPath } = {}) =>
         const safe = FilesCore.sanitizeVaultRelPath(relPath);
         if (!safe) return { ok: false, error: 'percorso non valido: ' + relPath };
         const file = path.join(vault, safe);
+        if (!cartellaAmmessa(vault) || !dentroDi(file,[vault])) return { ok:false, error:FUORI };
         if (!fs.existsSync(file)) return { ok: false, error: 'file-non-trovato', missing: true };
         if (fs.statSync(file).isDirectory()) return { ok: false, error: 'è una cartella, non un file' };
         daAprire = file;
@@ -1351,7 +1604,7 @@ ipcMain.handle('delete-vault', async (event, { folderPath } = {}) => {
         if (!folderPath) return { success: false, error: 'percorso mancante' };
         const base = path.resolve(mapsBaseDir());
         const resolved = path.resolve(folderPath);
-        if (stessaCartella(resolved, base) || !dentroDi(resolved, [base])) {
+        if (stessaCartella(resolved, base) || !dentroDi(resolved, [base]) || !cartellaAmmessa(resolved,true)) {
             return { success: false, error: 'fuori da Mappe' };
         }
         if (!fs.existsSync(resolved)) return { success: false, error: 'cartella-non-trovata' };
@@ -1374,7 +1627,7 @@ ipcMain.handle('delete-vault', async (event, { folderPath } = {}) => {
    byte); la cartella vecchia entra fra le rinominate, così un salvataggio partito
    prima dello spostamento non la fa rinascere (`_scritturaSuRinominata`). La
    chiamata di prima ({ classDir, discDir }) resta com'era. */
-ipcMain.handle('vault-relocate', async (event, { folderPath, classDir, discDir, base: baseDest, parti, dichiara, projectId } = {}) => {
+ipcMain.handle('vault-relocate', async (event, { folderPath, classDir, discDir, base: baseDest, parti, dichiara, projectId, progetto, nome } = {}) => {
     function _idDellIndice(cartella) {
         try {
             const r = fs.readFileSync(path.join(cartella, 'index.yaml'), 'utf-8').split(/\r?\n/).find(l => /^projectId\s*:/.test(l));
@@ -1385,6 +1638,8 @@ ipcMain.handle('vault-relocate', async (event, { folderPath, classDir, discDir, 
     try {
         if (!folderPath) return { success: false, error: 'percorso mancante' };
         const basi = [path.resolve(mapsBaseDir()), path.resolve(studentsBaseDir())];
+        if (path.basename(basi[0]) === FilesCore.SUB.projects)
+            return spostaAnnuale(folderPath, projectId, { progetto, nome, profilo:dichiara?.userProfile });
         const from = path.resolve(folderPath);
         const base = basi.find(b => !stessaCartella(from, b) && dentroDi(from, [b]));
         if (!base) return { success: false, error: 'fuori da Mappe' };
@@ -1500,6 +1755,8 @@ function _scriviIdSeManca(cartella, id) {
 }
 ipcMain.handle('vault-rename', async (event, { folderPath, nome, projectId } = {}) => {
     try {
+        if (path.basename(mapsBaseDir()) === FilesCore.SUB.projects)
+            return spostaAnnuale(folderPath, projectId, { titolo:nome });
         if (!folderPath) return { success: false, error: 'percorso mancante' };
         const from = path.resolve(folderPath);
         const basi = [mapsBaseDir(), studentsBaseDir()].filter(Boolean).map(b => path.resolve(b));
@@ -1551,7 +1808,7 @@ ipcMain.handle('pipeline-open-file', async (event, { vaultPath, relPath } = {}) 
         if (!safe) return { ok: false, error: 'percorso non valido' };
         const base = path.resolve(mapsBaseDir());
         const target = path.resolve(path.join(vaultPath, safe));
-        if (!dentroDi(target, [base])) return { ok: false, error: 'fuori da Mappe' };
+        if (!dentroDi(target, [base]) || !cartellaAmmessa(vaultPath) || !dentroDi(target,[vaultPath])) return { ok:false, error:FUORI };
         if (!fs.existsSync(target)) return { ok: false, error: 'file-non-trovato' };
         let st = null; try { st = fs.lstatSync(target); } catch (e) { st = null; }
         const apribile = !!st && st.isFile() && EST_APRIBILI.indexOf(path.extname(target).toLowerCase()) >= 0;
@@ -1634,7 +1891,7 @@ ipcMain.handle('save-chat-transcript', async (event, { projectName, targetName, 
            radici o è un progetto dell'app, il nome del file non porta separatori */
         const targetSubFolder = FilesCore.safeName(subFolder, 'Chat').replace(/^[.\s]+/, '') || 'Chat';
         if (vaultPath && fs.existsSync(vaultPath)) {
-            if (!cartellaAmmessa(vaultPath)) return { success: false, error: FUORI };
+            if (!cartellaAmmessa(vaultPath,true)) return { success: false, error: FUORI };
             chatDir = path.join(vaultPath, targetSubFolder);
         } else {
             chatDir = ripiegoDir(targetSubFolder);   // 010; 0104: Sistema/<nome> con la struttura nuova
@@ -1666,7 +1923,7 @@ ipcMain.handle('save-quiz-text-response', async (event, { title, textContent, va
     try {
         let quizDir;
         if (vaultPath && fs.existsSync(vaultPath)) {
-            if (!cartellaAmmessa(vaultPath)) return { success: false, error: FUORI };   // 0123 lotto 4
+            if (!cartellaAmmessa(vaultPath,true)) return { success: false, error: FUORI };   // 0123 lotto 4
             quizDir = path.join(vaultPath, 'Quiz e Flashcard');
         } else {
             quizDir = ripiegoDir('Quiz e Flashcard');   // 010; 0104
@@ -1692,7 +1949,7 @@ ipcMain.handle('save-study-record', async (event, { vaultPath, dateStr, markdown
     try {
         let dir;
         if (vaultPath && fs.existsSync(vaultPath)) {
-            if (!cartellaAmmessa(vaultPath)) return { success: false, error: FUORI };   // 0123 lotto 4
+            if (!cartellaAmmessa(vaultPath,true)) return { success: false, error: FUORI };   // 0123 lotto 4
             dir = path.join(vaultPath, 'Studio Attivo');
         } else {
             dir = ripiegoDir('Studio Attivo');   // 010; 0104
@@ -1840,11 +2097,16 @@ function _istantaneaVault(folderPath, quanti) {
 }
 
 ipcMain.handle('save-vault', async (event, { folderPath, mapData }) => {
+    let creazione;
     try {
         // 0094: non far rinascere la cartella appena rinominata dallo stesso progetto
         if (typeof _scritturaSuRinominata === 'function' && _scritturaSuRinominata(folderPath, mapData)) return { success: false, error: 'cartella-rinominata' };
         // 0123 lotto 4: sotto le radici (anche una cartella nuova) o un progetto dell'app che c'è già
-        if (!cartellaAmmessa(folderPath)) return { success: false, error: FUORI };
+        if (typeof preparaSalvataggio === 'function') {
+            creazione = preparaSalvataggio(folderPath, mapData);
+            mapData = creazione.dati;
+            folderPath = creazione.tmp || folderPath;
+        } else if (!cartellaAmmessa(folderPath)) return { success: false, error: FUORI };
         ReviewStore.checkMapWrite(folderPath, mapData);
         if (!fs.existsSync(folderPath)) {
             fs.mkdirSync(folderPath, { recursive: true });
@@ -1894,6 +2156,7 @@ ipcMain.handle('save-vault', async (event, { folderPath, mapData }) => {
             // (js-yaml salta le chiavi `undefined`: una versione vecchia dell'app la scarta al suo salvataggio)
             projectId: FilesCore.idProgettoValido(mapData.projectId) ? mapData.projectId
                 : (FilesCore.idProgettoValido(idSuDisco) ? idSuDisco : undefined),
+            progetto: creazione?.dati.progetto,
             extractionMode: mapData.extractionMode,
             rootNodeLabel: mapData.rootNodeLabel,
             /* il DOSSIER di fonte si dichiara nel vault: le sidebar leggono da
@@ -1936,6 +2199,7 @@ ipcMain.handle('save-vault', async (event, { folderPath, mapData }) => {
         const _mapLink = l => ({
             ...(l.id != null ? { id: l.id } : {}),
             ...(l.bidirectional != null ? { bidirectional: l.bidirectional } : {}),
+            ...(typeof l.explanation === 'string' && l.explanation.trim() ? { explanation: l.explanation } : {}),
             ...(l.relNone === true && l.rel === '' ? { relNone: true } : {}),
             source: typeof l.source === 'object' ? l.source.id : l.source,
             target: typeof l.target === 'object' ? l.target.id : l.target,
@@ -2208,9 +2472,19 @@ ipcMain.handle('save-vault', async (event, { folderPath, mapData }) => {
             return { id: node.id, images: absoluteVaultPaths };
         });
 
+        if (creazione?.tmp) {
+            for (const u of upgrades) u.images = u.images.map(p => p && path.isAbsolute(p) && dentroDi(p,[folderPath])
+                ? path.join(creazione.finale,path.relative(folderPath,p)) : p);
+            pubblicaProgetto(folderPath,creazione.finale);
+            folderPath = creazione.finale;
+            if (creazione.ramo) ramiEsportati.add(folderPath);
+            creazione.tmp = null;
+        }
         return { success: true, path: folderPath, upgrades: upgrades, istantanea: istantanea };
     } catch (err) {
         return { success: false, error: err.message };
+    } finally {
+        if (creazione?.tmp) fs.rmSync(creazione.tmp,{recursive:true,force:true});
     }
 });
 
@@ -2219,7 +2493,10 @@ ipcMain.handle('save-vault', async (event, { folderPath, mapData }) => {
 // (con branchFolders:true) su ciascuna copia esportata dal docente.
 ipcMain.handle('write-branch-locks', async (event, { folderPath, locks }) => {
     try {
-        if (!cartellaAmmessa(folderPath)) return { success: false, error: FUORI };   // 0123 lotto 4
+        if (!cartellaAmmessa(folderPath,true)) {
+            if (!ramiEsportati.delete(folderPath) || !destinazioneRamo(folderPath)) return { success:false,error:FUORI };
+            verificaAlbero(folderPath);
+        }
         const nodesDir = path.join(folderPath, 'Nodi');
         if (!fs.existsSync(nodesDir)) return { success: false, error: 'Cartella Nodi assente' };
         Object.keys(locks || {}).forEach(branchKey => {
@@ -2242,8 +2519,9 @@ ipcMain.handle('write-branch-locks', async (event, { folderPath, locks }) => {
 ipcMain.handle('load-vault', async (event, folderPath) => {
     try {
         if (!fs.existsSync(folderPath)) throw new Error("Cartella non trovata");
-        if (!cartellaAmmessa(folderPath)) throw new Error(FUORI);   // 0123 lotto 4
+        if (!cartellaAmmessa(folderPath) && !ramoScelto(folderPath)) throw new Error(FUORI);
 
+        if (typeof verificaAlbero === 'function') verificaAlbero(folderPath);
         // Load index.yaml — parsing robusto con js-yaml
         const indexPath = path.join(folderPath, 'index.yaml');
         const mapData = {
@@ -2257,6 +2535,7 @@ ipcMain.handle('load-vault', async (event, folderPath) => {
             try {
                 const indexContent = fs.readFileSync(indexPath, 'utf-8');
                 const parsed = yaml.load(indexContent) || {};
+                if (parsed.progetto) mapData.progetto = FilesCore.progettoDaIndice(parsed);
                 if (parsed.extractionMode)  mapData.extractionMode  = parsed.extractionMode;
                 if (parsed.rootNodeLabel)   mapData.rootNodeLabel   = parsed.rootNodeLabel;
                 if (parsed.classe)          mapData.classe          = parsed.classe;
@@ -2298,6 +2577,7 @@ ipcMain.handle('load-vault', async (event, folderPath) => {
             mapData.links = rawLinks.map(l => ({
                 ...(l.id != null ? { id: l.id } : {}),
                 ...(l.bidirectional != null ? { bidirectional: l.bidirectional } : {}),
+                ...(typeof l.explanation === 'string' && l.explanation.trim() ? { explanation: l.explanation } : {}),
                 source: l.source,
                 target: l.target,
                 rel: l.relNone === true && l.rel === '' ? '' : l.rel || "include",
@@ -2453,7 +2733,8 @@ ipcMain.handle('load-vault', async (event, folderPath) => {
         } catch (e) { /* vista corrotta: la mappa si apre lo stesso, senza */ }
 
         const reviewManifest = ReviewStore.readManifest(folderPath);
-        mapData._pipelineManifest = reviewManifest || null;
+        mapData._pipelineManifest = reviewManifest && mapData.progetto
+            ? NomeCartellaCore.riparaPercorsi(reviewManifest,folderPath).manifest : reviewManifest || null;
         return { success: true, data: mapData };
     } catch (err) {
         return { success: false, error: err.message };
@@ -2464,7 +2745,7 @@ ipcMain.handle('load-vault', async (event, folderPath) => {
 ipcMain.handle('list-vault-subfolders', async (event, parentPath) => {
     try {
         if (!parentPath || !fs.existsSync(parentPath)) return { folders: [] };
-        if (!cartellaAmmessa(parentPath)) return { folders: [], error: FUORI };   // 0123 lotto 4
+        if (!radiciScelte.has(parentPath) && !cartellaAmmessa(parentPath)) return { folders: [], error: FUORI };
         const folders = fs.readdirSync(parentPath, { withFileTypes: true })
             .filter(e => e.isDirectory())
             .map(e => ({ name: e.name, path: path.join(parentPath, e.name) }))
@@ -2569,7 +2850,7 @@ ipcMain.handle('load-dungeon-floors', async (event, vaultPath) => {
 ipcMain.handle('save-dungeon-materials', async (event, { vaultPath, materials }) => {
     try {
         if (!vaultPath || !materials) return { success: false, error: 'vaultPath o materials mancante' };
-        if (!cartellaAmmessa(vaultPath)) return { success: false, error: FUORI };   // 0123 lotto 4
+        if (!cartellaAmmessa(vaultPath,true)) return { success: false, error: FUORI };   // 0123 lotto 4
         const dir = path.join(vaultPath, 'Memory Dungeon');
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         scriviAtomico(path.join(dir, 'materiali.json'), JSON.stringify(materials, null, 2));
@@ -2585,7 +2866,7 @@ ipcMain.handle('save-dungeon-materials', async (event, { vaultPath, materials })
 ipcMain.handle('save-dungeon-ruleset', async (event, { vaultPath, ruleset }) => {
     try {
         if (!vaultPath || !ruleset) return { success: false, error: 'vaultPath o ruleset mancante' };
-        if (!cartellaAmmessa(vaultPath)) return { success: false, error: FUORI };   // 0123 lotto 4
+        if (!cartellaAmmessa(vaultPath,true)) return { success: false, error: FUORI };   // 0123 lotto 4
         const dir = path.join(vaultPath, 'Memory Dungeon');
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         scriviAtomico(path.join(dir, 'ruleset.json'), JSON.stringify(ruleset, null, 2));
@@ -2654,7 +2935,10 @@ function lanUrls(port) {
     const ifaces = os.networkInterfaces();
     for (const name of Object.keys(ifaces)) {
         for (const i of ifaces[name] || []) {
-            if (i.family === 'IPv4' && !i.internal) urls.push('http://' + i.address + ':' + port);
+            /* 0134 (A5, gate del 1/11: «sotto il QR ci sono due indirizzi url, perché?»): via i 169.254.x.x, gli
+               indirizzi che il Mac si dà da solo su un'interfaccia senza rete (un cavo, Thunderbolt): gli allievi non
+               ci arrivano, e il QR usa il primo dell'elenco */
+            if (i.family === 'IPv4' && !i.internal && !/^169\.254\./.test(i.address)) urls.push('http://' + i.address + ':' + port);
         }
     }
     if (!urls.length) urls.push('http://localhost:' + port);
@@ -2787,8 +3071,12 @@ ipcMain.handle('collab-start-session', async (event, opts) => {
         let dir, resuming;
         const resumeDir = opts && opts.resumeDir ? String(opts.resumeDir) : '';
         if (resumeDir && !dentroRadici(resumeDir)) return { success: false, error: FUORI };   // 0123 lotto 4
+        const annualita = accessoAnnualita(opts || {}, requestedMode === 'individual');
         if (resumeDir && fs.existsSync(path.join(resumeDir, 'session.json'))) {
             dir = resumeDir; resuming = true;
+            const prima = JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8')).session;
+            if (prima.annualitaId !== annualita.annualitaId || (prima.loginMode || 'group') !== requestedMode) throw new Error('Annualità o modalità diversa.');
+            if (requestedMode === 'individual' && !prima.annualitaId) accessoAnnualita({ className: prima.className }, true);
         } else {
             // Progressivo per somministrazione (…-00, …-01, …). Crash-safe: riprende l'ultima
             // Lavagna del giorno SOLO se è ancora aperta (phase ≠ closed → "Ferma server" la
@@ -2796,16 +3084,18 @@ ipcMain.handle('collab-start-session', async (event, opts) => {
             // sessione conclusa → nuova cartella pulita (niente più ripresa della vecchia).
             ({ dir, resuming } = progressiveSessionDir(
                 { name, activity: 'lavagna', className: (opts && opts.className) || '', scope: (opts && opts.scope) || '', legacyBase: 'MappAI - Lavagna', legacySlug },
-                doc => doc && doc.session && doc.session.phase !== 'closed'
+                doc => doc && doc.session && doc.session.phase !== 'closed' && doc.session.annualitaId === annualita.annualitaId
                     && ((doc.session.loginMode === 'individual' ? 'individual' : 'group') === requestedMode)
             ));
         }
         fs.mkdirSync(dir, { recursive: true });
         collabSrv = createCollabServer({
+            annualita,
             repoRoot: __dirname,
             dir,
             // Login flessibile (008 US5): loginMode/roster pass-through (default = gruppi)
-            session: { name, rootLabel: (opts && opts.rootLabel) || name, loginMode: requestedMode, className: (opts && opts.className) || '', scope: (opts && opts.scope) || '' },
+            session: { name, rootLabel: (opts && opts.rootLabel) || name, loginMode: requestedMode, className: (opts && opts.className) || '', scope: (opts && opts.scope) || '',
+                projectId: FilesCore.idProgettoValido(opts && opts.projectId) ? opts.projectId : '' },   // 0139: il progetto, per «Attività già svolte»
             roster: (opts && Array.isArray(opts.roster)) ? opts.roster : []
         });
         let port = null, lastErr = null;
@@ -2816,6 +3106,7 @@ ipcMain.handle('collab-start-session', async (event, opts) => {
         if (!port) throw lastErr || new Error('nessuna porta libera 8766-8776');
         const st = collabSrv.state();
         collabInfo = {
+            codiceAnno: annualita.codiceAnno,
             port, urls: lanUrls(port), token: st.session.token,
             adminToken: st.session.adminToken, dir, name, resumed: resuming
         };
@@ -2946,6 +3237,26 @@ function sessionParentBase(o) {
 // (canResume(doc) → true, es. phase ≠ closed) la riprende con lo stesso token/QR; altrimenti
 // ne crea una nuova col numero successivo. La prima del giorno termina sempre con "00".
 //   o = come sessionParentBase;  canResume(sessionDoc) = predicato sul session.json su disco
+function accessoAnnualita(opts, individuale) {
+    if (!individuale) return {};
+    const file = classiFile();
+    if (!fs.existsSync(file)) return {};
+    const registro = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const classe = registro.classes.find(c => c.id === opts.classId);
+    if (!classe && (opts.classId || (registro.archivedClasses || []).some(c => c.name === opts.className) ||
+        registro.classes.some(c => c.codiceAnno && c.name === opts.className))) throw new Error('Classe archiviata o non disponibile.');
+    if (!classe?.codiceAnno) return {};
+    return { annualitaId: classe.id, codiceAnno: classe.codiceAnno,
+        roster: classe.students.map(({ emojiKey, emoji, num, name }) => ({ emojiKey, emoji, num, name })),
+        iscritta(emojiKey, num) {
+            try {
+                const attuale = JSON.parse(fs.readFileSync(file, 'utf8')).classes.find(c => c.id === classe.id);
+                return attuale?.codiceAnno === classe.codiceAnno && attuale.students.some(s =>
+                    s.emojiKey === emojiKey && String(s.num).padStart(2, '0') === String(num).padStart(2, '0'));
+            } catch { return false; }
+        } };
+}
+
 function progressiveSessionDir(o, canResume) {
     const { parent, baseName, sep } = sessionParentBase(o);
     let names = [];
@@ -2971,17 +3282,20 @@ ipcMain.handle('live-start-session', async (event, opts) => {
         // Progressivo per somministrazione (…-00, …-01, …): due quiz stesso giorno/classe
         // = cartelle distinte, mai ripresa della sessione chiusa precedente (crash-safe
         // solo sull'ultima ancora aperta, phase ≠ closed).
+        const annualita = accessoAnnualita(o, o.loginMode !== 'group');
         const legacySlug = [slugLive(name), slugLive(o.activity || 'quiz'), slugLive(o.className || 'classe'), dateStamp()].join('-');
         const { dir, resuming } = progressiveSessionDir(
             { name, activity: o.activity || 'quiz', className: o.className || '', scope: o.scope || '', legacyBase: 'MappAI - Live', legacySlug },
-            doc => doc && doc.session && doc.session.phase !== 'closed'
+            doc => doc && doc.session && doc.session.phase !== 'closed' && doc.session.annualitaId === annualita.annualitaId
         );
         fs.mkdirSync(dir, { recursive: true });
         liveSrv = createLiveServer({
+            annualita,
             repoRoot: __dirname, dir,
             // Timeline Live (008): mode/loginMode/hintMode/build pass-through (default = quiz storico)
             session: {
                 name, activity: o.activity || 'Quiz', className: o.className || '',
+                projectId: FilesCore.idProgettoValido(o.projectId) ? o.projectId : '',   // 0139: il progetto, per «Attività già svolte»
                 materiale: typeof o.materiale === 'string' ? o.materiale : '',   // 0127: genere e angolo per i titoli dei report
                 scope: o.scope || '',   // 010: ramo L1 coperto
                 durationMin: Number(o.durationMin) || 0,
@@ -3002,6 +3316,7 @@ ipcMain.handle('live-start-session', async (event, opts) => {
         if (!port) throw lastErr || new Error('nessuna porta libera 8767-8777');
         const st = liveSrv.state();
         liveInfo = {
+            codiceAnno: annualita.codiceAnno,
             port, urls: lanUrls(port), token: st.session.token,
             adminToken: st.session.adminToken, dir, name, resumed: resuming
         };
@@ -3125,17 +3440,681 @@ ipcMain.handle('live-classes-load', async () => {
     try {
         const f = classiFile();
         if (!fs.existsSync(f)) return { success: true, data: { schema: 'mappai-classes@1', classes: [] } };
-        return { success: true, data: JSON.parse(fs.readFileSync(f, 'utf8')) };
+        const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+        return { success: true, data: data.riusoInCorso ? completaRiuso(f, mapsBaseDir(), data) : data };
     } catch (err) { return { success: false, error: err.message }; }
 });
 
 ipcMain.handle('live-classes-save', async (event, data) => {
     try {
         const f = classiFile();
+        let prima = { classes: [] };
+        if (fs.existsSync(f)) {
+            prima = JSON.parse(fs.readFileSync(f, 'utf8'));
+            if (prima.riusoInCorso) return { success:false, conflittoFineAnno:true, error:'Riapri la CABINA per completare il riuso.' };
+            if ((prima.fineAnnoRevision || 0) !== (data?.fineAnnoRevision || 0)) {
+                return { success: false, conflittoFineAnno: true, error: 'Il registro è cambiato. Riapri la CABINA.' };
+            }
+        }
+        if (Array.isArray(data?.classes) && (prima.fineAnnoRevision || prima.classes.some(c => c.codiceAnno) ||
+            data.classes.some(c => c.accessoAnno === 1))) aggiornaCredenzialiAnno(prima, data);
         fs.mkdirSync(path.dirname(f), { recursive: true });
         scriviAtomico(f, JSON.stringify(data || { schema: 'mappai-classes@1', classes: [] }, null, 2));   // 0123 lotto 4
-        return { success: true };
+        return { success: true, fineAnnoRevision: data?.fineAnnoRevision || 0,
+            cartelleAnnualita: Object.fromEntries((data?.classes || []).filter(c => c.classDir).map(c => [c.id, c.classDir])) };
     } catch (err) { return { success: false, error: err.message }; }
+});
+
+function aggiornaCredenzialiAnno(prima, dopo) {
+    const lc = require('./public/js/mappai-live-core.js');
+    const chiavi = c => (c.students || []).filter(s => s.emojiKey && s.num != null).map(s => lc.identityKey(s.emojiKey, s.num));
+    const codici = new Set(prima.classes.map(c => c.codiceAnno).filter(Boolean));
+    for (const c of dopo.classes) {
+        const esistente = prima.classes.find(v => v.id === c.id);
+        if (esistente?.classDir) c.classDir = esistente.classDir;
+        if (!esistente && !c.classDir && (prima.archivedClasses || []).some(v =>
+            FilesCore.mapClassFolder(v.sede, v.name).normalize('NFC').toLowerCase() === FilesCore.mapClassFolder(c.sede, c.name).normalize('NFC').toLowerCase())) {
+            c.classDir = cartellaAnnualita(c);
+        }
+        const coppie = chiavi(c);
+        if (new Set(coppie).size !== coppie.length) throw new Error('Coppia già assegnata in questa classe.');
+        if (esistente?.codiceAnno) c.codiceAnno = esistente.codiceAnno;
+        else if (!esistente && c.accessoAnno === 1) {
+            if (codici.size >= 10000) throw new Error('Tutti i codici classe sono in uso.');
+            let numero = crypto.randomInt(10000);
+            while (codici.has(String(numero).padStart(4, '0'))) numero = (numero + 1) % 10000;
+            c.codiceAnno = String(numero).padStart(4, '0');
+            codici.add(c.codiceAnno);
+        } else delete c.codiceAnno;
+    }
+    const iscrizioni = elenco => elenco.map(c => [c.id, chiavi(c).sort()]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    if (JSON.stringify(iscrizioni(prima.classes)) !== JSON.stringify(iscrizioni(dopo.classes))) {
+        dopo.fineAnnoRevision = (prima.fineAnnoRevision || 0) + 1;
+    }
+}
+
+// Fine anno. L'inventario per una scrittura deve propagare errori e collisioni.
+// Gli elenchi di sola consultazione tollerano invece anche un disco incompleto.
+function inventarioFineAnno(radici) {
+    if (radici[0]?.annuale) return inventarioAnnuale(true);
+    const vault = [];
+    function visita(dir, parti, studenti) {
+        for (const voce of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (voce.name.startsWith('.') || (!parti.length && !studenti && FilesCore.VAULT_CONTAINER_EXCLUDE.includes(voce.name))) continue;
+            const dest = path.join(dir, voce.name);
+            if (voce.isSymbolicLink()) throw new Error('Collegamento da verificare: ' + voce.name);
+            if (!voce.isDirectory()) continue;
+            const segmenti = parti.concat(voce.name);
+            const index = path.join(dest, 'index.yaml');
+            const stat = fs.lstatSync(index, { throwIfNoEntry: false });
+            if (stat) {
+                if (!stat.isFile()) throw new Error('Indice non leggibile: ' + voce.name);
+                const doc = yaml.load(fs.readFileSync(index, 'utf8')) || {};
+                vault.push({ projectId: doc.projectId || '', folderName: voce.name, fullPath: dest,
+                    classDir: !studenti && parti.length ? FilesCore.classDirDaCartella(parti[0]) : null,
+                    discDir: parti.length > 1 ? parti.at(-1) : '', studentDir: studenti ? parti[0] || voce.name : null });
+            } else if (segmenti.length < (studenti ? 4 : 3)) visita(dest, segmenti, studenti);
+        }
+    }
+    for (const { dir, studenti } of radici) {
+        const st = fs.lstatSync(dir, { throwIfNoEntry: false });
+        if (!st) continue;
+        if (!st.isDirectory()) throw new Error('Radice non leggibile');
+        visita(dir, [], studenti);
+    }
+    return vault;
+}
+
+function radiciFineAnno() {
+    return [{ dir: mapsBaseDir(), annuale: true }];
+}
+
+function percorsoRiuso(base, rel) {
+    if (fs.lstatSync(base,{throwIfNoEntry:false})?.isSymbolicLink()) throw new Error('Radice collegata.');
+    if (typeof rel !== 'string' || /[\\:\x00-\x1f]/.test(rel) || rel.split('/').some(p => !p || p.startsWith('.'))) throw new Error('Percorso non valido: ' + rel);
+    let file = base;
+    for (const p of rel.split('/')) {
+        file = path.join(file, p);
+        if (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Collegamento da verificare: ' + rel);
+    }
+    return file;
+}
+
+function firmaRiuso(dati) {
+    return crypto.createHash('sha256').update(dati).digest('hex');
+}
+
+// Proietta il contenuto didattico, senza passare dai generatori o dai loro preset.
+async function contenutiRiuso(vault, nuovoId, classe) {
+    const origine = vault.fullPath;
+    const output = new Map(), letture = new Map(), visitati = new Set(), elenchi = new Map();
+    const mancanti = rel => new Error('Contenuto da verificare: ' + rel);
+    const utf8 = bytes => new (require('node:util').TextDecoder)('utf-8', { fatal: true }).decode(bytes);
+    function leggi(rel) {
+        const file = percorsoRiuso(origine, rel);
+        if (!fs.lstatSync(file).isFile()) throw mancanti(rel);
+        const bytes = fs.readFileSync(file);
+        letture.set(rel, firmaRiuso(bytes));
+        return bytes;
+    }
+    function campi(obj, nomi) {
+        const out = {};
+        for (const k of nomi.split(' ')) {
+            if (obj[k] == null) continue;
+            if (!['string','number','boolean'].includes(typeof obj[k])) throw mancanti(k);
+            out[k] = obj[k];
+        }
+        return out;
+    }
+    const personale = /(?:\b(?:nome(?: e cognome| (?:dell['’])?allievo)?|cognome|studentName|allievo|alunno|studente|punteggio ottenuto|risposta (?:data|inserita))\s*[:=]\s*["']?[\p{L}\d]|[/]Users[/]|[\\]Users[\\]|file:\/\/|data-chat-item-id)/iu;
+    const parole = s => ' ' + s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim() + ' ';
+    const nominativi = elenco('Consegne').filter(e => e.isDirectory()).map(e => parole(e.name)).filter(n=>n.trim().length >= 2);
+    function controlla(testo, rel) {
+        const normalizzato = parole(testo);
+        if (personale.test(testo) || testo.includes(vault.projectId) || nominativi.some(n => normalizzato.includes(n))) throw mancanti(rel);
+    }
+    function scrivi(rel, dati) {
+        if (output.has(rel)) throw mancanti(rel);
+        output.set(rel, Buffer.isBuffer(dati) ? dati : Buffer.from(dati));
+    }
+    const index = yaml.load(utf8(leggi('index.yaml')));
+    if (index.projectId !== vault.projectId) throw mancanti('index.yaml');
+    const meta = campi(index, 'extractionMode rootNodeLabel dossier materia');
+    controlla(JSON.stringify(meta), 'index.yaml');
+    if (vault.progetto) {
+        meta.progetto = FilesCore.datiProgetto({ titolo: vault.progetto.titolo, materia: vault.progetto.materia, classe });
+        controlla(meta.progetto.titolo, 'index.yaml');
+    }
+    scrivi('index.yaml', yaml.dump({ projectId: nuovoId, ...meta, classe: classe.name }));
+    function elenco(dir) {
+        const full = percorsoRiuso(origine, dir);
+        const voci = fs.existsSync(full) ? fs.readdirSync(full, { withFileTypes: true }).filter(e => !e.name.startsWith('.')).sort((a,b) => a.name.localeCompare(b.name)) : [];
+        elenchi.set(dir,JSON.stringify(voci.map(v => v.name)));
+        return voci;
+    }
+    function dipendenza(da, valore) {
+        if (!valore || valore.startsWith('#')) return;
+        const ref = decodeURIComponent(valore.split('#')[0]);
+        if (!ref || /^[a-z]+:|^[\\/]|[?\\]/i.test(ref)) throw mancanti(valore);
+        // Le immagini dei nodi usano ../Allegati anche nel layout per ramo.
+        const rel = da.startsWith('Nodi/') && ref.startsWith('../Allegati/') ? ref.slice(3) :
+            path.posix.normalize(path.posix.join(path.posix.dirname(da), ref));
+        if (!/^(Allegati|Fonti|Materiale Studio)\//.test(rel)) throw mancanti(valore);
+        // Il registro dei set assegna un nuovo nome al JSON nella copia.
+        // Un riferimento letterale al vecchio nome renderebbe il documento incompleto.
+        if (rel.startsWith('Materiale Studio/') && /\.json$/i.test(rel)) throw mancanti(valore + ' (collegamento diretto al set)');
+        return rel;
+    }
+    async function riferimentiTesto(rel, testo) {
+        controlla(testo, rel);
+        if (/<(?:img|script|iframe|object|embed|form|input|textarea|a\s|!--)/i.test(testo)) throw mancanti(rel);
+        for (const m of testo.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]|!?\[[^\]]*\]\(([^)]+)\)/g)) {
+            const dep = dipendenza(rel, (m[1] || m[2]).trim());
+            if (dep) await aggiungi(dep);
+        }
+    }
+    async function pdfVerificato(bytes, rel) {
+        const pdf = require('./public/js/pdf.min.js');
+        const originale = bytes.toString('latin1');
+        if (!/^%PDF-/.test(originale) || !/%%EOF\s*$/.test(originale) ||
+            /\/Prev\b|\/EmbeddedFile\b|\/OpenAction\s*<<|\/JavaScript\b|\/RichMedia\b/.test(originale)) throw mancanti(rel);
+        pdf.GlobalWorkerOptions.workerSrc = require.resolve('./public/js/vendor/pdf.worker.min.js');
+        const doc = await pdf.getDocument({ data: Uint8Array.from(bytes), isEvalSupported: false, stopAtErrors: true, useSystemFonts:true }).promise;
+        try {
+            const { info, metadata } = await doc.getMetadata();
+            controlla(JSON.stringify(info) + (metadata?.getRaw() || ''),rel);
+            if (info.IsAcroFormPresent || info.IsXFAPresent || info.EncryptFilterName || info.Author ||
+                info.Custom || await doc.getAttachments() || await doc.getJSActions() ||
+                /<dc:creator|xmpMM:History/i.test(metadata?.getRaw() || '')) throw mancanti(rel);
+            for (let i = 1; i <= doc.numPages; i++) {
+                const pagina = await doc.getPage(i);
+                if ((await pagina.getAnnotations()).length) throw mancanti(rel);
+                const grafica = await pagina.getOperatorList();
+                if (grafica.fnArray.some(op => [pdf.OPS.paintImageXObject,pdf.OPS.paintInlineImageXObject,pdf.OPS.paintImageMaskXObject].includes(op))) throw mancanti(rel+' (immagine incorporata)');
+                const testo = (await pagina.getTextContent()).items.map(v => v.str || '').join(' ');
+                if (!testo.trim()) throw mancanti(rel);
+                controlla(testo, rel);
+            }
+        } finally { await doc.destroy(); }
+    }
+    async function setDidattico(rel, set) {
+        if (!Array.isArray(set.items) || !set.items.length || (set._mappa && set._mappa !== meta.rootNodeLabel)) throw mancanti(rel);
+        const copia = campi(set, 'title mode type angle quantity clone _mappa scope nodeId nodeLabel');
+        copia.id = nuovoId + '-' + firmaRiuso(String(set.id || rel)).slice(0,12);
+        copia.items = set.items.map(item => {
+            const out = campi(item, 'front back q a question answer correct correctIndex a1 a2 a3 a4 explanation nodeId');
+            if (!out.front && !out.q && !out.question) throw mancanti(rel);
+            if (item.options) {
+                if (!Array.isArray(item.options) || !item.options.every(o => typeof o === 'string')) throw mancanti(rel);
+                out.options = item.options;
+            }
+            return out;
+        });
+        await riferimentiTesto(rel, JSON.stringify(copia));
+        return copia;
+    }
+    async function aggiungi(rel) {
+        if (visitati.has(rel)) return;
+        visitati.add(rel);
+        controlla(rel, rel);
+        const bytes = leggi(rel), ext = path.extname(rel).toLowerCase();
+        if (ext === '.pdf') {
+            await pdfVerificato(bytes, rel);
+        } else if (ext === '.jpg' || ext === '.jpeg') {
+            // Conserva i segmenti immagine, esclude EXIF, IPTC, commenti e miniature.
+            if (bytes.readUInt16BE(0) !== 0xffd8) throw mancanti(rel);
+            const parti = [bytes.subarray(0,2)];
+            let i = 2, immagine = false;
+            while (i < bytes.length) {
+                const start = i;
+                if (bytes[i++] !== 255) throw mancanti(rel);
+                while (bytes[i] === 255) i++;
+                const tag = bytes[i++];
+                if (tag === 0xd9) {
+                    if (!immagine || i !== bytes.length) throw mancanti(rel);
+                    parti.push(bytes.subarray(start,i));
+                    scrivi(rel,Buffer.concat(parti));
+                    return;
+                }
+                const len = bytes.readUInt16BE(i);
+                if (len < 2 || i + len > bytes.length) throw mancanti(rel);
+                i += len;
+                if (tag === 0xda) {
+                    immagine = true;
+                    while (i < bytes.length) {
+                        if (bytes[i] !== 255) { i++; continue; }
+                        if (bytes[i+1] !== 0 && !(bytes[i+1] >= 0xd0 && bytes[i+1] <= 0xd7)) break;
+                        i += 2;
+                    }
+                }
+                if (tag !== 0xfe && (tag < 0xe0 || tag > 0xef)) parti.push(bytes.subarray(start,i));
+            }
+            throw mancanti(rel);
+        } else if (ext === '.png') {
+            if (bytes.subarray(0,8).toString('hex') !== '89504e470d0a1a0a' || bytes.subarray(-8,-4).toString() !== 'IEND') throw mancanti(rel);
+            let i = 8, immagine = false;
+            while (i < bytes.length) {
+                const chunk = bytes.toString('ascii', i+4, i+8);
+                if (i === 8 && (chunk !== 'IHDR' || bytes.readUInt32BE(i) !== 13)) throw mancanti(rel);
+                if (chunk === 'IDAT') immagine = true;
+                if (!['IHDR','PLTE','tRNS','IDAT','IEND','sRGB','gAMA','pHYs','cHRM'].includes(chunk)) throw mancanti(rel);
+                i += 12 + bytes.readUInt32BE(i);
+            }
+            if (i !== bytes.length || !immagine) throw mancanti(rel);
+        } else if (ext === '.txt' || ext === '.md') {
+            await riferimentiTesto(rel, utf8(bytes));
+        } else if (ext === '.html' || ext === '.htm') {
+            const html = utf8(bytes);
+            const $ = require('cheerio').load(html.replace(/<!--[\s\S]*?-->/g,''));
+            // Le stampe incorporano i caratteri dell'installazione del docente.
+            // La famiglia CSS conserva i fallback, senza portare percorsi locali nel vault.
+            $('style').each((_,el) => $(el).text($(el).text().replace(/@font-face\s*\{[^{}]*\}/gi,'')));
+            for (const el of $('script[type="application/json"][id="qp-set"]').toArray()) {
+                const copia = await setDidattico(rel, JSON.parse($(el).text()));
+                $(el).text(JSON.stringify(copia).replace(/</g,'\\u003c'));
+            }
+            controlla($.html(),rel);
+            controlla($('body').text(),rel);
+            if ($('script:not([type="application/json"][id="qp-set"]),iframe,object,embed,form,input,textarea,select,base,svg,template,canvas,audio,video,link,meta[http-equiv],meta[name="author"]').length ||
+                /(?:@import|srcset\s*=|data:|javascript:)/i.test($.html())) throw mancanti(rel);
+            for (const match of $.html().matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/gi)) {
+                const dep = dipendenza(rel,match[1].trim());
+                if (dep) await aggiungi(dep);
+            }
+            for (const el of $('*').toArray()) {
+                if (Object.keys(el.attribs).some(k => /^on|^data-(?:student|answer|chat|profile)|^(?:background|action|poster)$/i.test(k))) throw mancanti(rel);
+                for (const k of ['src','href']) {
+                    const dep = dipendenza(rel, el.attribs[k]);
+                    if (dep) await aggiungi(dep);
+                }
+            }
+            scrivi(rel,$.html());
+            return;
+        } else if (ext === '.json' && rel.startsWith('Materiale Studio/')) {
+            const copia = await setDidattico(rel, JSON.parse(utf8(bytes)));
+            scrivi('Materiale Studio/' + FilesCore.nomeFileSet(copia), JSON.stringify(copia));
+            return;
+        } else throw mancanti(rel);
+        // I file invariati sono già stati letti e verificati. Rileggerli uno
+        // alla volta alla pubblicazione evita di trattenere un anno di PDF in memoria.
+        if (output.has(rel)) throw mancanti(rel);
+        const atteso = letture.get(rel);
+        output.set(rel,() => {
+            const attuale = fs.readFileSync(percorsoRiuso(origine,rel));
+            if (firmaRiuso(attuale) !== atteso) throw new Error('Origine modificata: ' + rel);
+            return attuale;
+        });
+    }
+    const nodeIds = new Set();
+    async function cammina(dir) {
+        for (const e of elenco(dir)) {
+            const rel = dir + '/' + e.name;
+            if (rel === 'Nodi/_ponti') continue;
+            if (dir.startsWith('Materiale Studio') && /(?:^|[ /_.-])(?:consegne?|risultati|report|credenziali|compilat[aoie]|chat|registro|risposte[-_ ]allievi)(?:[ /_.-]|$)/i.test(rel)) throw mancanti(rel);
+            if (e.isDirectory()) { await cammina(rel); continue; }
+            if (!e.isFile()) throw mancanti(rel);
+            if (!rel.startsWith('Nodi/')) { await aggiungi(rel); continue; }
+            if (!rel.endsWith('.md')) throw mancanti(rel);
+            const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(utf8(leggi(rel)));
+            if (!m) throw mancanti(rel);
+            const front = yaml.load(m[1]);
+            const nodo = campi(front,'id label level group parent x y savedX savedY hasCustomImage hasCustomText');
+            if (nodo.id == null || String(nodo.id) === '') throw mancanti(rel);
+            nodo.id = String(nodo.id);
+            if (nodeIds.has(nodo.id)) throw mancanti(rel);
+            nodeIds.add(nodo.id);
+            if (front.urls?.length) throw mancanti(rel + ' (collegamento esterno)');
+            if (front.images) {
+                if (!Array.isArray(front.images)) throw mancanti(rel);
+                for (const ref of front.images) await aggiungi(dipendenza(rel, ref));
+                nodo.images = front.images;
+            }
+            controlla(JSON.stringify(nodo), rel);
+            await riferimentiTesto(rel, m[2]);
+            scrivi(rel, '---\n' + yaml.dump(nodo) + '---\n' + m[2]);
+        }
+    }
+    await cammina('Nodi');
+    if (!nodeIds.size) throw mancanti('Nodi');
+    if (fs.existsSync(path.join(origine, 'links.json'))) {
+        const links = JSON.parse(utf8(leggi('links.json'))).map(l => {
+            if (!nodeIds.has(String(l.source)) || !nodeIds.has(String(l.target))) throw mancanti('links.json');
+            return { ...campi(l, 'id rel bidirectional isCross relNone'), source:String(l.source), target:String(l.target) };
+        });
+        controlla(JSON.stringify(links), 'links.json');
+        scrivi('links.json', JSON.stringify(links));
+    }
+    if (elenco('Fonti').length) {
+        const indice = JSON.parse(utf8(leggi('Fonti/fonti.json')));
+        if (indice.schema !== 'mappai-fonti@1' || !Array.isArray(indice.fonti)) throw mancanti('Fonti');
+        const fonti = [];
+        for (const f of indice.fonti) {
+            const voce = campi(f, 'id tipo nome vaultRel testoRel caratteri');
+            controlla(JSON.stringify(voce), 'Fonti');
+            if (!voce.vaultRel && !voce.testoRel) throw mancanti(voce.nome);
+            for (const ref of [voce.vaultRel, voce.testoRel].filter(Boolean)) {
+                if (!/^(Fonti|Allegati)\//.test(ref)) throw mancanti(ref);
+                await aggiungi(ref);
+            }
+            fonti.push(voce);
+        }
+        scrivi('Fonti/fonti.json', JSON.stringify({ schema: indice.schema, mappa: meta.rootNodeLabel, fonti }));
+    }
+    await cammina('Materiale Studio');
+    if (fs.existsSync(path.join(origine,'vista.json'))) {
+        const vista = JSON.parse(utf8(leggi('vista.json')));
+        if (vista.schema !== 'mappai-vista@1') throw mancanti('vista.json');
+        const copia = { schema:vista.schema };
+        const chiavi = new Set(('id title titolo label clone cards layout text testo sezioni righe sections rows keywords paroleChiave anno evento year event date data desc description nodeId nodeIds level parent kind type name content fronte retro front back question answer area detail image images').split(' '));
+        async function documento(v) {
+            if (v == null || typeof v === 'number' || typeof v === 'boolean') return;
+            if (typeof v === 'string') { await riferimentiTesto('vista.json',v); return; }
+            if (Array.isArray(v)) { for (const r of v) await documento(r); return; }
+            for (const [k,r] of Object.entries(v)) {
+                if (!chiavi.has(k)) throw mancanti('vista.json · '+k);
+                if (k === 'image' || k === 'images') {
+                    for (const ref of [].concat(r)) await aggiungi(dipendenza('vista.json',ref));
+                } else await documento(r);
+            }
+        }
+        for (const k of ['timelineEvents','timelineAI','nodeSheet','causalDoc','causalDocCloni','nodeSheetCloni','pinned']) {
+            if (!vista[k]) continue;
+            if (k.endsWith('Cloni')) {
+                for (const [nome,doc] of Object.entries(vista[k])) { controlla(nome,'vista.json'); await documento(doc); }
+            } else await documento(vista[k]);
+            copia[k] = vista[k];
+        }
+        scrivi('vista.json',JSON.stringify(copia));
+    }
+    if (fs.existsSync(path.join(origine,'pipeline.json'))) {
+        const manifest = JSON.parse(utf8(leggi('pipeline.json')));
+        const drafts = manifest.review?.drafts || {};
+        const bozze = [...Object.values(drafts.B || {}), ...Object.values(drafts.C || {}), drafts.D, drafts.E];
+        if (bozze.some(d => d && !d.published)) throw mancanti('pipeline.json (materiali in attesa di pubblicazione)');
+        if (!manifest.steps || Object.values(manifest.steps).some(step => !['done','skipped'].includes(step.status))) throw mancanti('pipeline.json (lavoro incompleto)');
+        for (const step of Object.values(manifest.steps)) for (const rel of step.files || []) {
+            if (!output.has(rel) && !visitati.has(rel)) throw mancanti(rel);
+        }
+    }
+    return { output, impronta: firmaRiuso(JSON.stringify(Array.from(letture).sort())), verifica() {
+        for (const [rel, hash] of letture) {
+            if (firmaRiuso(fs.readFileSync(percorsoRiuso(origine,rel))) !== hash) throw new Error('Origine modificata: ' + rel);
+        }
+        for (const [dir, nomi] of elenchi) {
+            if (JSON.stringify(elenco(dir).map(v => v.name)) !== nomi) throw new Error('Cartella modificata: ' + dir);
+        }
+    } };
+}
+
+function cartellaAnnualita(c) {
+    const nome = FilesCore.mapClassFolder(c.sede, c.name);
+    return FilesCore.safeName(nome + ' · ' + (c.year || '').replace('/', '-') + ' · ' + firmaRiuso(c.id).slice(0,8));
+}
+
+function verificaCopiaRiuso(dir, hashes) {
+    const attesi = new Map(hashes);
+    function visita(rel) {
+        const base = rel ? percorsoRiuso(dir,rel) : dir;
+        for (const voce of fs.readdirSync(base,{withFileTypes:true})) {
+            const nome = rel ? rel+'/'+voce.name : voce.name;
+            if (voce.isDirectory()) { visita(nome); continue; }
+            if (!voce.isFile() || !attesi.has(nome) || firmaRiuso(fs.readFileSync(percorsoRiuso(dir,nome))) !== attesi.get(nome)) {
+                throw new Error('Copia modificata durante la pubblicazione: '+nome);
+            }
+            attesi.delete(nome);
+        }
+    }
+    visita('');
+    if (attesi.size) throw new Error('File mancanti nella copia.');
+}
+
+function completaRiuso(file, maps, registro) {
+    const tx = registro.riusoInCorso;
+    if (!tx) return registro;
+    if (path.basename(maps) === FilesCore.SUB.projects && tx.formato !== 3)
+        throw new Error('Riuso precedente sospeso. Verifica il registro prima di continuare.');
+    const stage = percorsoRiusoStage(maps, tx.firma);
+    verificaStageRiuso(stage, file, tx.firma);
+    const conflitto = tx.cartelle.find(v => fs.existsSync(percorsoRiuso(stage,v.id)) && fs.existsSync(percorsoRiuso(maps,v.rel)));
+    if (conflitto) {
+        for (const v of tx.cartelle) {
+            const pronto = percorsoRiuso(stage,v.id);
+            if (fs.existsSync(pronto)) continue;
+            const finale = percorsoRiuso(maps,v.rel);
+            verificaCopiaRiuso(finale,v.hashes);
+            fs.renameSync(finale,pronto);
+        }
+        delete registro.riusoInCorso;
+        scriviAtomico(file,JSON.stringify(registro,null,2));
+        fs.rmSync(stage,{recursive:true,force:true});
+        throw new Error('Destinazione occupata: ' + conflitto.rel + '. Verifica di nuovo.');
+    }
+    for (const voce of tx.cartelle) {
+        const pronto = percorsoRiuso(stage, voce.id);
+        const finale = percorsoRiuso(maps, voce.rel);
+        if (fs.existsSync(pronto)) {
+            if (fs.existsSync(finale)) throw new Error('Destinazione occupata: ' + voce.rel);
+            fs.mkdirSync(path.dirname(finale), { recursive: true });
+            fs.renameSync(pronto, finale);
+        }
+        verificaCopiaRiuso(finale,voce.hashes);
+    }
+    const prima = { ...registro, classes: registro.classes.slice() };
+    registro.classes = registro.classes.filter(c => c.id !== tx.classe.id).concat(tx.classe);
+    aggiornaCredenzialiAnno(prima, registro);
+    registro.fineAnnoRevision = (prima.fineAnnoRevision || 0) + 1;
+    registro.riusi = { ...(registro.riusi || {}), [tx.firma]: tx.cartelle.map(c => c.id) };
+    delete registro.riusoInCorso;
+    scriviAtomico(file, JSON.stringify(registro, null, 2));
+    // Solo la nostra cartella vuota: dopo il commit un residuo è inerte.
+    try {
+        fs.rmdirSync(stage);
+        const marker = verificaStageRiuso(stage,file,tx.firma);
+        fs.rmSync(marker);
+        fs.rmdirSync(path.dirname(stage));
+    } catch { /* Cartella pubblicata e registro già salvato. */ }
+    return registro;
+}
+
+function percorsoRiusoStage(maps, firma) {
+    if (!/^[a-f0-9]{64}$/.test(firma)) throw new Error('Operazione non valida');
+    const dir = path.join(maps,'.mappai-fine-anno');
+    if (fs.lstatSync(dir,{ throwIfNoEntry:false })?.isSymbolicLink()) throw new Error('Area temporanea non valida');
+    return percorsoRiuso(dir, firma + '/pronti');
+}
+
+function verificaStageRiuso(stage, file, firma) {
+    const marker = percorsoRiuso(path.dirname(stage),'operazione.json');
+    if (!fs.lstatSync(marker).isFile()) throw new Error('Segnaposto temporaneo non valido.');
+    const info = JSON.parse(fs.readFileSync(marker,'utf8'));
+    if (info.firma !== firma || info.registro !== file) throw new Error('Area temporanea estranea.');
+    return marker;
+}
+
+function preparaStageRiuso(maps, file, firma) {
+    const stage = percorsoRiusoStage(maps,firma), madre = path.dirname(stage);
+    fs.mkdirSync(path.dirname(madre),{recursive:true});
+    if (fs.existsSync(madre)) {
+        verificaStageRiuso(stage,file,firma);
+        fs.rmSync(stage,{recursive:true,force:true});
+    } else {
+        fs.mkdirSync(madre);
+        scriviAtomico(path.join(madre,'operazione.json'),JSON.stringify({firma,registro:file}));
+    }
+    fs.mkdirSync(stage);
+    return stage;
+}
+
+async function fineAnnoRiuso(input, file, radici, attive) {
+    const maps = radici[0].dir, core = require('./public/js/mappai-fine-anno-core.js');
+    const registro = completaRiuso(file, maps, JSON.parse(fs.readFileSync(file,'utf8')));
+    if (input.azione === 'riusa' && registro.riusi?.[input.firma]) return { registro, ids: registro.riusi[input.firma] };
+    const { anno, progetti } = fineAnnoArchivio({ azione:'consulta', classId:input.classId }, file, radici, []);
+    if (!Array.isArray(input.progetti) || !input.progetti.length || input.progetti.some(id => !anno.projectIds.includes(id))) throw new Error('Scegli i progetti di questa annualità.');
+    const selezione = [...new Set(input.progetti)].sort();
+    const identita = firmaRiuso(JSON.stringify([anno.id, input.destId || '', input.nome || '', input.sede || '', input.year || '', input.continua === true]));
+    let classe;
+    if (input.destId) {
+        classe = registro.classes.find(c => c.id === input.destId);
+        if (!classe || (input.continua && classe.previousId !== anno.id)) throw new Error('Destinazione non disponibile.');
+        classe = { ...classe };
+    } else {
+        const name = String(input.nome || '').trim(), sede = String(input.sede || '').trim();
+        const year = core.annoScolastico(input.year);
+        if (!name || name !== FilesCore.safeName(name) || sede !== FilesCore.safeName(sede) || name.length > 80 || sede.length > 80) throw new Error('Nome o sede non validi.');
+        if (input.continua && Number(year.slice(0,4)) !== Number(anno.year.slice(0,4))+1) throw new Error('Scegli l’anno scolastico successivo.');
+        if (registro.classes.some(c => c.name.toLowerCase() === name.toLowerCase() && (c.sede || '').toLowerCase() === sede.toLowerCase())) throw new Error('Classe già attiva: selezionala fra le destinazioni.');
+        if (input.continua && registro.classes.some(c => c.previousId === anno.id)) throw new Error('Questa classe prosegue già in una annualità attiva.');
+        classe = { id:'classe-' + identita.slice(0,24), name, sede, year, accessoAnno:1, students:[], disciplines:[], system:anno.system || '' };
+        const grado = /^(\d+)\s*(.*)$/.exec(name);
+        if (grado) Object.assign(classe,{ gradeNum:Number(grado[1]), grade:grado[1]+'ª', section:grado[2] });
+        if (input.continua) Object.assign(classe, { previousId:anno.id, disciplines:anno.disciplines || [] });
+        classe.classDir = cartellaAnnualita(classe);
+    }
+    function verificaSessioni() {
+        const nomi = typeof attive === 'function' ? attive() : attive;
+        if (nomi.some(n => !n || n === classe.name)) throw new Error('Chiudi la sessione della classe di destinazione.');
+    }
+    verificaSessioni();
+    const inventario = inventarioFineAnno(radici);
+    const normalizza = s => String(s || '').normalize('NFC').toLowerCase();
+    const chiave = c => normalizza(FilesCore.mapClassFolder(c.sede,c.name,c.classDir));
+    if (registro.classes.some(c => c.id !== classe.id && chiave(c) === chiave(classe))) throw new Error('Cartella condivisa da più classi attive.');
+    if ((registro.archivedClasses || []).some(c => chiave(c) === chiave(classe))) {
+        const archiviati = core.progettiArchiviati(registro);
+        if (inventario.some(v => normalizza(v.classDir) === chiave(classe) && !archiviati.has(v.projectId))) throw new Error('Progetti attivi e archiviati nella stessa cartella: verifica la destinazione.');
+        classe.classDir = cartellaAnnualita(classe);
+    }
+    const cartella = FilesCore.mapClassFolder(classe.sede, classe.name, classe.classDir);
+    const occupati = new Set(inventario.map(v => v.projectId));
+    const pronti = [], esclusi = [];
+    for (const id of selezione) {
+        const p = progetti.find(v => v.projectId === id);
+        try {
+            if (!p || p.incerto) throw new Error('Identità incerta');
+            if (classe.riusiDa?.[id]) throw new Error('Già riusato in questa classe');
+            const numero = parseInt(firmaRiuso(identita + id).slice(0,12),16);
+            const nuovoId = 'proj_' + String(numero).padStart(15,'0');
+            if (occupati.has(nuovoId)) throw new Error('Identità di destinazione già presente');
+            occupati.add(nuovoId);
+            let rel;
+            if (radici[0].annuale) {
+                const progetto = FilesCore.datiProgetto({ titolo:p.progetto.titolo, materia:p.progetto.materia, classe });
+                const nome = destinazioneAnnuale(progetto, null, pronti.map(x => path.basename(x.rel)));
+                rel = [progetto.anno, path.basename(nome)].join('/');
+            } else {
+                const parents = FilesCore.mapVaultParents(cartella,p.discDir);
+                const base = FilesCore.vaultFolderName(p.folderName);
+                rel = [...parents,base].join('/');
+                let n = 1;
+                while (fs.existsSync(percorsoRiuso(maps, rel)) || pronti.some(v => v.rel === rel)) rel = [...parents,base + ' · ' + (++n)].join('/');
+            }
+            const dati = await contenutiRiuso(p, nuovoId, classe);
+            pronti.push({ id:nuovoId, origine:id, disc:p.discDir, rel, files:dati.output.size, impronta:dati.impronta,
+                ...(input.azione === 'riusa' ? {output:dati.output, verifica:dati.verifica} : {}) });
+        } catch (e) { esclusi.push({ id, nome:p?.folderName || id, motivo:e.message }); }
+    }
+    const elenco = pronti.map(({id,origine,rel,impronta,files}) => ({id,origine,rel,impronta,files}));
+    const firma = firmaRiuso(JSON.stringify([registro,identita,elenco,esclusi]));
+    if (input.azione === 'anteprima-riuso') return { firma, pronti:elenco, esclusi, destinazione:[classe.year,classe.name,classe.sede].filter(Boolean).join(' · ') };
+    if (firma !== input.firma || !pronti.length) throw new Error('Il riepilogo è cambiato. Verifica di nuovo.');
+    verificaSessioni();
+    for (const p of pronti) p.verifica();
+    if (pronti.some(p => fs.existsSync(percorsoRiuso(maps,p.rel)))) throw new Error('Destinazione cambiata. Verifica di nuovo.');
+    if (JSON.stringify(JSON.parse(fs.readFileSync(file,'utf8'))) !== JSON.stringify(registro)) throw new Error('Registro modificato durante la verifica.');
+    const stage = preparaStageRiuso(maps,file,firma);
+    const cartelle = [];
+    try {
+        for (const p of pronti) {
+            const hashes = [];
+            for (const [rel,contenuto] of p.output) {
+                const bytes = typeof contenuto === 'function' ? contenuto() : contenuto;
+                const dest = percorsoRiuso(stage,p.id + '/' + rel);
+                fs.mkdirSync(path.dirname(dest),{recursive:true});
+                fs.writeFileSync(dest,bytes,{flag:'wx'});
+                hashes.push([rel,firmaRiuso(bytes)]);
+            }
+            verificaCopiaRiuso(percorsoRiuso(stage,p.id),hashes);
+            cartelle.push({id:p.id,rel:p.rel,hashes});
+        }
+        classe.riusiDa = { ...(classe.riusiDa || {}), ...Object.fromEntries(pronti.map(p=>[p.origine,p.id])) };
+        classe.reusedProjectIds = [...(classe.reusedProjectIds || []), ...pronti.map(p=>p.id)];
+        registro.riusoInCorso = { firma, classe, cartelle, ...(radici[0].annuale && { formato: 3 }) };
+        scriviAtomico(file,JSON.stringify(registro,null,2));
+    } catch (e) {
+        fs.rmSync(stage,{recursive:true,force:true});
+        throw e;
+    }
+    return { registro:completaRiuso(file,maps,registro), ids:pronti.map(p=>p.id) };
+}
+
+function fineAnnoArchivio(input, fileRegistro, radici, attive) {
+    const core = require('./public/js/mappai-fine-anno-core.js');
+    const registro = JSON.parse(fs.readFileSync(fileRegistro, 'utf8'));
+    if (registro.riusoInCorso) completaRiuso(fileRegistro,radici[0].dir,registro);
+    const archivi = registro.archivedClasses || [];
+    if (!Array.isArray(registro.classes) || !Array.isArray(archivi)) throw new Error('Registro illeggibile');
+    const esistente = archivi.find(c => c.id === input.classId);
+    if (input.azione === 'archivia' && esistente && input.firma && esistente.firma === input.firma) return { registro };
+    const inventario = inventarioFineAnno(radici);
+    if (input.azione === 'consulta') {
+        const anno = archivi.find(c => c.id === input.classId);
+        if (!anno) throw new Error('Annualità assente');
+        return { anno, progetti: anno.projectIds.map(id => {
+            const copie = inventario.filter(v => v.projectId === id);
+            return copie.length === 1 && !copie[0].studentDir ? copie[0] : { projectId: id, incerto: true };
+        }) };
+    }
+    if (!['anteprima', 'archivia'].includes(input.azione)) throw new Error('Operazione sconosciuta');
+    const esclusi = core.progettiArchiviati(registro);
+    const visti = new Set();
+    for (const v of inventario) {
+        if (!esclusi.has(v.projectId)) continue;
+        if (visti.has(v.projectId)) throw new Error('Identità duplicata');
+        visti.add(v.projectId);
+    }
+    const piano = core.pianoArchivio(registro.classes, input.classId, input.year, inventario.filter(v => !esclusi.has(v.projectId)));
+    if (attive.some(nome => !nome || nome === piano.name)) throw new Error('Chiudi prima la sessione di classe aperta.');
+    const ids = new Set(piano.projectIds);
+    const progetti = inventario.filter(v => ids.has(v.projectId)).sort((a,b) => a.projectId.localeCompare(b.projectId));
+    const firma = crypto.createHash('sha256').update(JSON.stringify([registro, piano, progetti])).digest('hex');
+    if (input.azione === 'anteprima') return { piano, progetti, firma };
+    if (input.firma !== firma) throw new Error('Il piano è cambiato. Riapri il riepilogo.');
+    const precedente = { ...registro };
+    registro.classes = registro.classes.filter(c => c.id !== piano.id);
+    aggiornaCredenzialiAnno(precedente, registro);
+    const chiusa = precedente.classes.find(c => c.id === piano.id);
+    registro.archivedClasses = archivi.concat({ ...piano, firma, classDir: FilesCore.mapClassFolder(chiusa.sede, chiusa.name, chiusa.classDir),
+        system: chiusa.system || '', disciplines: (chiusa.disciplines || []).filter(v => typeof v === 'string') });
+    registro.fineAnnoRevision = (precedente.fineAnnoRevision || 0) + 1;
+    scriviAtomico(fileRegistro, JSON.stringify(registro, null, 2));
+    return { registro };
+}
+
+ipcMain.handle('fine-anno-id-archiviati', () => {
+    const file = classiFile();
+    if (!fs.existsSync(file)) return [];
+    const registro = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (registro.riusoInCorso) completaRiuso(file,mapsBaseDir(),registro);
+    return Array.from(require('./public/js/mappai-fine-anno-core.js').progettiArchiviati(registro));
+});
+
+ipcMain.handle('fine-anno-archivio', async (_event, input) => {
+    try {
+        if (input.azione === 'apri-progetto') {
+            const { progetti } = fineAnnoArchivio({ azione: 'consulta', classId: input.classId }, classiFile(), radiciFineAnno(), []);
+            const progetto = progetti.find(p => p.projectId === input.projectId && !p.incerto);
+            if (!progetto) throw new Error('Progetto non disponibile in questa annualità.');
+            const errore = await shell.openPath(progetto.fullPath);
+            return errore ? { ok: false, error: errore } : { ok: true };
+        }
+        const attive = () => [liveSrv, collabSrv, tutorSrv, liveMatSrv, gardenSrv].filter(Boolean)
+            .map(server => server.state?.()?.session).filter(s => s?.phase !== 'closed').map(s => s?.className || '');
+        if (['riusa','anteprima-riuso'].includes(input.azione)) {
+            return { ok:true, ...await fineAnnoRiuso(input,classiFile(),radiciFineAnno(),attive) };
+        }
+        return { ok: true, ...fineAnnoArchivio(input, classiFile(), radiciFineAnno(), attive()) };
+    } catch (e) { return { ok: false, error: e.message }; }
 });
 
 // class-doc-save (2/8): scrive un documento nella cartella di UNA classe o di
@@ -3415,24 +4394,45 @@ ipcMain.handle('error-open-folder', () => {
    chiusura pulita lo si toglie. Se al boot successivo il segnaposto è ancora lì,
    la sessione prima è finita di colpo — e ORA lo si può scrivere. */
 const SESSIONE_FILE = () => path.join(errorsBaseDir(), 'sessione-aperta.json');
+let _sessioneAperta = null;
 function apriSessione() {
     try {
         const f = SESSIONE_FILE();
+        if (_sessioneAperta && _sessioneAperta.file === f) return;
         if (fs.existsSync(f)) {
             let prima = {};
             try { prima = JSON.parse(fs.readFileSync(f, 'utf8')) || {}; } catch (e) { }
-            errorAppend({
+            // Il riordino può avere spostato il segnaposto della sessione tuttora attiva.
+            if (!_sessioneAperta || prima.pid !== process.pid || prima.avvio !== _sessioneAperta.avvio) errorAppend({
                 dove: 'chiusura-improvvisa',
                 messaggio: 'La sessione aperta il ' + (prima.avvio || '?') + ' non si è chiusa: uscita forzata, blocco o spegnimento. Nessun errore può essere stato registrato in quel momento.',
                 versione: app.getVersion ? app.getVersion() : ''
             });
         }
+        const avvio = _sessioneAperta ? _sessioneAperta.avvio : new Date().toISOString();
         fs.mkdirSync(errorsBaseDir(), { recursive: true });
-        fs.writeFileSync(f, JSON.stringify({ avvio: new Date().toISOString(), pid: process.pid }), 'utf8');
+        fs.writeFileSync(f, JSON.stringify({ avvio, pid: process.pid }), 'utf8');
+        // Prima assicura il nuovo: se la scrittura fallisce, il vecchio resta valido.
+        if (_sessioneAperta && fs.existsSync(_sessioneAperta.file)) chiudiSessione();
+        _sessioneAperta = { file: f, avvio };
     } catch (e) { console.warn('[errori] segnaposto di sessione:', e.message); }
 }
 function chiudiSessione() {
-    try { const f = SESSIONE_FILE(); if (fs.existsSync(f)) fs.unlinkSync(f); } catch (e) { }
+    try {
+        let f = _sessioneAperta ? _sessioneAperta.file : SESSIONE_FILE();
+        if (_sessioneAperta && !fs.existsSync(f)) {
+            // «Torna» può aver spostato la Diagnostica: si toglie solo il nostro segnaposto.
+            const corrente = SESSIONE_FILE();
+            const rec = JSON.parse(fs.readFileSync(corrente, 'utf8'));
+            if (rec.pid === process.pid && rec.avvio === _sessioneAperta.avvio) f = corrente;
+        }
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+        _sessioneAperta = null;
+        // Solo la base storica rimasta davvero vuota; eventi e altri file la conservano.
+        if (strutturaAccesa() && path.dirname(f) === path.join(documentsDir(), 'MappAI - Diagnostica')) {
+            try { fs.rmdirSync(path.dirname(f)); } catch (e) { }
+        }
+    } catch (e) { }
 }
 /* `will-quit` arriva anche su ⌘Q e sulla chiusura dell'ultima finestra: è la
    fine PULITA. Se non arriva, il segnaposto resta ed è esattamente il segnale. */
@@ -3500,16 +4500,19 @@ ipcMain.handle('tutor-start-session', async (event, opts) => {
         // ancora aperta (phase ≠ closed). Come Live: due sessioni Tutor stesso giorno/classe
         // = cartelle distinte, mai ripresa di quella conclusa.
         const legacySlug = [slugLive(o.name || 'mappa'), slugLive(o.className || 'classe'), dateStamp()].join('-');
+        const annualita = accessoAnnualita(o, true);
         const scopeStr = o.scope || (o.topic && o.topic.label) || (typeof o.topic === 'string' ? o.topic : '') || '';
         const { dir, resuming } = progressiveSessionDir(
             { name: o.name, activity: 'tutor', className: o.className || '', scope: scopeStr, legacyBase: 'MappAI - Tutor', legacySlug },
-            doc => doc && doc.session && doc.session.phase !== 'closed'
+            doc => doc && doc.session && doc.session.phase !== 'closed' && doc.session.annualitaId === annualita.annualitaId
         );
         fs.mkdirSync(dir, { recursive: true });
         tutorSrv = createTutorServer({
+            annualita,
             repoRoot: __dirname, dir,
             session: {
                 name: o.name, className: o.className, topic: o.topic,
+                projectId: FilesCore.idProgettoValido(o.projectId) ? o.projectId : '',   // 0139: il progetto, per «Attività già svolte»
                 scope: o.scope || (o.topic && o.topic.label) || '',   // 010: argomento coperto
                 mode: o.mode, cap: o.cap, writingBrief: o.writingBrief,
                 provider: o.provider, model: o.model, productId: o.productId,
@@ -3543,6 +4546,7 @@ ipcMain.handle('tutor-start-session', async (event, opts) => {
         if (!port) throw lastErr || new Error('nessuna porta libera 8769-8779');
         const st = tutorSrv.state();
         tutorInfo = {
+            codiceAnno: annualita.codiceAnno,
             port, urls: lanUrls(port), token: st.session.token,
             adminToken: st.session.adminToken, dir, name: o.name, resumed: resuming
         };
@@ -3581,7 +4585,7 @@ ipcMain.handle('tutor-open-folder', async () => {
 ipcMain.handle('save-dungeon-floor', async (event, { vaultPath, plan }) => {
     try {
         if (!vaultPath || !plan) return { success: false, error: 'vaultPath o plan mancante' };
-        if (!cartellaAmmessa(vaultPath)) return { success: false, error: FUORI };   // 0123 lotto 4
+        if (!cartellaAmmessa(vaultPath,true)) return { success: false, error: FUORI };   // 0123 lotto 4
         const m = typeof plan.id === 'string' ? plan.id.match(/^piano-(\d+)$/) : null;
         if (!m) return { success: false, error: 'campo "id" non valido (atteso "piano-N")' };
         const pianiDir = path.join(vaultPath, 'Memory Dungeon', 'piani');
@@ -3596,197 +4600,64 @@ ipcMain.handle('save-dungeon-floor', async (event, { vaultPath, plan }) => {
     }
 });
 
-/* Cammina Mappe/ e restituisce le POSIZIONI dei vault (cartelle con index.yaml):
-   { vaultPath, folderName, classDir, discDir }. Nessuna lettura dell'index:
-   solo la geometria delle cartelle. La usano get-all-vaults e la risoluzione
-   per nome (open-vault-folder / zip-vault-to-materials).
-   ⚠️ Il livello di cartella È il dato: la classe si deduce dalla POSIZIONE.
-   - Livello 1: cartella CON index.yaml = vault piatto (comportamento storico,
-     i vault preesistenti restano leggibili) → classDir assente.
-   - Livello 2: contenitore SENZA index.yaml = classe → i figli con index.yaml
-     hanno classDir = nome del contenitore. «Generico» (15/8 sera) è il
-     contenitore dei vault SENZA classe: nome riservato in FilesCore.GENERICO,
-     che qui si RITRADUCE in classDir null — così un vault in Mappe/Generico/
-     esce con la stessa shape di un vault piatto e Generico non diventa una
-     classe fantasma nei chip e nei filtri.
-   - Livello 3 (29/7): cartella DISCIPLINA dentro la classe. Solo qui — oltre
-     non si scende, così una cartella spuria non fa esplodere la scansione.
-     Sotto Generico NON ci sono sottocartelle di materia: una cartella senza
-     index.yaml lì è spuria, non una disciplina — non si scende.
-   0104 (ADR 0023): la stessa camminata vale per Classi/ (la base dei progetti
-   della struttura nuova): «Credenziali» si salta (VAULT_CONTAINER_EXCLUDE),
-   «Senza classe» dà classDir null e HA il livello materia. */
-function walkMappe(saveDir) {
-    const out = [];
-    const EXCLUDE = (FilesCore && FilesCore.VAULT_CONTAINER_EXCLUDE) || [];
-    let top; try { top = fs.readdirSync(saveDir); } catch (e) { return out; }
-    top.forEach(f => {
-        const p = path.join(saveDir, f);
-        let st; try { st = fs.statSync(p); } catch (e) { return; }
-        if (!st.isDirectory() || EXCLUDE.indexOf(f) >= 0) return;
-        if (fs.existsSync(path.join(p, 'index.yaml'))) {
-            out.push({ vaultPath: p, folderName: f, classDir: null, discDir: null });
-            return;
-        }
-        const classDir = FilesCore.classDirDaCartella(f);   // null per Generico
-        let children; try { children = fs.readdirSync(p); } catch (e) { return; }
-        children.forEach(c => {
-            const cp = path.join(p, c);
-            let cst; try { cst = fs.statSync(cp); } catch (e) { return; }
-            if (!cst.isDirectory()) return;
-            if (fs.existsSync(path.join(cp, 'index.yaml'))) {
-                out.push({ vaultPath: cp, folderName: c, classDir: classDir, discDir: null });
-                return;
-            }
-            // sotto Generico non c'è il livello materia; sotto «Senza classe» sì (0104, N4)
-            if (!classDir && f !== FilesCore.SENZA_CLASSE) return;
-            let gchildren; try { gchildren = fs.readdirSync(cp); } catch (e) { return; }
-            gchildren.forEach(g => {
-                const gp = path.join(cp, g);
-                let gst; try { gst = fs.statSync(gp); } catch (e) { return; }
-                if (!gst.isDirectory() || !fs.existsSync(path.join(gp, 'index.yaml'))) return;
-                out.push({ vaultPath: gp, folderName: g, classDir: classDir, discDir: c });
-            });
-        });
-    });
-    return out;
-}
-
+// L'indice annuale è l'unico inventario dei progetti, anche dopo un cambio di radice.
 ipcMain.handle('get-all-vaults', async () => {
-    try {
-        const saveDir = mapsBaseDir();   // 010 (0104: Classi/ con la struttura nuova)
-
-        // Legge un vault (cartella con index.yaml). classDir = basename del contenitore
-        // di classe se annidato (011), assente per i vault flat E per quelli in
-        // Generico (walkMappe ritraduce). Shape INVARIATA.
-        function readVaultInfo(vaultPath, folderName, classDir, discDir) {
-            const indexPath = path.join(vaultPath, 'index.yaml');
-            if (!fs.existsSync(indexPath)) return null;
-            const vaultInfo = { folderName: folderName, fullPath: vaultPath };
-            if (classDir) vaultInfo.classDir = classDir;
-            if (discDir) vaultInfo.discDir = discDir;   // 29/7: livello disciplina dentro la classe
-            try {
-                const parsed = yaml.load(fs.readFileSync(indexPath, 'utf-8')) || {};
-                vaultInfo.extractionMode = parsed.extractionMode || 'mindmap';
-                vaultInfo.rootNodeLabel  = parsed.rootNodeLabel  || folderName;
-                vaultInfo.dossier        = !!parsed.dossier;
-                /* dichiarate dal vault: servono ai vault arrivati da fuori, che
-                   non stanno dentro le cartelle classe/materia (9/8) */
-                vaultInfo.classeDichiarata  = parsed.classe  || '';
-                vaultInfo.materiaDichiarata = parsed.materia || '';
-                vaultInfo.lastUpdated    = parsed.lastUpdated    || '';
-                // 0061 (ADR 0013): l'id del progetto, solo nella forma che l'app conia
-                if (FilesCore.idProgettoValido(parsed.projectId)) vaultInfo.projectId = parsed.projectId;
-                /* 0093 (D): i giri della generazione, dai consumi che il vault tiene. Le
-                   chiamate della MAPPA nel registro hanno `projectId` vuoto (il progetto
-                   nasce dopo): «Consumi AI» le lega a questa cartella per giro
-                   (mappai-usage-core.js, vaultProjects). Campo in più, solo se ce ne sono. */
-                const cr = parsed.generationUsage && Array.isArray(parsed.generationUsage.costRecords)
-                    ? parsed.generationUsage.costRecords : [];
-                const giri = Array.from(new Set(cr.map(r => r && r.runId ? String(r.runId) : '').filter(Boolean)));
-                if (giri.length) vaultInfo.runIds = giri;
-                if (parsed.userProfile) {
-                    vaultInfo.nickname = parsed.userProfile.nickname;
-                    vaultInfo.age      = parsed.userProfile.age;
-                }
-            } catch (e) {
-                console.warn(`[MappAI] Errore parsing index.yaml in ${folderName}:`, e.message);
-                // Fallback legacy riga-per-riga
-                const indexContent = fs.readFileSync(indexPath, 'utf-8');
-                indexContent.split('\n').forEach(line => {
-                    if (line.startsWith('extractionMode:')) vaultInfo.extractionMode = line.split(':')[1].trim();
-                    if (line.startsWith('rootNodeLabel:'))  vaultInfo.rootNodeLabel  = line.substring(line.indexOf(':') + 1).trim();
-                    if (line.startsWith('lastUpdated:'))    vaultInfo.lastUpdated    = line.split('lastUpdated:')[1].trim();
-                    // 0061: solo in colonna 0 — le chiavi `projectId` annidate nei consumi non sono l'identità
-                    if (line.startsWith('projectId:')) {
-                        const pid = line.substring(line.indexOf(':') + 1).trim().replace(/^["']|["']$/g, '');
-                        if (FilesCore.idProgettoValido(pid)) vaultInfo.projectId = pid;
-                    }
-                    if (line.startsWith('userProfile:')) {
-                        try { const p = JSON.parse(line.substring(line.indexOf(':') + 1).trim()); vaultInfo.nickname = p.nickname; vaultInfo.age = p.age; } catch(_){}
-                    }
-                });
-            }
-            return vaultInfo;
-        }
-
-        /* I progetti degli allievi (0104, N4-N5): tre forme, tutte lette.
-             Allievi/<nome>/<progetto>               (nuova, senza materia)
-             Allievi/<nome>/<materia>/<progetto>     (nuova, con la materia: discDir)
-             Allievi/<nome>/Mappe/<progetto>         (di prima: si legge finché non si sposta)
-           Una cartella «Mappe» CON index.yaml è un progetto che si chiama così, non il
-           contenitore di prima. → [{ vaultPath, folderName, studentDir, discDir }] */
-        function walkAllievi(stuBase) {
-            const out = [];
-            const cartelle = d => { try { return fs.readdirSync(d).filter(n => { try { return fs.statSync(path.join(d, n)).isDirectory(); } catch (e) { return false; } }); } catch (e) { return []; } };
-            const progetto = d => fs.existsSync(path.join(d, 'index.yaml'));
-            cartelle(stuBase).forEach(nome => {
-                const dir = path.join(stuBase, nome);
-                cartelle(dir).forEach(c => {
-                    const cp = path.join(dir, c);
-                    if (progetto(cp)) { out.push({ vaultPath: cp, folderName: c, studentDir: nome, discDir: null }); return; }
-                    const vecchia = c === FilesCore.SUB.maps;
-                    cartelle(cp).forEach(g => {
-                        const gp = path.join(cp, g);
-                        if (progetto(gp)) out.push({ vaultPath: gp, folderName: g, studentDir: nome, discDir: vecchia ? null : c });
-                    });
-                });
-            });
-            return out;
-        }
-
-        const vaults = [];
-        /* 0104: le due basi dei progetti, Classi/ (struttura nuova) e Mappe/ (di
-           prima), stanno una accanto all'altra e si leggono SEMPRE tutte e due,
-           qualunque sia quella attiva: un progetto rimasto in Mappe/ (spostamento
-           non riuscito) o nato in Classi/ prima di un ritorno indietro (gate del
-           16/10) non sparisce. */
-        const basiProgetti = [saveDir];
-        const fratella = path.basename(saveDir) === FilesCore.SUB.classes ? FilesCore.SUB.maps
-            : path.basename(saveDir) === FilesCore.SUB.maps ? FilesCore.SUB.classes : null;
-        if (fratella) basiProgetti.push(path.join(path.dirname(saveDir), fratella));
-        basiProgetti.forEach(b => walkMappe(b).forEach(v => {
-            const vi = readVaultInfo(v.vaultPath, v.folderName, v.classDir, v.discDir);
-            if (vi) vaults.push(vi);
-        }));
-
-        /* Le mappe fatte per un ALLIEVO (2/8) stanno nella cartella dell'allievo,
-           fuori dalla base delle classi: se non le si scandisce qui, esistono su
-           disco ma per l'app non esistono — non comparirebbero né nella console
-           né in INSEGNA. Portano `studentDir`, che è il loro contenitore: chi legge
-           distingue così una mappa di classe da una personale. 0104: le tre forme
-           di `walkAllievi`, e `discDir` quando c'è la materia. */
-        walkAllievi(studentsBaseDir()).forEach(v => {
-            const vi = readVaultInfo(v.vaultPath, v.folderName, null, v.discDir);
-            if (vi) { vi.studentDir = v.studentDir; vaults.push(vi); }
-        });
-
-        // Sort by lastUpdated desc
-        return vaults.sort((a, b) => new Date(b.lastUpdated) - new Date(a.lastUpdated));
-    } catch (err) {
-        console.error("Errore get-all-vaults:", err);
-        return [];
-    }
+    return inventarioAnnuale();
 });
 
-// Restituisce l'elenco di cartelle vault che EFFETTIVAMENTE ESISTONO
-// (per ripulire progetti stale da localStorage)
-ipcMain.handle('get-valid-vault-folders', async (event) => {
-    try {
-        const vaultBaseDir = mapsBaseDir();   // 010
-        if (!fs.existsSync(vaultBaseDir)) return [];
-
-        const folders = fs.readdirSync(vaultBaseDir).filter(f => {
-            return fs.statSync(path.join(vaultBaseDir, f)).isDirectory();
-        });
-
-        return folders; // Ritorna nomi delle cartelle che esistono
-    } catch (err) {
-        console.warn('[MappAI] Errore get-valid-vault-folders:', err);
-        return [];
-    }
+ipcMain.handle('get-valid-vault-folders', async () => {
+    return { projects: inventarioAnnuale() };
 });
 
+// ADR 0040. Il renderer conosce le schede locali, ma non sceglie percorsi.
+// Rileggi il registro e gli indici: un'altra finestra può averli già aggiornati.
+ipcMain.handle('associa-progetti-allievi', (_evento, proposte) => {
+    if (!Array.isArray(proposte)) throw new Error('Associazioni non valide');
+    const richieste = new Map(), perNome = new Map(), perId = new Map();
+    for (const p of proposte) {
+        if (!FilesCore.idProgettoValido(p?.projectId) || !FilesCore.idProfiloValido(p.profiloId) ||
+            typeof p.nome !== 'string' || !p.nome.trim() || richieste.has(p.projectId))
+            throw new Error('Associazione non valida');
+        const nome = p.nome.trim().toLowerCase();
+        if ((perNome.has(nome) && perNome.get(nome) !== p.profiloId) ||
+            (perId.has(p.profiloId) && perId.get(p.profiloId) !== p.nome))
+            throw new Error('Associazione ambigua');
+        richieste.set(p.projectId,p);
+        perNome.set(nome,p.profiloId);
+        perId.set(p.profiloId,p.nome);
+    }
+    const esclusi = new Set((registroProgetti().archivedClasses || []).flatMap(c => c.projectIds || []));
+    let aggiornati = 0, errori = 0;
+    for (const v of inventarioAnnuale()) {
+        const proposta = richieste.get(v.projectId);
+        if (!proposta || esclusi.has(v.projectId) || copieInCorso.has(v.fullPath) || v.progetto.tipo !== 'allievo' ||
+            v.progetto.profiloId || v.progetto.destinatario !== proposta.nome) continue;
+        try {
+            const file = path.join(v.fullPath, 'index.yaml'), st = fs.lstatSync(file);
+            if (!st.isFile() || st.nlink !== 1) continue;
+            const doc = leggiIndiceProgetto(v.fullPath);
+            const p = FilesCore.progettoDaIndice(doc, v.progetto.anno);
+            if (doc.projectId !== v.projectId || p.tipo !== 'allievo' || p.profiloId ||
+                p.profiloIncerto || p.destinatario !== proposta.nome) continue;
+            // Mantieni tutti gli altri campi e l'ordine dei progetti recenti.
+            doc.progetto = { ...doc.progetto, profiloId:proposta.profiloId };
+            if (doc.userProfile?.nickname === proposta.nome) doc.userProfile.profiloId = proposta.profiloId;
+            scriviAtomico(file, yaml.dump(doc, { lineWidth:-1 }));
+            fs.utimesSync(file, st.atime, st.mtime);
+            aggiornati++;
+        } catch (e) { errori++; }
+    }
+    return { aggiornati, errori };
+});
+
+// Contano anche le cartelle non indicizzate e quelle archiviate. Verifica
+// nuovamente la posizione al salvataggio, dopo la conferma del docente.
+ipcMain.handle('destinazione-progetto', (_event, { progetto, origine }) => {
+    verificaDestinatario(progetto);
+    if (origine && !progettoGestito(origine)) throw new Error('Origine non disponibile.');
+    const folderPath = destinazioneAnnuale(progetto,origine);
+    return { progetto, folderPath, folderName:path.basename(folderPath) };
+});
 ipcMain.handle('pick-folder', async () => {
     const { dialog } = require('electron');
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -3874,6 +4745,7 @@ async function _copiaInCartella(src, dest, projectId) {
         for (const voce of fs.readdirSync(src)) {
             await fs.promises.cp(path.join(src, voce), path.join(dest, voce), { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
         }
+        if (typeof verificaAlbero === 'function') verificaAlbero(dest);
         const ip = path.join(dest, 'index.yaml');
         const pp = path.join(dest, 'pipeline.json');
         const leggiMan = () => {
@@ -3947,51 +4819,195 @@ async function copiaVaultInterna(o, dove) {
     return Object.assign(r, { folderName: libero.nome, suffisso: libero.suffisso });
 }
 
+function sorgenteImportazione(src) {
+    if (!src || !radiciScelte.has(src)) throw new Error('Seleziona la cartella da importare.');
+    const base = preparaProgetti();
+    if (dentroDi(base,[src])) throw new Error('dentro-se-stessa');
+    const indice = leggiIndiceProgetto(cartellaReale(src));
+    const dentro = dentroDi(src,[base]) && !!indice.progetto;
+    if (dentro) return { ok:true, projectsBaseDir:base, dentro:true };
+    return { ok:true, projectsBaseDir:base, haIndice:true, nome:path.basename(src),
+        indice:{ projectId:indice.projectId, classe:indice.classe, materia:indice.materia,
+            rootNodeLabel:indice.rootNodeLabel, dossier:indice.dossier, progetto:indice.progetto },
+        riservati:[...riservaIdentita()].map(projectId => ({projectId})), impronta:verificaAlbero(src,true) };
+}
+
+// Prima di pubblicare la copia, controllare i riferimenti locali che
+// l'app stessa salva. Un link web o un'immagine incorporata non è un file.
+function verificaAllegati(dir) {
+    function presente(ref) {
+        const rel = FilesCore.sanitizeVaultRelPath(ref);
+        if (!rel || !/^(Allegati|Fonti)\//.test(rel) ||
+            !fs.lstatSync(path.join(dir,rel),{throwIfNoEntry:false})?.isFile())
+            throw new Error('Allegato mancante o non valido: ' + ref);
+    }
+    const indice = path.join(dir,'Fonti','fonti.json');
+    if (fs.existsSync(indice)) {
+        const {fonti} = JSON.parse(fs.readFileSync(indice,'utf8'));
+        if (!Array.isArray(fonti)) throw new Error('Indice delle fonti non valido.');
+        for (const f of fonti) for (const ref of [f.vaultRel,f.testoRel,f.pdfRel]) if (ref) presente(ref);
+    }
+    for (const file of _vaultWalkMd(path.join(dir,'Nodi'))) {
+        const md = fs.readFileSync(file,'utf8');
+        const fm = md.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
+        if (!fm || !_fmDellApp(fm)) continue;
+        const immagini = fm.match(/^images:\s*(\[.*\])\s*$/m);
+        if (!immagini) continue;
+        for (const ref of yaml.load(immagini[1])) {
+            if (ref && !/^(https?:|data:image\/)/i.test(ref)) presente(ref.replace(/^\.\.\/Allegati\//,'Allegati/'));
+        }
+    }
+}
+
+function riparaDocumenti(dir, originale, finale) {
+    const man = path.join(dir,'pipeline.json');
+    const prima = fs.existsSync(man) ? JSON.parse(fs.readFileSync(man,'utf8')) : null;
+    const percorsi = require('./public/js/mappai-import-vault-core.js').vecchiDelManifesto(prima, originale);
+    function visita(d) {
+        for (const voce of fs.readdirSync(d,{withFileTypes:true})) {
+            const f = path.join(d,voce.name);
+            if (voce.isDirectory()) { visita(f); continue; }
+            if (!voce.isFile() || !/\.json$/i.test(voce.name)) continue;
+            const testo = fs.readFileSync(f,'utf8');
+            let doc;
+            try { doc = JSON.parse(testo); }
+            catch (e) {
+                if (f === man || percorsi.some(v => testo.includes(v))) throw e;
+                continue;
+            }
+            let cambi = 0;
+            for (const vecchio of percorsi) {
+                const r = NomeCartellaCore.riparaPercorsi(doc,finale,vecchio);
+                doc = r.manifest;
+                cambi += r.cambiati;
+            }
+            if (cambi) scriviAtomico(f,JSON.stringify(doc,null,2));
+        }
+    }
+    visita(dir);
+}
+
+async function copiaAnnuale(o, esterna) {
+    const { src, progetto, projectId } = o;
+    if (copieInCorso.has(src)) throw new Error('Copia già in corso');
+    const base = preparaProgetti();
+    const originale = esterna ? sorgenteImportazione(src) : progettoGestito(src,o.sourceId);
+    if (!originale || originale.dentro || (esterna ? originale.impronta !== o.impronta : !o.sourceId || archiviato(o.sourceId)))
+        throw new Error('Sorgente cambiata o già gestita');
+    verificaDestinatario(progetto);
+    verificaNuovoId(projectId);
+    const dest = destinazioneAnnuale(progetto);
+    if (path.basename(dest) !== o.nome || dentroDi(dest,[src])) throw new Error('Destinazione cambiata.');
+    const impronta = esterna ? o.impronta : verificaAlbero(src,true);
+    const tmp = fs.mkdtempSync(path.join(base,'.importa-'));
+    copieInCorso.add(src);
+    try {
+        const pronto = path.join(tmp,'vault');
+        const copia = await _copiaInCartella(src,pronto,projectId);
+        if (!copia.ok) throw new Error(copia.error);
+        verificaAlbero(pronto);
+        verificaAllegati(pronto);
+        riparaDocumenti(pronto,src,dest);
+        scriviDestinazione(pronto,progetto,projectId,o.dichiara?.userProfile);
+        if (base !== preparaProgetti() || (!esterna && archiviato(o.sourceId)) || verificaAlbero(src,true) !== impronta ||
+            destinazioneAnnuale(progetto) !== dest) throw new Error('Copia cambiata durante la verifica.');
+        verificaNuovoId(projectId);
+        verificaDestinatario(progetto);
+        pubblicaProgetto(pronto,dest);
+        if (esterna) radiciScelte.delete(src);
+        return { ...copia, folderName:path.basename(dest), folderPath:dest, projectId };
+    } finally {
+        copieInCorso.delete(src);
+        fs.rmSync(tmp,{recursive:true,force:true});
+    }
+}
+
+// Una rinomina atomica sullo stesso volume. Il promemoria relativo consente
+// di completare la riscrittura dei riferimenti anche dopo un'interruzione.
+function completaSpostamento(base) {
+    const file = path.join(base,'.spostamento.json');
+    const stat = fs.lstatSync(file,{throwIfNoEntry:false});
+    if (!stat) return;
+    if (!stat.isFile()) throw new Error('Spostamento da verificare.');
+    const { da, a, id, progetto } = JSON.parse(fs.readFileSync(file,'utf8'));
+    if (!FilesCore.idProgettoValido(id) || [da,a].some(r => r.split('/').length !== 2 ||
+        FilesCore.annoProgetto(r.split('/')[0]) !== r.split('/')[0])) throw new Error('Spostamento non valido.');
+    const src = percorsoRiuso(base,da), dest = percorsoRiuso(base,a);
+    FilesCore.verificaProgetto(progetto,a.split('/')[0]);
+    if (fs.existsSync(src) && !fs.existsSync(dest)) {
+        if (leggiIndiceProgetto(src).projectId !== id) throw new Error('Sorgente cambiata.');
+        fs.rmSync(file); // solo il promemoria dell’app, interruzione prima del rename
+        return;
+    }
+    if (src !== dest && fs.existsSync(src) && !stessaCartella(src,dest)) throw new Error('Destinazione occupata.');
+    verificaAlbero(dest);
+    const indice = leggiIndiceProgetto(dest);
+    if (indice.projectId !== id) throw new Error('Identità cambiata.');
+    riparaDocumenti(dest,src,dest);
+    scriviDestinazione(dest,progetto,id,indice.userProfile);
+    fs.rmSync(file);
+}
+
+function spostaAnnuale(src, id, opts) {
+    const base = preparaProgetti();
+    completaSpostamento(base);
+    const v = progettoGestito(src,id);
+    if (!id || !v || archiviato(id) || copieInCorso.has(src)) throw new Error('Progetto non disponibile.');
+    const p = opts.progetto || { ...v.progetto, titolo:String(opts.titolo || '').trim() };
+    verificaDestinatario(p);
+    verificaAlbero(src);
+    const dest = destinazioneAnnuale(p,src);
+    if (opts.nome && opts.nome !== path.basename(dest)) throw new Error('Destinazione cambiata.');
+    const rel = d => path.relative(base,d).split(path.sep).join('/');
+    cartellaReale(path.dirname(dest),true);
+    if (fs.existsSync(dest) && !stessaCartella(src,dest)) throw new Error('Destinazione occupata.');
+    scriviAtomico(path.join(base,'.spostamento.json'), JSON.stringify({ da:rel(src), a:rel(dest), id, progetto:p }));
+    if (src !== dest) fs.renameSync(src,dest);
+    completaSpostamento(base);
+    _cartelleRinominate.set(path.resolve(src),{ nuovo:dest, ids:[id] });
+    return { success:true, fullPath:dest, folderName:path.basename(dest), projectId:id, progetto:p,
+        classDir:p.classDir || null, discDir:FilesCore.disciplineFolder(p.materia) || null,
+        moved:dest !== src, suffisso:path.basename(dest) !== FilesCore.nomeProgetto(p) };
+}
+
 ipcMain.handle('import-vault-info', async (event, data) => {
-    try { return importaVaultInfo(data && data.src, { maps: mapsBaseDir(), students: studentsBaseDir() }); }
+    try { return sorgenteImportazione(data?.src); }
     catch (e) { return { ok: false, error: e.message }; }
 });
 
 ipcMain.handle('import-vault-copy', async (event, data) => {
-    try { return await importaVaultCopia(data, { maps: mapsBaseDir(), students: studentsBaseDir() }); }
+    try { return await copiaAnnuale(data,true); }
     catch (e) { return { ok: false, error: e.message }; }
 });
 
 // 0124 (ADR 0025): «Copia…» dal menu della briciola
 ipcMain.handle('vault-copy', async (event, data) => {
-    try { return await copiaVaultInterna(data, { maps: mapsBaseDir(), students: studentsBaseDir() }); }
+    try { return await copiaAnnuale(data,false); }
     catch (e) { return { ok: false, error: e.message }; }
 });
 
 // IPC Handler to open the specific folder in macOS Finder
 ipcMain.handle('open-save-folder', async () => {
-    const saveDir = mapsBaseDir();   // 010
-    if (!fs.existsSync(saveDir)) {
-        fs.mkdirSync(saveDir, { recursive: true });
-    }
+    const saveDir = preparaProgetti();
     shell.openPath(saveDir);
 });
 
 // ── Apri la cartella vault di una mappa nel Finder (sezione Progetti, Insegna 19/7) ──
-/* Cartella di un vault dato il solo NOME (open-vault-folder, zip-vault-to-materials).
-   Storicamente si guardava solo Mappe/<nome> (piatto). Dal 15/8 sera i vault
-   senza classe stanno in Mappe/Generico/, quindi il piatto da solo non li
-   troverebbe più: prima il piatto (vault preesistenti), poi la stessa
-   camminata di get-all-vaults (Generico, classe, classe/materia). Vince il
-   primo che esiste. Solo I/O: il nesting resta di FilesCore. */
+// Finder e condivisione usano l'ID. Il solo nome vale se univoco fra tutti gli anni.
+function cercaAnnuale(nome, id) {
+    const lista = inventarioAnnuale().filter(v => id ? v.projectId === id : v.folderName === nome);
+    return lista.length === 1 ? lista[0] : null;
+}
 function findVaultDirByName(safe) {
-    const base = mapsBaseDir();
-    const flat = path.join(base, safe);
-    if (fs.existsSync(path.join(flat, 'index.yaml'))) return flat;
-    const hit = walkMappe(base).find(v => v.folderName === safe);
-    return hit ? hit.vaultPath : null;
+    const v = cercaAnnuale(safe, FilesCore.idProgettoValido(safe) ? safe : null);
+    return v && !v.studentDir ? v.fullPath : null;
 }
 
-ipcMain.handle('open-vault-folder', async (event, { vaultName } = {}) => {
+ipcMain.handle('open-vault-folder', async (event, { vaultName, projectId } = {}) => {
     try {
         const safe = path.basename(String(vaultName || ''));
         if (!safe || safe === '.' || safe === '..') return { success: false, error: 'nome-non-valido' };
-        const dir = findVaultDirByName(safe);
+        const dir = cercaAnnuale(safe, projectId)?.fullPath;
         if (!dir) return { success: false, error: 'cartella-non-trovata' };
         await shell.openPath(dir);
         return { success: true, dir };
@@ -4001,16 +5017,18 @@ ipcMain.handle('open-vault-folder', async (event, { vaultName } = {}) => {
 // ── Zip della cartella vault → cartella materiali attiva (condivisione QR, 19/7) ──
 // Richiede il server Materiali attivo (liveMatInfo). jszip è dipendenza transitiva
 // di docx/mammoth (produzione) → presente anche nell'app pacchettizzata.
-ipcMain.handle('zip-vault-to-materials', async (event, { vaultName } = {}) => {
+ipcMain.handle('zip-vault-to-materials', async (event, { vaultName, projectId } = {}) => {
     try {
         if (!liveMatInfo) return { success: false, error: 'nessun server materiali attivo' };
         const safe = path.basename(String(vaultName || ''));
         if (!safe || safe === '.' || safe === '..') return { success: false, error: 'nome-non-valido' };
-        const srcDir = findVaultDirByName(safe);
+        const hit = cercaAnnuale(safe, projectId);
+        const srcDir = hit && !hit.studentDir && !archiviato(hit.projectId) && hit.fullPath;
         if (!srcDir) return { success: false, error: 'cartella-non-trovata' };
+        verificaAlbero(srcDir);
         const JSZip = require('jszip');
         const zip = new JSZip();
-        const root = zip.folder(safe);
+        const root = zip.folder(hit.folderName);
         /* ⚠️ SOLO l'elenco chiuso dello studente (17/9): lo zip portava TUTTO il vault —
            Studio Attivo (padronanza), Consegne/<classe-numero> degli allievi, chat,
            pipeline — a chiunque inquadrasse il QR. Ora passa la stessa regola del
@@ -4027,18 +5045,17 @@ ipcMain.handle('zip-vault-to-materials', async (event, { vaultName } = {}) => {
         };
         addDir(srcDir, '');
         const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-        const fileName = safe.replace(/[^a-zA-Z0-9._-]+/g, '_') + '.zip';
+        const fileName = hit.projectId + '.zip';
         fs.writeFileSync(path.join(liveMatInfo.filesDir, fileName), buf);
         /* e lo stesso vault ESPOSTO per manifest, per l'app studente (7/9): lo zip resta
            per il telefono, il QR è lo stesso file (origine + token) */
         let vault = null;
         if (liveMatSrv && liveMatSrv.esponiVault) {
-            const hit = walkMappe(mapsBaseDir()).find(v => v.vaultPath === srcDir) || {};
             let root = safe;
             try { root = (yaml.load(fs.readFileSync(path.join(srcDir, 'index.yaml'), 'utf-8')) || {}).rootNodeLabel || safe; } catch (e) { }
-            try { vault = liveMatSrv.esponiVault({ nome: safe, dir: srcDir, classe: hit.classDir || null, materia: hit.discDir || null, rootNodeLabel: root }); } catch (e) { console.warn('esponiVault:', e.message); }
+            try { vault = liveMatSrv.esponiVault({ nome: hit.projectId, dir: srcDir, classe: hit.classDir || null, materia: hit.discDir || null, rootNodeLabel: root }); } catch (e) { console.warn('esponiVault:', e.message); }
         }
-        return { success: true, file: fileName, files: liveMatSrv ? liveMatSrv.state().files : [], vault: vault ? { n: vault.files.length, totale: vault.totale } : null };
+        return { success: true, vaultKey:hit.projectId, file: fileName, files: liveMatSrv ? liveMatSrv.state().files : [], vault: vault ? { n: vault.files.length, totale: vault.totale } : null };
     } catch (err) { console.error('zip-vault-to-materials:', err); return { success: false, error: err.message }; }
 });
 
@@ -4090,9 +5107,9 @@ ipcMain.handle('files-root-get', async () => {
         filesRoot: s.filesRoot || null,
         rootDir: filesOrganized() ? mappaiRootDir() : null,
         documentsDir: documentsDir(),
-        mapsBaseDir: mapsBaseDir(),  // 011: base per la pipeline (costruzione folderPath)
+        mapsBaseDir: mapsBaseDir(), projectsBaseDir: mapsBaseDir(),
         studentsBaseDir: studentsBaseDir(),   // 2/8: le mappe di un profilo allievo stanno qui
-        struttura: strutturaV2() ? 2 : 1      // 0104: 2 = Allievi, Classi, Sistema
+        struttura: 3
     };
 });
 
@@ -4108,40 +5125,8 @@ ipcMain.handle('files-root-choose', async () => {
     return { canceled: false, filesRoot: result.filePaths[0] };
 });
 
-// Descrive le cartelle storiche presenti in ~/Documents (per il piano migrazione).
-function scanLegacyOnDisk() {
-    const out = [];
-    FilesCore.LEGACY.forEach(L => {
-        const base = path.join(documentsDir(), L.old);
-        if (!fs.existsSync(base)) return;
-        let entries = [];
-        try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch (e) { return; }
-        const children = entries.filter(e => e.isDirectory() || e.isFile()).map(e => {
-            const child = { folder: e.name };
-            if (L.kind === 'sessions' && e.isDirectory()) {
-                // legge la classe dalla session.json per il bucketing per-classe
-                try {
-                    const sj = JSON.parse(fs.readFileSync(path.join(base, e.name, 'session.json'), 'utf8'));
-                    const s = (sj && sj.session) || sj || {};
-                    child.className = s.className || '';
-                } catch (e2) { child.className = ''; }
-            }
-            return child;
-        });
-        out.push({ old: L.old, sub: L.sub, kind: L.kind, children });
-    });
-    return out;
-}
-
-// Anteprima del piano: quante cartelle si spostano, per tipo (per la conferma UI).
 ipcMain.handle('files-migrate-preview', async () => {
-    try {
-        const legacy = scanLegacyOnDisk();
-        const plan = FilesCore.planMigration(legacy);
-        const byType = legacy.map(L => ({ from: L.old, to: FilesCore.SUB[L.sub], count: (L.children || []).length }))
-            .filter(x => x.count > 0);
-        return { success: true, total: plan.moves.length, byType };
-    } catch (err) { return { success: false, error: err.message }; }
+    return { success: true, total: 0, byType: [] };
 });
 
 // Sposta una cartella (rename atomico; fallback copia+cancella se cross-device).
@@ -4160,8 +5145,7 @@ function moveDirSafe(from, to) {
     return 'moved';
 }
 
-// Setup: crea "MappAI - file" + sottocartelle, (opzionale) migra i dati storici,
-// poi attiva la feature. Ritorna la mappa vault old→new per riparare i path in localStorage.
+// La scelta della radice non sposta nessun progetto (ADR 0039).
 ipcMain.handle('files-setup', async (event, opts) => {
     try {
         const o = opts || {};
@@ -4171,50 +5155,7 @@ ipcMain.handle('files-setup', async (event, opts) => {
         /* 0123 lotto 4: la posizione è quella scelta col dialogo (`files-root-choose`
            registra la sua «MappAI - file»), Documenti o quella già salvata */
         if (!dentroRadici(root)) return { success: false, error: 'posizione-non-valida' };
-        fs.mkdirSync(root, { recursive: true });
-        Object.keys(FilesCore.SUB).forEach(k => fs.mkdirSync(path.join(root, FilesCore.SUB[k]), { recursive: true }));
-
-        let moved = 0, skipped = 0; const vaultMap = {}; const log = [];
-        if (o.migrate) {
-            const legacy = scanLegacyOnDisk();
-            const plan = FilesCore.planMigration(legacy);
-            plan.dirs.forEach(segs => fs.mkdirSync(path.join(root, ...segs), { recursive: true }));
-            plan.moves.forEach(m => {
-                const from = path.join(documentsDir(), ...m.from);
-                const to = path.join(root, ...m.to);
-                if (!fs.existsSync(from)) return;
-                try {
-                    const r = moveDirSafe(from, to);
-                    if (r === 'moved') { moved++; log.push({ from, to }); if (m.to[0] === FilesCore.SUB.maps) vaultMap[from] = to; }
-                    else skipped++;
-                } catch (e) { log.push({ from, to, error: e.message }); }
-            });
-            // rimuove le cartelle storiche ora vuote
-            FilesCore.LEGACY.forEach(L => {
-                const base = path.join(documentsDir(), L.old);
-                try { if (fs.existsSync(base) && fs.readdirSync(base).length === 0) fs.rmdirSync(base); } catch (e) { }
-            });
-            try { fs.writeFileSync(path.join(root, 'migrazione-log.json'), JSON.stringify({ date: Date.now(), moved, skipped, log }, null, 2)); } catch (e) { }
-        }
-
-        /* 0123 lotto 4 (0032 punto 4): con uno spostamento fallito la cartella resta
-           intera al suo posto (moveDirSafe toglie la copia parziale). «Organizzato» si
-           scrive lo stesso: NON scriverlo nasconderebbe le cartelle già spostate (le
-           basi tornerebbero a Documenti) mentre la mappa aperta salverebbe una copia
-           nel posto vecchio. Le non spostate si dicono (`falliti`, e il registro). */
-        const falliti = log.filter(x => x.error).length;
-        writeSettings({ filesRoot: filesRoot, filesOrganized: true });
-        /* 0104 (N6): chi fa il setup adesso riceve subito la struttura nuova —
-           prima la 010 (qui sopra), poi la riorganizzazione. vaultMap segue i
-           progetti fino alla cartella finale. */
-        try {
-            const esito = riorganizzaStruttura();
-            const coppie = (esito && esito.giro ? esito.giro.fatti : []).filter(s => s.tipo === 'progetto')
-                .map(s => ({ da: path.join(root, ...s.da), a: path.join(root, ...s.a) }));
-            Object.keys(vaultMap).forEach(k => { const n = RiordinoCore.riparaDir(vaultMap[k], coppie); if (n) vaultMap[k] = n; });
-        } catch (e) { console.warn('[files] riorganizzazione dopo il setup:', e.message); }
-        initDefaultVaultFolder(); // assicura il vault demo in Mappe se vuoto
-        return { success: true, rootDir: root, moved, skipped, vaultMap, falliti };
+        return configuraProgetti(filesRoot);
     } catch (err) {
         console.error('[files] files-setup', err);
         return { success: false, error: err.message };
@@ -4222,87 +5163,6 @@ ipcMain.handle('files-setup', async (event, opts) => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════
-// 0104 (ADR 0023) — LA RIORGANIZZAZIONE DELLA BETA.8
-// «MappAI - file» passa a Allievi, Classi, Sistema. Il piano lo decide il core
-// (mappai-riordino-core.js); qui solo I/O: descrivere il disco, spostare con
-// `renameSync` (stesso disco, atomico; su un altro disco il pezzo resta dov'è),
-// riparare `pipeline.json` e i `vault.json` delle sessioni, scrivere il registro.
-// Gira una volta al primo avvio della beta.8, prima della finestra (eccezione
-// dichiarata all'ADR 0018), e di nuovo agli avvii dopo se qualcosa è rimasto.
-// Niente si cancella: si tolgono solo cartelle rimaste vuote (invariante 13).
-// ══════════════════════════════════════════════════════════════════════════
-function _vociDi(dir) {
-    try { return fs.readdirSync(dir, { withFileTypes: true }).map(e => ({ nome: e.name, dir: e.isDirectory() })); }
-    catch (e) { return []; }
-}
-function _haIndice(dir) { return fs.existsSync(path.join(dir, 'index.yaml')); }
-/* materia e projectId dichiarati in index.yaml, solo in colonna 0 (le chiavi
-   annidate dei consumi non sono l'identità, 0061) */
-function _leggiIndice(dir) {
-    const out = { materia: '', projectId: null };
-    try {
-        fs.readFileSync(path.join(dir, 'index.yaml'), 'utf8').split('\n').forEach(riga => {
-            const m = /^(materia|projectId):\s*(.*?)\s*$/.exec(riga);
-            if (!m) return;
-            const v = m[2].replace(/^["']|["']$/g, '');
-            if (m[1] === 'materia' && !out.materia) out.materia = v;
-            if (m[1] === 'projectId' && FilesCore.idProgettoValido(v)) out.projectId = v;
-        });
-    } catch (e) { }
-    return out;
-}
-// La descrizione del disco che il core vuole (vedi la testa di mappai-riordino-core.js).
-function scanStruttura(root) {
-    const SUB = FilesCore.SUB;
-    const vuota = d => _vociDi(d).filter(x => x.nome !== '.DS_Store').length === 0;
-    const radice = _vociDi(root).map(v => v.dir ? Object.assign(v, { vuota: vuota(path.join(root, v.nome)) }) : v);
-    const mappeDir = path.join(root, SUB.maps);
-    const mappe = fs.existsSync(mappeDir) ? {
-        voci: _vociDi(mappeDir),
-        progetti: walkMappe(mappeDir).map(v => Object.assign({
-            seg: path.relative(mappeDir, v.vaultPath).split(path.sep), classDir: v.classDir, discDir: v.discDir
-        }, _leggiIndice(v.vaultPath)))
-    } : null;
-    const classiDir = path.join(root, SUB.classes);
-    const classi = fs.existsSync(classiDir)
-        ? _vociDi(classiDir).map(c => c.dir ? Object.assign(c, { figli: _vociDi(path.join(classiDir, c.nome)) }) : c) : null;
-    const allieviDir = path.join(root, SUB.students);
-    const allievi = fs.existsSync(allieviDir) ? _vociDi(allieviDir).filter(s => s.dir).map(s => {
-        const sd = path.join(allieviDir, s.nome), md = path.join(sd, SUB.maps);
-        /* la cartella «Mappe» di prima, se non è essa stessa un progetto che si chiama così */
-        const progetti = (fs.existsSync(md) && !_haIndice(md))
-            ? _vociDi(md).filter(x => x.dir && _haIndice(path.join(md, x.nome)))
-                .map(x => Object.assign({ nome: x.nome }, _leggiIndice(path.join(md, x.nome)))) : [];
-        const mappeVuota = fs.existsSync(md) && !_haIndice(md) && vuota(md);
-        return { nome: s.nome, dir: true, figli: _vociDi(sd), progetti, mappeVuota };
-    }) : null;
-    return { radice, mappe, classi, allievi };
-}
-/* Il registro sta DENTRO la cartella Diagnostica, ovunque essa sia: si sposta
-   con lei (avanti in Sistema/, indietro in testa). */
-function _registroRiordino(root) {
-    const nuovo = path.join(root, FilesCore.SUB.system, FilesCore.DIAGNOSTICA);
-    const dir = fs.existsSync(nuovo) ? nuovo : path.join(root, FilesCore.DIAGNOSTICA);
-    return path.join(dir, FilesCore.REGISTRO_RIORDINO);
-}
-function leggiRegistroRiordino(root) {
-    try { return JSON.parse(fs.readFileSync(_registroRiordino(root), 'utf8')); } catch (e) { return null; }
-}
-function _scriviRegistroRiordino(root, reg) {
-    const f = _registroRiordino(root);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f + '.tmp', JSON.stringify(reg, null, 2));
-    fs.renameSync(f + '.tmp', f);
-}
-// Uno spostamento: mai sopra qualcosa che c'è; su un altro disco (EXDEV) l'errore sale e il pezzo resta.
-function _spostaPezzo(root, s) {
-    const da = path.join(root, ...s.da), a = path.join(root, ...s.a);
-    if (!fs.existsSync(da)) return 'assente';
-    if (fs.existsSync(a)) return 'destinazione-esiste';
-    fs.mkdirSync(path.dirname(a), { recursive: true });
-    fs.renameSync(da, a);
-    return 'fatto';
-}
 /* pipeline.json del progetto spostato: i suoi `vaultPath` dicono la cartella nuova (lo scrittore dello 0094).
    I percorsi vecchi sono due, come nell'importazione dello 0095 (D6): dove stava la
    cartella, e il `vaultPath` in cima al manifesto se è diverso (una cartella copiata
@@ -4321,142 +5181,13 @@ function _riparaPipelineSpostata(nuovo, vecchio) {
     ReviewStore.saveManifest(nuovo, r.manifest, (m && m._storageVersion) || 0, { copia: false });
     return r.cambiati;
 }
-// vault.json delle sessioni «materiali» del server di rete locale: il `dir` assoluto segue il progetto.
-function _riparaVaultJson(root, coppie, giro) {
-    if (!coppie.length) return;
-    const basi = [path.join(root, FilesCore.SUB.system, FilesCore.SUB.activity), path.join(root, FilesCore.SUB.activity)];
-    const file = [];
-    basi.forEach(b => _vociDi(b).filter(x => x.dir).forEach(x => {
-        const d = path.join(b, x.nome);
-        if (fs.existsSync(path.join(d, 'vault.json'))) file.push(path.join(d, 'vault.json'));
-        else _vociDi(d).filter(y => y.dir).forEach(y => {   // Attività di studio/<classe>/<sessione>/vault.json
-            const f = path.join(d, y.nome, 'vault.json');
-            if (fs.existsSync(f)) file.push(f);
-        });
-    }));
-    file.forEach(f => {
-        try {
-            const v = JSON.parse(fs.readFileSync(f, 'utf8'));
-            const nuovo = v && RiordinoCore.riparaDir(v.dir, coppie);
-            if (!nuovo) return;
-            v.dir = nuovo;
-            fs.writeFileSync(f + '.tmp', JSON.stringify(v, null, 2));
-            fs.renameSync(f + '.tmp', f);
-        } catch (e) { giro.falliti.push({ da: [path.relative(root, f)], a: null, tipo: 'vault-json', errore: e.message }); }
-    });
+// I comandi delle precedenti versioni non possono ripristinare il vecchio albero.
+ipcMain.handle('struttura-stato', async () => ({
+    ok:true, struttura:3, acceso:true, rootDir:mappaiRootDir(), registro:null
+}));
+for (const canale of ['struttura-torna-indietro','struttura-riprova']) {
+    ipcMain.handle(canale, async () => ({ ok:false, error:'Importa un vault da CREA.' }));
 }
-/* Le cartelle rimaste vuote risalendo da dove stava un pezzo spostato, fino alla
-   radice esclusa; le tre cartelle della struttura nuova restano (tranne Sistema
-   vuota al ritorno indietro), e resta la cartella di ogni allievo: nasce col
-   profilo (student-folder-ensure), non col primo file. Una cartella con dentro
-   solo .DS_Store è vuota. */
-function _togliVuote(root, partenze, opz) {
-    const salve = new Set(FilesCore.RADICE_V2.filter(n => !(opz && opz.ancheSistema && n === FilesCore.SUB.system)).map(n => path.join(root, n)));
-    const allievi = path.join(root, FilesCore.SUB.students);
-    partenze.forEach(segs => {
-        let up = path.join(root, ...segs);
-        while (up !== root && up.startsWith(root + path.sep) && !salve.has(up) && path.dirname(up) !== allievi) {
-            if (!fs.existsSync(up)) { up = path.dirname(up); continue; }
-            let resto; try { resto = fs.readdirSync(up).filter(n => n !== '.DS_Store'); } catch (e) { break; }
-            if (resto.length) break;
-            try { fs.rmSync(up, { recursive: true, force: true }); } catch (e) { break; }
-            up = path.dirname(up);
-        }
-    });
-}
-// Toglie dal basso le cartelle vuote sotto `dir`, e `dir` se resta vuota. Solo cartelle: un file ferma tutto.
-function _potaVuote(dir) {
-    let figli; try { figli = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return false; }
-    let resta = 0;
-    figli.forEach(e => {
-        if (e.name === '.DS_Store') return;
-        if (e.isDirectory() && _potaVuote(path.join(dir, e.name))) return;
-        resta++;
-    });
-    if (resta) return false;
-    try { fs.rmSync(dir, { recursive: true, force: true }); return true; } catch (e) { return false; }
-}
-function _eseguiGiro(root, spostamenti, verso, conflitti, intatti) {
-    const giro = { verso, inizio: new Date().toISOString(), fatti: [], falliti: [], conflitti: (conflitti || []).slice(), intatti: intatti || [] };
-    const coppie = [];
-    spostamenti.forEach(s => {
-        let esito;
-        try { esito = _spostaPezzo(root, s); }
-        catch (e) { giro.falliti.push(Object.assign({ errore: e.code || e.message }, s)); return; }
-        if (esito === 'destinazione-esiste') { giro.conflitti.push(Object.assign({ motivo: esito }, s)); return; }
-        if (esito !== 'fatto') return;
-        giro.fatti.push(s);
-        if (s.tipo !== 'progetto') return;
-        const da = path.join(root, ...s.da), a = path.join(root, ...s.a);
-        coppie.push({ da, a });
-        try { _riparaPipelineSpostata(a, da); }
-        catch (e) { giro.falliti.push({ da: s.a, a: s.a, tipo: 'pipeline', errore: e.message }); }
-    });
-    _riparaVaultJson(root, coppie, giro);
-    return giro;
-}
-function _nuovoRegistro() { return { id: 'riordino-' + Date.now(), versione: 1, giri: [] }; }
-
-/* Al primo avvio della beta.8 (e agli avvii dopo, se qualcosa è rimasto indietro).
-   → null (non tocca a lei) | { giro: null } (niente da fare) | { giro, registro } */
-function riorganizzaStruttura() {
-    if (!filesOrganized() || !strutturaAccesa()) return null;
-    const root = mappaiRootDir();
-    if (!fs.existsSync(root)) return null;
-    const esiste = segs => fs.existsSync(path.join(root, ...segs));
-    const piano = RiordinoCore.piano(scanStruttura(root), { esiste });
-    piano.cartelle.forEach(segs => fs.mkdirSync(path.join(root, ...segs), { recursive: true }));
-    if (!piano.spostamenti.length && !piano.vuoteDaTogliere.length) {
-        if (readSettings().struttura !== 2) writeSettings({ struttura: 2 });
-        return { giro: null };
-    }
-    const giro = _eseguiGiro(root, piano.spostamenti, 'avanti', piano.conflitti, piano.intatti);
-    _togliVuote(root, piano.vuoteDaTogliere.concat(giro.fatti.map(s => s.da.slice(0, -1))));
-    /* In Mappe/ le cartelle di classe e di materia rimaste vuote se ne vanno, e
-       Mappe/ con loro; con dentro qualcosa che l'app non conosce restano */
-    _potaVuote(path.join(root, FilesCore.SUB.maps));
-    giro.fine = new Date().toISOString();
-    writeSettings({ struttura: 2 });
-    const registro = leggiRegistroRiordino(root) || _nuovoRegistro();
-    registro.giri.push(giro);
-    _scriviRegistroRiordino(root, registro);
-    console.log('[files] riorganizzazione beta.8:', giro.fatti.length, 'spostati,', giro.conflitti.length, 'conflitti,', giro.falliti.length, 'falliti');
-    return { giro, registro };
-}
-
-/* «Torna alla struttura di prima» (Cabina): il registro al contrario, poi
-   l'interruttore a '0' perché l'app non riorganizzi di nuovo da sola. */
-function tornaIndietroStruttura() {
-    if (!filesOrganized()) return { ok: false, error: 'non-organizzata' };
-    const root = mappaiRootDir();
-    const registro = leggiRegistroRiordino(root);
-    if (!registro) return { ok: false, error: 'registro-assente' };
-    const esiste = segs => fs.existsSync(path.join(root, ...segs));
-    const inv = RiordinoCore.pianoInverso(registro, { esiste });
-    const giro = _eseguiGiro(root, inv.spostamenti, 'indietro', inv.conflitti, []);
-    _togliVuote(root, giro.fatti.map(s => s.da.slice(0, -1)), { ancheSistema: true });
-    giro.fine = new Date().toISOString();
-    writeSettings({ struttura: 1, mappai_struttura_v2: '0' });
-    registro.giri.push(giro);
-    _scriviRegistroRiordino(root, registro);   // il registro è tornato con Diagnostica
-    return { ok: true, fatti: giro.fatti.length, conflitti: giro.conflitti.length, falliti: giro.falliti.length };
-}
-
-ipcMain.handle('struttura-stato', async () => {
-    try {
-        const root = filesOrganized() ? mappaiRootDir() : null;
-        return { ok: true, struttura: strutturaV2() ? 2 : 1, acceso: strutturaAccesa(), rootDir: root,
-            registro: root ? leggiRegistroRiordino(root) : null };
-    } catch (e) { return { ok: false, error: e.message }; }
-});
-ipcMain.handle('struttura-torna-indietro', async () => {
-    try { return tornaIndietroStruttura(); } catch (e) { return { ok: false, error: e.message }; }
-});
-// Riaccende l'interruttore: la riorganizzazione riparte al prossimo avvio (prima della finestra).
-ipcMain.handle('struttura-riprova', async () => {
-    try { writeSettings({ mappai_struttura_v2: '1' }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
-});
-
 // Apre la cartella madre "MappAI - file" nel file manager.
 ipcMain.handle('files-open-root', async () => {
     const dir = mappaiRootDir();

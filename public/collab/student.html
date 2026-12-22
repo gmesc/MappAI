@@ -19,6 +19,10 @@
     src:url('../fonts/SpaceMono-Regular.ttf') format('truetype'); font-display:swap; }
   @font-face { font-family:'Space Mono'; font-style:normal; font-weight:700;
     src:url('../fonts/SpaceMono-Bold.ttf') format('truetype'); font-display:swap; }
+  @font-face { font-family:'Atkinson Hyperlegible Next'; font-style:normal; font-weight:400;
+    src:url('../fonts/Atkinson-Regular.ttf') format('truetype'); font-display:swap; }
+  @font-face { font-family:'Atkinson Hyperlegible Next'; font-style:normal; font-weight:700;
+    src:url('../fonts/Atkinson-Bold.ttf') format('truetype'); font-display:swap; }
   /* Le 27 emoji che NON sono decorazione — l'identità dell'allievo e i codici
      d'accesso dei gruppi — e, dal packet 0108, le emoji che le pagine degli
      allievi scrivono: un font locale di circa 350 KB ritagliato da Noto
@@ -34,7 +38,7 @@
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent;
       font-family: 'Space Mono', var(--emoji), ui-monospace, monospace; }
   html, body { height: 100%; }
-  body { background: #fafbff; color: var(--mm-testo, #404040); display: flex; flex-direction: column; overflow: hidden; }
+  body { background: #f4f6f8; color: var(--mm-testo, #404040); display: flex; flex-direction: column; overflow: hidden; }
   button { cursor: pointer; border: 0; }
 
   /* ── Join ── le sei righe le disegna mappai-accesso-allievi.js (0134); qui solo lo spazio che scorre:
@@ -42,37 +46,70 @@
   #join { flex: 1; min-height: 0; overflow-y: auto; }
 
   /* ── Editor ── */
-  #editor { flex: 1; display: none; flex-direction: column; min-height: 0; }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  /* Regia, controlli dell’allievo. Il server della mappa serve font e pagina,
+     perciò i token hanno anche i valori locali. Il disegno SVG conserva Space Mono. */
+  #editor, #dlg, #node-menu {
+    --mappa-min: 40px;
+    --mappa-font: 'Atkinson Hyperlegible Next', var(--emoji), sans-serif;
+  }
+  @media (max-width: 700px), (pointer: coarse) {
+    #editor, #dlg, #node-menu { --mappa-min: 44px; }
+  }
+  #editor { flex: 1; display: none; flex-direction: column; min-height: 0; overflow-y: auto; }
+  :is(header, #toolbar, #dlg) * { font-family: var(--mappa-font); }
+  header { display: flex; align-items: center; gap: 7px; padding: 10px 12px;
            background: #fff; border-bottom: 1px solid var(--mm-bordo, #cbd5e1); flex-wrap: wrap; }
-  header .title { font-weight: 700; font-size: 13px; color: var(--mm-testo, #404040); flex: 1;
+  header .title { font-weight: 700; font-size: 18px; flex: 1 1 12ch; min-width: 0;
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .nick-badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: #fff; }
-  #sync { font-size: 11px; color: #64748b; }
+  /* Il colore dell'allievo impostato sul fondo rimane visibile lungo il bordo. */
+  .nick-badge { font-size: 14px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+                border: 2px solid transparent; box-shadow: inset 0 0 0 100px var(--mm-fondo, #fff);
+                color: var(--mm-testo, #404040); max-width: 100%; overflow-wrap: anywhere; }
+  #sync { font-size: 13px; color: var(--mm-testo-3, #64748b); }
   #sync.ok::before { content: '● '; color: #16a34a; }
   #sync.wait::before { content: '● '; color: #d97706; }
   #sync.err::before { content: '● '; color: #dc2626; }
-  #done-btn { background: #16a34a; color: #fff; border-radius: 8px; padding: 5px 12px;
-              font-size: 11px; font-weight: 700; }
+  :where(#editor, #dlg, #node-menu) button:not(.chip) {
+    min-width: var(--mappa-min); min-height: var(--mappa-min); padding: var(--mm-btn-pad-testo, 10px);
+    border-radius: var(--mm-r-btn, 10px); font: 400 16px/1.2 var(--mappa-font);
+    background: var(--mm-toolbar-fondo, #f1f4f8); color: var(--mm-testo, #404040);
+  }
+  #done-btn, #add-btn, #dlg-ok { background: var(--man-verde, #6ee7b7); font-weight: 700; }
   #done-btn.is-done { background: #dcfce7; color: #166534; cursor: default; }
-  #board-toggle { background: #f1f5f9; color: var(--mm-testo-3, #64748b); border-radius: 8px;
-                  padding: 5px 10px; font-size: 11px; font-weight: 700; }
-  #board-toggle.ready { background: #e2e8f0; color: var(--mm-testo, #404040); }
-  #board-toggle.on { background: #4f46e5; color: #fff; }
+  #board-toggle:not(.ready) { color: var(--mm-testo-2, #475569); }
+  #board-toggle.on, #link-btn.on, .size-btn.sel {
+    background: var(--mm-accent, #4f46e5); color: #fff;
+  }
+  #del-btn, #dlg-del { display: none; color: var(--mm-danger, #dc2626); background: #fff; }
+  :is(#editor, #dlg, #node-menu) :is(button, input):focus-visible { outline: 2px solid var(--mm-focus, #ea580c); outline-offset: 2px; }
+  #node-menu {
+    position: fixed; z-index: 60; background: #fff; border: 1px solid var(--mm-bordo, #cbd5e1);
+    border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.2); padding: 6px;
+    display: flex; flex-direction: column; min-width: 170px;
+  }
+  #node-menu button { background: #fff; text-align: left; }
+  @media (hover: hover) {
+    :is(#editor, #dlg, #node-menu) button:where(:not(.chip, .is-done, #done-btn, #add-btn, #dlg-ok)):enabled:hover {
+      color: var(--mm-toolbar-hover-testo, #fff); background: var(--mm-toolbar-hover-fondo, #4f46e5);
+    }
+    :is(#editor, #dlg) :is(#del-btn, #dlg-del):enabled:hover { background: var(--mm-danger, #dc2626); }
+    .chip:hover { border-color: var(--mm-accent, #4f46e5); }
+  }
 
   /* Canvas = viewport mappa dell'app: stesso sfondo a puntini */
-  #canvas-wrap { flex: 1; min-height: 0; position: relative;
+  #canvas-wrap { flex: 1 0 190px; min-height: 0; position: relative;
                  background-color: #fafbff;
                  background-image: radial-gradient(#ddd6fe 1px, transparent 1px);
                  background-size: 24px 24px; }
   svg { width: 100%; height: 100%; display: block; touch-action: none; }
 
-  /* Root = nodo L0 dell'app: cerchio scuro, label centrata con alone bianco */
+  /* Il contorno scuro mantiene leggibili le parole che superano il cerchio. */
   .root-circle { fill: #0f172a; stroke: #0f172a; stroke-width: 2; }
   /* Label = .node-text dell'app: bold, alone bianco (paint-order stroke) */
-  .map-label { pointer-events: none; text-anchor: middle; font-weight: 700;
+  .map-label { pointer-events: none; text-anchor: middle; dominant-baseline: central; font-weight: 700;
                fill: #0f172a; stroke: #ffffff; stroke-width: 2.6px;
                stroke-linejoin: round; paint-order: stroke fill; }
+  .sroot .map-label { fill: #fff; stroke: #0f172a; }
   .snode rect { stroke-width: 2.5; cursor: grab; }
   .snode.ghost { opacity: .55; pointer-events: none; }
   .snode.sel rect { stroke-dasharray: 6 3; }
@@ -81,51 +118,42 @@
   .slink-label { text-anchor: middle; font-size: 11px; font-weight: 700;
                  fill: #64748b; stroke: #ffffff; stroke-width: 2.4px;
                  stroke-linejoin: round; paint-order: stroke fill; cursor: pointer; }
-  #mode-hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
-               background: #4f46e5; color: #fff; font-size: 12px; font-weight: 700;
-               padding: 6px 14px; border-radius: 999px; display: none; white-space: nowrap; }
+  #mode-hint {
+    position: absolute; top: 10px; left: 10px; max-width: calc(100% - 122px);
+    display: none; font: 700 14px/1.2 var(--mappa-font); overflow-wrap: anywhere;
+    background: var(--mm-accent, #4f46e5); color: #fff; padding: 8px 10px; border-radius: 10px;
+  }
+  #center-btn { position: absolute; top: 10px; right: 10px; z-index: 5; }
+  #center-btn:active { background: #eef2ff; }
 
   /* ── Toolbar ── */
-  #toolbar { background: #fff; border-top: 1px solid var(--mm-bordo, #cbd5e1); padding: 10px 12px;
-             display: flex; flex-direction: column; gap: 8px; }
-  #toolbar .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  #node-text { flex: 1; min-width: 140px; padding: 10px 12px; border-radius: 10px;
-               border: 2px solid var(--mm-bordo, #cbd5e1); background: #fff; color: var(--mm-testo, #404040);
-               font-size: 15px; outline: none; }
-  #node-text:focus { border-color: #6366f1; }
-  .chip { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; }
-  .chip.sel { border-color: #0f172a; transform: scale(1.15); }
-  .size-btn { background: #f1f5f9; color: var(--mm-testo, #404040); border-radius: 8px; padding: 6px 10px;
-              font-size: 12px; font-weight: 800; }
-  .size-btn.sel { background: #6366f1; color: #fff; }
-  #add-btn { background: #16a34a; color: #fff; border-radius: 10px; padding: 10px 18px;
-             font-weight: 800; font-size: 14px; }
-  #link-btn { background: #f1f5f9; color: var(--mm-testo, #404040); border-radius: 10px; padding: 10px 14px;
-              font-weight: 700; font-size: 13px; }
-  #link-btn.on { background: #4f46e5; color: #fff; }
-  #del-btn { background: #fee2e2; color: #b91c1c; border-radius: 10px; padding: 10px 14px;
-             font-weight: 700; font-size: 13px; display: none; }
-  #hint { font-size: 10.5px; color: var(--mm-testo-3, #64748b); }
+  #toolbar { background: #fff; border-top: 1px solid var(--mm-bordo, #cbd5e1);
+             padding: 10px 10px max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 7px; }
+  #toolbar .row, #dlg .btns { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  #node-text, #dlg-input {
+    min-height: var(--mappa-min); padding: 10px; border-radius: var(--mm-r-campo, 10px);
+    border: 1px solid var(--mm-bordo, #cbd5e1); color: var(--mm-testo, #404040);
+    font-size: 16px; font-weight: 400;
+  }
+  #node-text { flex: 1; min-width: 140px; }
+  @media (max-width: 480px) {
+    #node-text { flex-basis: 100%; }
+  }
+  #chips { display: contents; }
+  #chips + span { display: flex; gap: 7px; }
+  .chip { width: var(--mappa-min); height: var(--mappa-min); padding: 0;
+          border-radius: 50%; border: 2px solid transparent; box-shadow: inset 0 0 0 5px #fff; }
+  .chip.sel { border-color: var(--mm-testo, #404040); }
+  #hint { font-size: 13px; color: var(--mm-testo-3, #64748b); }
 
   /* ── Dialog keyword collegamento ── */
   #dlg { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none;
-         align-items: center; justify-content: center; z-index: 50; padding: 20px; }
-  #dlg .box { background: #fff; border-radius: 14px; padding: 18px; width: min(360px, 90vw);
-              display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
-  #dlg .box b { font-size: 13px; }
-  #dlg input { padding: 10px 12px; border-radius: 10px; border: 2px solid var(--mm-bordo, #cbd5e1);
-               font-size: 15px; outline: none; }
-  #dlg input:focus { border-color: #6366f1; }
-  #dlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
-  #dlg .btns button { border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 13px; }
-  #dlg-ok { background: #4f46e5; color: #fff; }
-  #dlg-cancel { background: #f1f5f9; color: var(--mm-testo, #404040); }
-  #dlg-del { background: #fee2e2; color: #b91c1c; margin-right: auto; display: none; }
-  #center-btn { position: absolute; top: 10px; right: 10px; z-index: 5;
-                background: rgba(255,255,255,.95); border: 1px solid var(--mm-bordo, #cbd5e1); border-radius: 999px;
-                padding: 7px 12px; font-size: 12px; font-weight: 700; color: var(--mm-testo, #404040); cursor: pointer;
-                box-shadow: 0 4px 12px rgba(0,0,0,.12); display: flex; align-items: center; gap: 5px; }
-  #center-btn:active { background: #eef2ff; }
+         align-items: center; justify-content: center; z-index: 50; padding: 14px; }
+  #dlg .box { background: #fff; border-radius: var(--mm-r-box, 16px); padding: 16px; width: min(360px, 100%);
+              max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  #dlg .box label { font-size: 18px; font-weight: 700; }
+  #dlg .btns { justify-content: flex-end; }
+  #dlg-del { margin-right: auto; }
 </style>
 <!-- 0099: prova il font emoji locale su questo dispositivo; dove non si legge, --emoji ripiega sulle emoji di sistema -->
 <script src="/public/js/mappai-emoji-prova.js?v=0108" defer></script>
@@ -139,7 +167,7 @@
   <header>
     <span class="title" id="hd-title"></span>
     <span class="nick-badge" id="hd-nick"></span>
-    <span id="sync" class="ok">salvato</span>
+    <span id="sync" class="ok" role="status">salvato</span>
     <button id="done-btn" type="button">Fatto ✓</button>
     <button id="board-toggle" type="button" title="Prima premi Fatto">Mostra classe</button>
   </header>
@@ -156,7 +184,7 @@
   </div>
   <div id="toolbar">
     <div class="row">
-      <input id="node-text" maxlength="80" placeholder="Testo del nodo…" autocomplete="off">
+      <input id="node-text" aria-label="Testo del nodo" maxlength="80" placeholder="Testo del nodo…" autocomplete="off">
       <button id="add-btn" type="button">Aggiungi</button>
       <button id="link-btn" type="button">⇢ Collega</button>
       <button id="del-btn" type="button">Elimina</button>
@@ -173,9 +201,9 @@
   </div>
 </div>
 
-<div id="dlg">
+<div id="dlg" role="dialog" aria-labelledby="dlg-title">
   <div class="box">
-    <b id="dlg-title">Parola di collegamento</b>
+    <label id="dlg-title" for="dlg-input">Parola di collegamento</label>
     <input id="dlg-input" maxlength="30" placeholder="es. causa, produce, richiede…" autocomplete="off">
     <div class="btns">
       <button id="dlg-del" type="button">Elimina</button>
@@ -186,7 +214,7 @@
 </div>
 
 <script src="/public/js/mappai-collab-core.js?v=0134"></script>
-<script src="/public/js/mappai-accesso-allievi.js?v=0134"></script>
+<script src="/public/js/mappai-accesso-allievi.js?v=0134-anno4"></script>
 <script>
 (function () {
   'use strict';
@@ -230,7 +258,7 @@
     S.rootLabel = r.body.session.rootLabel;
     S.loginMode = r.body.loginMode || 'group';
     $('hd-title').textContent = S.mapName;
-    var o = { progetto: S.mapName, classe: r.body.className || '', attivita: r.body.attivita || 'Mappa LIVE', entra: entra };
+    var o = { progetto: S.mapName, richiedeCodiceAnno: r.body.richiedeCodiceAnno, classe: r.body.className || '', attivita: r.body.attivita || 'Mappa LIVE', entra: entra };
     if (S.loginMode === 'individual') {
       o.modo = 'singolo'; o.emoji = r.body.emojiSet || [];
     } else {
@@ -244,7 +272,7 @@
   }).catch(function () { A.monta($('join'), { errore: 'Server non raggiungibile.' }); });
 
   function entra(scelta) {
-    var payload = { token: TOKEN, deviceId: deviceId };
+    var payload = { token: TOKEN, deviceId: deviceId, codiceAnno: scelta.codiceAnno };
     if (scelta.combo) payload.combo = scelta.combo;   // Group mode: identità = 3 emoji (una per fila)
     else { payload.emojiKey = scelta.emojiKey; payload.num = String(scelta.num).padStart(2, '0'); }
     api('/api/join', { method: 'POST', body: JSON.stringify(payload) })
@@ -276,9 +304,10 @@
   // ── Toolbar ─────────────────────────────────────────────────────────────
   function buildChips() {
     var el = $('chips'); el.innerHTML = '';
-    C.PALETTE.forEach(function (col) {
+    C.PALETTE.forEach(function (col, index) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'chip' + (col === S.curColor ? ' sel' : '');
+      b.setAttribute('aria-label', 'Colore del nodo ' + (index + 1));
       b.style.background = col;
       b.onclick = function () {
         S.curColor = col;
@@ -590,7 +619,7 @@
     });
     // i miei link sotto i miei nodi
     S.myLinks.forEach(function (l) { drawLink(l, S.myNodes, true, g); });
-    // root = nodo L0 dell'app (cerchio r=45 scuro, label centrata con alone)
+    // root = nodo L0 dell'app (cerchio r=45 scuro, label centrata)
     var root = document.createElementNS(NS, 'g');
     root.setAttribute('class', 'sroot');
     root.setAttribute('transform', 'translate(' + g.cx + ',' + g.cy + ')');
@@ -672,11 +701,9 @@
     closeNodeMenu();
     var m = document.createElement('div');
     m.id = 'node-menu';
-    m.style.cssText = 'position:fixed;z-index:60;background:#fff;border:1px solid var(--mm-bordo, #cbd5e1);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.2);padding:6px;display:flex;flex-direction:column;min-width:170px';
     [['child', '＋ Crea figlio'], ['link', '⇢ Crea link'], ['edit', '✎ Modifica']].forEach(function (it) {
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = it[1];
-      b.style.cssText = 'background:none;border:0;text-align:left;padding:11px 12px;font-size:14px;font-weight:700;color:var(--mm-testo, #404040);border-radius:8px;cursor:pointer';
       b.onpointerdown = function (ev) { ev.stopPropagation(); };
       b.onclick = function () { nodeMenuAction(it[0], n); closeNodeMenu(); };
       m.appendChild(b);

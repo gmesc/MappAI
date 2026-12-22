@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="it" class="ui" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self' blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>MappAI · Quiz con cartoncini</title>
+  <link rel="stylesheet" href="../css/mappai-modal-tokens.css">
+  <link rel="stylesheet" href="../css/mappai-ui.css">
+  <link rel="stylesheet" href="scanner.css?v=guida-1222">
+  <script defer src="../js/mappai-font-core.js"></script>
+  <script defer src="../js/mappai-accesso-allievi.js?v=etichette-1217"></script>
+  <script defer src="../js/vendor/js-aruco2/cv.js"></script>
+  <script defer src="../js/vendor/js-aruco2/aruco.js"></script>
+  <script defer src="../js/vendor/js-aruco2/dictionaries/apriltag_16h5.js"></script>
+  <script defer src="../js/mappai-docedit-core.js?v=scelte-1218"></script>
+  <script defer src="sondaggio.js?v=giri-1219"></script>
+  <script defer src="../js/vendor/qrcode-generator.js"></script>
+  <script defer src="rtc.js"></script>
+  <script defer src="hotspot/segnale.js"></script>
+  <script defer src="hotspot-desktop.js?v=guida-1222"></script>
+  <script defer src="guida-smartphone.js?v=guida-1222"></script>
+  <script defer src="palette.js"></script>
+  <script defer src="scanner.js?v=guida-1222"></script>
+</head>
+<body class="qc-scanner">
+<header class="ui-testata">
+  <div>
+    <p class="ui-eyebrow" id="contesto">MappAI · INSEGNA</p>
+    <h1 class="ui-titolo">Quiz con cartoncini</h1>
+    <p class="ui-sotto" id="progetto">Sondaggio a voto multiplo</p>
+  </div>
+  <button class="ui-btn" type="button" id="carica">Carica da ELABORA…</button>
+  <input type="file" id="materiale" accept=".json,application/json" hidden>
+</header>
+<main>
+  <section class="ui-pannello qc-proiezione" id="qc-proiezione" aria-labelledby="titolo-proiezione" hidden>
+    <h2 id="titolo-proiezione">Presentazione</h2>
+    <div class="qc-regia-spunte">
+      <label title="Mostra quanti hanno votato senza rivelare le risposte."><input type="checkbox" id="qc-partecipazione" checked> Partecipazione</label>
+      <label title="Mostra i voti per risposta."><input type="checkbox" id="qc-conteggi"> Conteggi</label>
+      <label title="Mostra la percentuale dei votanti per risposta. Con più scelte la somma può superare il 100%."><input type="checkbox" id="qc-percentuali"> Percentuali</label>
+      <label title="Mostra le risposte possibili nella finestra della classe"><input type="checkbox" id="qc-alternative"> Mostra risposte</label>
+      <label title="A fine giro passa alla domanda successiva nella console e nella finestra della classe."><input type="checkbox" id="qc-automatica" checked> Successiva a fine giro</label>
+      <label title="Il nuovo giro si apre subito. Prima di rispondere, abbassa il cartoncino per un secondo e poi rialzalo, anche se cambi lettera."><input type="checkbox" id="qc-apri-giro" checked> Apri giro automaticamente</label>
+    </div>
+    <div id="qc-regia">
+      <label title="Scegli come rappresentare Conteggi e Percentuali sotto la domanda.">Grafico
+        <select id="qc-grafico" class="ui-btn">
+          <option value="barre">Barre</option>
+          <option value="punti">Punti</option>
+          <option value="lettere">Lettere crescenti</option>
+          <option value="conteggi">Solo numeri</option>
+        </select>
+      </label>
+      <label>Timer <select id="qc-timer" class="ui-btn"><option value="0">Spento</option><option value="30">30 secondi</option><option value="60">1 minuto</option><option value="120">2 minuti</option><option value="300">5 minuti</option></select></label>
+      <button id="qc-classe" class="ui-btn" type="button" disabled title="Proietta la domanda sulla LIM con le opzioni scelte per la classe.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6m0-6L10 14M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+        Finestra risposte
+      </button>
+    </div>
+    <p class="ui-nota" id="qc-esito-vista" role="status"></p>
+  </section>
+  <section class="ui-domanda" aria-labelledby="titolo-domanda">
+    <p class="ui-eyebrow" id="origine">Domanda di prova</p>
+    <label id="altre-label" hidden>Raccolta salvata <select class="ui-btn" id="altre"></select></label>
+    <label id="scelta-label" hidden>Domanda <select class="ui-btn" id="domande"></select></label>
+    <p class="ui-nota" id="esito-file" role="status"></p>
+    <h2 id="titolo-domanda">Quali attività scegli per ripassare?</h2>
+    <div class="ui-chip-fila" id="opzioni" aria-label="Scelte per opzione"></div>
+    <aside id="qc-precedente" hidden></aside>
+  </section>
+  <div class="ui-colonne">
+    <section class="ui-pannello" aria-labelledby="titolo-camera">
+      <div class="qc-testata-camera">
+        <h2 id="titolo-camera">Fotocamera del docente</h2>
+        <button class="ui-btn qc-attiva-camera" id="camera" type="button" aria-label="Accendi fotocamera (ON)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span>ON</span>
+        </button>
+      </div>
+      <div class="ui-anteprima"><video id="video" muted playsinline aria-label="Inquadratura della classe"></video><p id="segnaposto">L’inquadratura apparirà qui.</p></div>
+      <p class="ui-nota" id="stato-camera" role="status"></p>
+      <details id="scelta-sorgente" open hidden>
+        <summary id="etichetta-sorgente">Sorgente video</summary>
+        <div class="qc-comandi-sorgente">
+          <select class="ui-btn" id="sorgente" aria-labelledby="etichetta-sorgente"><option value="camera">Fotocamera di sistema</option><option value="hotspot">Telefono via hotspot</option></select>
+        </div>
+      </details>
+      <button class="ui-btn" id="apri-guida" type="button" aria-haspopup="dialog" aria-controls="guida-smartphone" hidden>Collega telefono</button>
+      <details id="sorgente-sistema" open>
+        <summary id="etichetta-camera">Fotocamera di sistema</summary>
+        <div id="selezione-camera" class="ui-azioni">
+          <select class="ui-btn" id="camere" aria-labelledby="etichetta-camera"><option value="">Fotocamera predefinita</option></select>
+          <button class="ui-btn" id="aggiorna" type="button">Aggiorna elenco</button>
+        </div>
+        <p class="ui-nota" id="nota-continuity" hidden>Per usare Fotocamera Continuity, interrompi la condivisione dell’hotspot dell’iPhone. Lascia attivi Wi-Fi e Bluetooth e scegli l’iPhone tra le fotocamere di sistema.</p>
+        <div class="ui-azioni" id="strumenti-web" hidden><button type="button" class="ui-btn" id="abbina-web">Collega via rete configurata</button><button type="button" class="ui-btn" id="fine-web" hidden>Scollega telefono</button></div>
+      </details>
+      <div id="hotspot" hidden>
+        <p role="status" tabindex="-1" id="esito-hotspot"><strong>4 di 4 · Telefono collegato</strong><br>Controlla l’inquadratura, poi apri il giro.</p>
+        <button class="ui-btn" type="button" id="chiudi-hotspot">Scollega</button>
+      </div>
+      <div id="invito-web" hidden><canvas id="qr-web" role="img" aria-label="QR monouso per collegare la fotocamera del telefono"></canvas><p>Inquadra il QR dal telefono sulla stessa rete Wi-Fi, poi tocca <strong>Attiva fotocamera</strong>.</p></div>
+    </section>
+    <section class="ui-pannello" aria-labelledby="titolo-voti">
+      <h2 id="titolo-voti">Raccolta delle risposte</h2>
+      <div class="ui-riga"><strong id="giro">Pronto per il primo giro</strong><span class="ui-nota" id="lette" aria-live="polite">0 schede lette</span></div>
+      <div class="ui-azioni">
+        <button id="comando" class="ui-btn" type="button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M4 12h16"/></svg>
+          <span>Apri giro 1</span>
+        </button>
+        <button id="qc-svela-risultati" class="ui-btn" type="button" hidden>Svela risultati</button>
+        <button id="qc-colori" class="ui-btn" type="button" aria-haspopup="dialog" title="Colori delle risposte" aria-label="Colori delle risposte">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18h1a1.8 1.8 0 0 0 1.4-3 1.3 1.3 0 0 1 1-2h2a3.6 3.6 0 0 0 3.6-3.6C21 7.2 17 3 12 3Z"/><path d="M7.5 12h.01M10 7.5h.01M15 7.5h.01M17.5 11h.01"/></svg>
+        </button>
+      </div>
+      <p class="ui-nota" id="istruzioni-giro"></p>
+      <details id="abbinamenti" hidden>
+        <summary>Assegna cartoncini</summary>
+        <p class="ui-nota">Scegli il numero distribuito a ogni allievo. L’abbinamento vale per tutte le domande di questa raccolta.</p>
+        <div id="assegnazioni"></div>
+      </details>
+      <h3>Scelte per scheda</h3>
+      <p class="ui-nota" id="vuoto">In attesa della prima scheda.</p>
+      <table id="risposte" hidden><thead><tr><th>Scheda</th><th>Ultimo giro</th><th>Scelte raccolte</th></tr></thead><tbody></tbody></table>
+      <div class="ui-riga"><span class="ui-nota" id="partecipanti">0 partecipanti</span><button class="ui-btn" id="nuovo" type="button" disabled>Nuova raccolta</button></div>
+      <div class="ui-azioni"><span class="ui-nota" id="salvataggio" role="status"></span><button class="ui-btn" id="riprova-salva" type="button" hidden>Riprova il salvataggio</button></div>
+    </section>
+  </div>
+</main>
+<dialog id="guida-smartphone" aria-labelledby="titolo-guida">
+  <div class="guida-intestazione">
+    <div>
+      <p id="guida-numero">Passo 1 di 4</p>
+      <h2 id="titolo-guida" tabindex="-1">Collega il computer</h2>
+    </div>
+    <button id="guida-annulla" class="ui-btn" type="button">Annulla</button>
+  </div>
+  <ol id="guida-progressi" aria-label="Collegamento del telefono">
+    <li aria-current="step">Rete</li><li>Invito</li><li>Conferma</li><li>Video</li>
+  </ol>
+  <div id="guida-corpo">
+    <div id="guida-rete">
+      <div class="guida-dispositivi">
+        <label>Computer
+          <select class="ui-btn" id="guida-computer"><option value="mac">Mac</option><option value="windows">Windows</option><option value="altro">Altro</option></select>
+        </label>
+        <label>Telefono
+          <select class="ui-btn" id="guida-telefono" autofocus><option value="">Scegli il telefono</option><option value="iphone">iPhone</option><option value="android">Android</option></select>
+        </label>
+      </div>
+      <p class="ui-nota" id="guida-memoria">MappAI ricorderà questi dispositivi sul computer.</p>
+      <div id="guida-passaggi" hidden>
+        <div class="guida-istruzioni">
+          <div id="guida-instant">
+            <h3>Instant Hotspot</h3>
+            <ol>
+              <li>Tieni l’iPhone vicino al Mac. Usa lo stesso Apple Account e attiva Wi-Fi e Bluetooth su entrambi.</li>
+              <li>Nel menu Wi-Fi del Mac, scegli il tuo iPhone sotto «Hotspot personale».</li>
+            </ol>
+          </div>
+          <div id="guida-manuale" hidden>
+            <h3>Hotspot manuale</h3>
+            <ol>
+              <li id="guida-attiva-telefono"></li>
+              <li>Nel menu Wi-Fi del computer scegli il telefono. Se richiesta, inserisci la password del suo hotspot.</li>
+            </ol>
+          </div>
+          <div class="ui-azioni">
+            <a data-link="wifi" id="guida-wifi" hidden>Apri Wi-Fi sul Mac</a>
+            <button id="guida-cambia" type="button" class="guida-link" hidden>Usa la procedura manuale</button>
+          </div>
+        </div>
+        <div id="connessione-hotspot" hidden>
+          <label for="rete-hotspot" id="etichetta-rete">Quale connessione vuoi usare?</label>
+          <select class="ui-btn" id="rete-hotspot"></select>
+          <p class="ui-nota">Se hai dubbi, prova la prima. Puoi tornare qui e cambiare connessione.</p>
+          <details><summary>Dettagli tecnici</summary><p id="indirizzo-hotspot"></p></details>
+        </div>
+        <button type="button" class="guida-link" id="prepara-hotspot">Senza Internet in aula? Prepara il telefono prima della lezione</button>
+        <details id="guida-alternative">
+          <summary>Altri modi per usare il telefono</summary>
+          <section id="guida-continuity" hidden>
+            <h3>Fotocamera Continuity</h3>
+            <ol>
+              <li>Usa un iPhone XR o successivo con iOS 16 o successivo e un Mac con macOS Ventura o successivo. Accedi a entrambi con lo stesso Apple Account con autenticazione a due fattori.</li>
+              <li>Se il Mac usa l’hotspot dell’iPhone, scollega il Mac dall’hotspot e disattiva Hotspot personale. Puoi svolgere il quiz offline.</li>
+              <li>Attiva Wi-Fi e Bluetooth su entrambi. Sull’iPhone attiva Fotocamera Continuity in Impostazioni → Generali → AirPlay e Continuity. Blocca l’iPhone e tienilo vicino al Mac, in orizzontale, con le fotocamere posteriori verso i cartoncini.</li>
+              <li>Se proietti con AirPlay o usi Sidecar, collega l’iPhone al Mac con un cavo USB e autorizza il computer.</li>
+            </ol>
+            <a data-link="apple">Guida Apple a Fotocamera Continuity</a>
+          </section>
+          <section id="guida-lan" hidden>
+            <h3>Rete con DNS locale</h3>
+            <button type="button" class="ui-btn" id="guida-mostra-qr" hidden>Mostra QR locale</button>
+            <div id="guida-configura-lan" class="ui-nota">
+              <p id="guida-stato-lan">Il QR è disponibile sulle reti configurate con un nome DNS locale e un certificato attendibile per il portatile.</p>
+              <p>File di configurazione su questo computer<br><code id="guida-file-lan"></code></p>
+            </div>
+          </section>
+          <section id="guida-windows" hidden>
+            <h3>Fotocamera connessa di Windows 11</h3>
+            <ol>
+              <li>Sul telefono con Android 10 o successivo aggiorna l’app Collegamento a Windows.</li>
+              <li>Sul PC apri Impostazioni → Bluetooth e dispositivi → Dispositivi mobili. Aggiungi il telefono, quindi attiva «Usa come fotocamera connessa».</li>
+              <li>Quando il PC richiede la fotocamera, consenti l’accesso sul telefono.</li>
+            </ol>
+            <a data-link="microsoft">Guida Microsoft alla fotocamera connessa</a>
+          </section>
+          <details id="guida-camo">
+            <summary>Collegamento Wi-Fi con Camo</summary>
+            <ol>
+              <li>Installa Camo Studio sul computer e Camo Camera sul telefono.
+                <div class="guida-download">
+                  <a data-link="mac">Camo Studio per Mac (.zip)</a><a data-link="windows">Camo Studio per Windows</a>
+                  <a data-link="iphone">Camo Camera per iPhone · App Store</a><a data-link="android">Camo Camera per Android · Google Play</a>
+                </div>
+              </li>
+              <li>Connetti i due dispositivi alla stessa rete Wi-Fi. In Camo Studio apri il menu dei dispositivi e scegli «Pair Camo Camera». Con Camo Camera inquadra il QR di abbinamento che appare sul computer.</li>
+              <li>Lascia Camo Studio aperto. Quando vedi l’inquadratura, in MappAI scegli «Camo Camera» come sorgente video.</li>
+            </ol>
+            <p class="ui-nota">Se la rete della scuola isola i dispositivi, la guida di Camo descrive anche il collegamento USB. <a data-link="camo">Guida ufficiale Camo</a></p>
+          </details>
+          <details id="guida-usb" hidden>
+            <summary>Android come webcam USB</summary>
+            <p>Collega il telefono con un cavo USB dati. Apri la notifica USB sul telefono. Se tra le modalità compare «Webcam», selezionala. Sul computer apparirà una fotocamera USB. <a data-link="pixel">Istruzioni per Google Pixel</a></p>
+          </details>
+          <p class="guida-fine">Scegli il telefono tra le fotocamere di sistema e premi <strong>ON</strong>.</p>
+          <button id="guida-sistema" type="button" class="ui-btn">Usa fotocamera di sistema</button>
+        </details>
+      </div>
+      <label id="etichetta-pagina-hotspot" for="pagina-hotspot" hidden>Indirizzo della pagina di prova</label>
+      <input id="pagina-hotspot" type="url" class="ui-btn" value="https://insegnai.ch/cartoncini/" spellcheck="false" hidden>
+    </div>
+    <div id="guida-codice" hidden>
+      <canvas id="qr-hotspot" role="img" aria-label="QR da inquadrare con il telefono"></canvas>
+      <ol id="guida-offline" hidden>
+        <li>Con Internet attivo, inquadra il QR con la fotocamera del telefono.</li>
+        <li>Apri la pagina in Safari o Chrome e attendi «Pronto per l’uso offline».</li>
+        <li>Torna qui per collegare il computer. In classe inquadrerai un nuovo QR per la lezione.</li>
+      </ol>
+      <ol id="guida-invito" hidden>
+        <li>Apri l’app Fotocamera del telefono e inquadra questo QR entro 10 minuti.</li>
+        <li>Apri il link. Tocca «Attiva fotocamera» e consenti l’accesso.</li>
+        <li>Quando sul telefono compare un nuovo QR, continua qui.</li>
+      </ol>
+    </div>
+    <div id="guida-conferma" hidden>
+      <div id="opzioni-webcam">
+        <label for="webcam-hotspot" id="etichetta-webcam">Webcam per la conferma</label>
+        <select class="ui-btn" id="webcam-hotspot"><option value="">Webcam di sistema</option></select>
+      </div>
+      <ol id="guida-lettura">
+        <li>Premi «Leggi la conferma» per accendere la webcam del computer.</li>
+        <li>Mostra alla webcam lo schermo del telefono con i quattro angoli del QR visibili.</li>
+      </ol>
+      <video id="lettore-hotspot" autoplay muted playsinline hidden aria-label="Inquadratura del QR di conferma"></video>
+    </div>
+    <p class="ui-nota" id="stato-hotspot" role="status" aria-live="polite"></p>
+  </div>
+  <div class="guida-azioni">
+    <button class="ui-btn" type="button" id="torna-hotspot" hidden>Indietro</button>
+    <span id="guida-quando" class="ui-nota" hidden>Continua quando il computer è collegato al telefono.</span>
+    <button class="ui-btn guida-primaria" type="button" id="abbina-hotspot" hidden>Abbina via hotspot</button>
+    <button class="ui-btn guida-primaria" type="button" id="guida-pronto" hidden>Telefono pronto</button>
+    <button class="ui-btn guida-primaria" type="button" id="guida-ho-qr" hidden>Vedo il QR sul telefono</button>
+    <button class="ui-btn guida-primaria" type="button" id="leggi-hotspot" hidden>Leggi la conferma</button>
+  </div>
+</dialog>
+</body>
+</html>

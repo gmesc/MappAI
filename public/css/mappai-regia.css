@@ -1,0 +1,927 @@
+/* Regia del 14/12. I ruoli senza valori propri ereditano la veste del
+   componente. I selettori sono quelli del prodotto, indipendenti dai dati
+   e dall'ordine delle voci. La famiglia scelta dal docente resta --app-font. */
+html.manifesto[data-app="docente"] {
+    --regia-superficie: var(--mm-toolbar-fondo);
+    --regia-bordo: var(--mm-fondo);
+    --regia-matita: #7c7c7c;
+
+    & #mn-files .mn-leggi-fonte { display: none; }
+    &[data-crea-output="differenziazione"] #mn-files {
+        & .mn-file { flex-wrap: wrap; row-gap: 6px; }
+        & .mn-file:has(.mn-leggi-fonte) .mn-file__n { flex-basis: min(9em, 45%); }
+        & .mn-leggi-fonte {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--mm-toolbar-gap-affini);
+            max-width: 100%;
+            min-height: var(--mm-ctl-h);
+            border-radius: var(--mm-r-btn);
+            font-size: var(--mm-fs-testo);
+            font-weight: 400;
+            padding: var(--mm-btn-pad-testo);
+            cursor: pointer;
+        }
+    }
+    & .mm-box:has([data-sez="crea-lettura-fonte"]) {
+        & .mm-title, & .mm-testo { overflow-wrap: anywhere; }
+        & .mm-testo { white-space: pre-wrap; user-select: text; color: var(--mm-testo); }
+    }
+
+    /* Il lettore e i comandi della finestra condividono lo spazio anche a testo grande. */
+    & :is(#mai-tts-float, #app-guide-modal, #app-tutorial-modal, #source-modal, #branch-synthesis-modal) .mai-tts-wrap,
+    & #branch-synthesis-modal div:has(> .mai-tts-slot) { flex-wrap: wrap; }
+    & #branch-synthesis-modal .mai-tts-slot { flex-basis: 390px; }
+    & :is(#app-guide-modal, #app-tutorial-modal) > div > div:has(> h2) {
+        flex-wrap: wrap;
+        gap: 10px;
+        & > h2 { margin-inline-end: 40px; }
+        & > div { min-width: 0; max-width: 100%; }
+        & .mai-tts-slot { min-width: 0; }
+        & .mai-tts-slot + button { position: absolute; inset: 12px 12px auto auto; }
+        @media (max-width: 380px) { padding: 12px; }
+    }
+    @media (max-width: 760px) {
+        & #edit-media-section { grid-template-columns: minmax(0, 1fr); }
+        & #edit-node-box [data-i18n="ui_edit_node"] { white-space: normal; overflow-wrap: anywhere; }
+        & #edit-media-section :is(div, input) { min-width: 0; max-width: 100%; }
+        & #source-modal .mai-tts-slot { flex-basis: 100%; }
+        & :is(#source-modal, #branch-synthesis-modal) .mai-tts-chip { max-width: 100%; }
+        & :is(#source-modal, #branch-synthesis-modal) .mai-tts-seg {
+            min-width: min(40px, 19%);
+            flex: 1;
+            padding-inline: 3px;
+        }
+        & #admin-dashboard {
+            & > div > div:has(#admin-prompts-list) { flex-direction: column; overflow-y: auto; }
+            & div:has(> #admin-prompts-list) { width: 100%; flex: none; height: auto; }
+            & #admin-prompts-list { flex: none; max-height: 40vh; min-height: 6rem; }
+            & div:has(> #admin-prompt-title) { width: 100%; min-height: 460px; padding: 14px; }
+            & div:has(> [data-tab]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            & div:has(> [onclick^="window.saveCurrentPrompt"], > [onclick^="window.testPrompt"]) {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+        }
+    }
+    @media (max-width: 450px) {
+        & #link-family-grid { grid-template-columns: minmax(0, 1fr); }
+        & .as-modal-overlay [role="dialog"] div:has(> div > .as-extra-card) {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+        & #ev-legend { left: auto !important; right: 14px; bottom: 148px !important; }
+        & #context-menu { left: 50% !important; transform: translateX(-50%); }
+    }
+
+    /* Solo i colori espliciti prevalgono sulle tinte imposte dalle vecchie
+       card del bento, anche quando il mouse passa sopra il contenitore.
+       Le righe e le barre conservano il loro modello di layout. */
+    & :is(
+        #btn-src-doc.mn-spostato, #mn-files .mn-leggi-fonte,
+        #mn-bento .ci-zoom, #mn-bento [data-ci="leggi"], #mn-bento .mn-btn[data-preset="applica"],
+        #lettura-crea-host .lettura-plan-row-actions :is([data-variant],[data-remove-variant]),
+        #lettura-crea-host .lettura-plan-presets [data-preset],
+        .cb-kit :is([data-azione="anno-archivio"], [data-azione="colonne-allievi"]), .cb-kit .cb-accesso p > button, .cb-kit .cb-mazzo-pdf,
+        .cb-kit .cb-scelta, .cb-kit :is([data-sez="fn-elenco"], [data-sez="fb-cat"]) .mm-voce,
+        #btn-importa-config,
+        .cb-kit .mm-sez__azioni .mm-btn--secondario:not(.mm-btn--icona),
+        #provider-google, #provider-infomaniak,
+        [data-man-sezione="teach"] [data-sez="live-rep"] .mm-tab__riga[data-azione^="rep:"],
+        [data-man-sezione="elabora"] .mm-btn[data-azione="chip:g1"],
+        [data-man-sezione="elabora"] .mm-box:has([data-azione="chip:g1"]) .mm-btn[data-azione^="chip:att:"],
+        [data-man-sezione="elabora"] [data-sez="g:fonte"] .mm-tab__riga[data-azione^="m:"],
+        [data-man-sezione="elabora"] .mm-btn[data-azione^="src-"]:not(.mm-btn--distruttivo)
+    ) {
+        background-color: var(--regia-superficie) !important;
+        color: var(--mm-testo) !important;
+        border-color: transparent;
+        box-shadow: none;
+        &:is(button, .mm-voce) {
+            padding-inline: var(--mm-btn-pad-testo);
+            border: 0;
+            & > svg { color: inherit !important; }
+        }
+        &:is([aria-pressed="true"], .is-attiva, :is(#provider-google, #provider-infomaniak).bg-white),
+        &:hover:not(:disabled, [aria-disabled="true"]):not(:has(button:hover)) {
+            background-color: var(--mm-accent) !important;
+            color: white !important;
+            box-shadow: none;
+        }
+    }
+
+    /* Gli stessi comandi possono trovarsi nella finestra AI o in CABINA. */
+    & :is(#provider-google, #provider-infomaniak, #btn-importa-config) {
+        min-height: var(--mm-ctl-h);
+        padding: var(--mm-btn-pad-testo);
+        border-radius: var(--mm-r-btn);
+        font-size: var(--mm-fs-testo);
+        line-height: 1.25;
+        font-weight: 400;
+        &.bg-white { font-weight: 700; }
+    }
+    & #config-ai-modal div:has(> #provider-google) { flex-wrap: wrap; gap: var(--mm-btn-gap); }
+
+    /* Le finestre create dal motore dei modali possono nascere fuori dalla
+       console. Il ruolo dell'azione vale anche in quel caso. */
+    & :is(.mm-foot .mm-btn, .mm-head__az .mm-btn, .vs-superficie--crea > .de-bar .de-btn):not(.mm-btn--icona, [data-azione^="aiuto-"], [aria-pressed], [aria-expanded]) {
+        min-height: var(--mm-ctl-h);
+        padding: var(--mm-btn-pad-testo);
+        gap: var(--mm-toolbar-gap-affini);
+        border: 0;
+        box-shadow: none;
+        border-radius: var(--mm-r-btn);
+        font-size: var(--mm-fs-testo);
+        font-weight: 400;
+        line-height: 1.25;
+        &:not(.mm-btn--distruttivo, .mm-btn--primario, .de-primary) {
+            background: var(--regia-superficie);
+            color: var(--mm-testo);
+        }
+        & > svg { color: inherit; }
+        &:is(.mm-btn--secondario, .mm-btn--quieto):enabled:hover:not([aria-disabled="true"]) {
+            background: var(--mm-accent);
+            color: white;
+        }
+        &:is(.mm-btn--primario, .de-primary) {
+            background: var(--man-verde);
+            color: var(--mm-testo);
+            font-weight: 700;
+        }
+        &.de-btn--rosso {
+            color: var(--mm-danger);
+            & > svg { width: 24px; height: 24px; }
+            &:enabled:hover:not([aria-disabled="true"]) {
+                background: var(--mm-danger);
+                color: white;
+                & > svg { stroke-width: 2.75; }
+            }
+        }
+        &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
+    }
+    & #landing-view .vs-superficie--crea :is(input, textarea).mm-campo {
+        min-height: var(--mm-ctl-h);
+        font-size: var(--mm-fs-testo) !important;
+        font-weight: 400 !important;
+        padding: var(--mm-btn-pad-testo) !important;
+        line-height: 1.25;
+        &:is(input) { padding-block: 0 !important; }
+    }
+    /* La barra della fonte resta a tutta larghezza. Il contenuto segue la
+       stessa colonna centrata del modulo sia in CREA sia in ELABORA. */
+    & :is(#landing-view, #elab-doc-host) .vs-superficie > .de-bar {
+        padding-inline: calc(var(--mm-pad) + max(0px, (100% - var(--mm-l)) / 2));
+        & :is(.de-bar-t, .de-row-m) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+        & > .de-btn { max-width: 100%; white-space: normal; }
+        & > .de-btn:not([aria-label], [data-menu-pdf]) { padding-inline: var(--mm-btn-pad-testo); }
+        & > .de-primary:last-child { margin-inline-start: auto; }
+    }
+    & .vs-superficie--crea {
+        & .mm-sez__t {
+            white-space: normal;
+            overflow-wrap: anywhere;
+            & > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+        }
+    }
+
+    /* Pulsante primario. Nella Regia il bordo disattivato esclude anche
+       l'ombra interna. Il focus da tastiera è un indicatore separato. */
+    & :is(
+        #mn-materiale-manuale .mn-manuale-primaria,
+        #mn-bento [data-ci="conferma"],
+        [data-man-sezione="elabora"] .mm-btn[data-azione="crea"],
+        [data-man-sezione="elabora"] .de-bar .de-modifica-anteprima,
+        [data-man-sezione="teach"] .mm-btn[data-azione="live-nuova"],
+        .cb-kit .cb-scanner, .cb-kit [data-azione="nuova-classe"], .cb-kit [data-azione="salva-prof"],
+        .cb-kit [data-azione="nuovo-allievo"], .cb-kit [data-azione="fb-invia"]
+    ):enabled:not([aria-disabled="true"]) {
+        --mn-btn-bg: var(--man-verde);
+        --mn-btn-txt: var(--mm-testo);
+        /* Anche il pulsante di conferma di Iconografica legge il peso da questo token. */
+        --bn-fw-voce: 700;
+        border: 0;
+        background-color: var(--man-verde);
+        color: var(--mm-testo);
+        font-size: var(--mm-fs-testo);
+        font-weight: var(--bn-fw-voce);
+        &.mm-btn { gap: var(--mm-toolbar-gap-affini); }
+        &:hover { box-shadow: none; }
+        /* Peso costante per evitare di muovere il titolo al passaggio. */
+        &:is(.de-modifica-anteprima, [data-azione="nuova-classe"], [data-azione="nuovo-allievo"]) {
+            --bn-fw-voce: 400;
+        }
+    }
+    & #mn-bento .mn-preset-az { --bn-fw-voce: 400; }
+    & #mn-bento .mn-preset-az :is([data-preset="salva"], [data-preset="elimina"]) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--mm-ctl-h);
+        padding: 0;
+        border: 0;
+        & > svg { width: 20px; height: 20px; color: inherit !important; }
+    }
+    & #mn-bento .mn-preset-az .mn-btn[data-preset="elimina"] {
+        background-color: var(--regia-superficie) !important;
+        color: var(--mm-danger) !important;
+        &:enabled:hover {
+            background: var(--mm-danger) !important;
+            color: white !important;
+            box-shadow: none;
+            & svg { width: 24px; height: 24px; stroke-width: 2.75; }
+        }
+    }
+    /* Rappresentazione è una coppia di scelte nel bento del docente. */
+    & #mn-bento .mode-buttons-container :is(#mode-mindmap, #mode-kg) {
+        background: var(--regia-superficie) !important;
+        color: var(--mm-testo) !important;
+        box-shadow: none;
+        border: 0;
+        font-size: var(--mm-fs-testo);
+        font-weight: 400;
+        &.active, &:hover:not(:disabled, [aria-disabled="true"]) { background: var(--mm-accent) !important; color: white !important; }
+        &.active { font-weight: 700; }
+        & :is(svg,span) { color: inherit !important; font-weight: inherit !important; }
+    }
+    & #lv-actions #lv-run { --mm-btn-fs: var(--mm-fs-testo); }
+    /* Pannelli delle sessioni. I comandi di fine sessione restano distinti. */
+    & :is(#tq-end, #tq-folder, #tl-project, #tl-openfolder, #tl-close, #tl-report, .cl-stop, .cl-folder) {
+        font-size: var(--mm-fs-testo) !important;
+        min-height: var(--mm-ctl-h);
+        padding: var(--mm-btn-pad-testo) !important;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        &:enabled:hover { background: var(--mm-accent) !important; color: white !important; }
+        &:is(#tq-end, #tl-close, .cl-stop):enabled:hover { background: var(--mm-danger) !important; }
+    }
+    & #collab-float-panel {
+        max-width: calc(100vw - 36px);
+        box-sizing: border-box;
+        & .cl-fp-head {
+            padding: 6px 10px !important;
+            background: var(--mm-fondo) !important;
+            & > span { font-size: var(--mm-fs-testo) !important; }
+            & button {
+                flex: none;
+                width: var(--mm-ctl-h);
+                height: var(--mm-ctl-h);
+                border-radius: var(--mm-r-btn);
+                &:hover { background: var(--mm-accent) !important; color: white !important; }
+            }
+        }
+    }
+    & :is(#collab-float-panel, #tl-live-modal, #tutorq-modal, #live-hub-modal, #live-float-panel) div:has(> .mm-live-ingresso) {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) !important;
+    }
+    & .fm-head button:hover, & .lh-card:enabled:is(:hover, :focus-visible) {
+        background: var(--mm-accent) !important;
+        color: white !important;
+    }
+    & .lh-card {
+        padding: var(--mm-btn-pad-testo) !important;
+        & > div:nth-child(2) {
+            min-width: 0;
+            overflow-wrap: anywhere;
+            & > div:first-child { font-size: var(--mm-fs-testo) !important; }
+            & > div:last-child { font-size: var(--mm-fs-label) !important; }
+        }
+        &:enabled:is(:hover, :focus-visible) {
+            & > div:first-child { background: transparent !important; }
+            & :is(div, svg) { color: inherit !important; }
+        }
+    }
+    @media (max-width: 500px) {
+        & .fm-head {
+            flex-wrap: wrap;
+            & > svg { flex: none; }
+            & > span:first-of-type { flex: 1 1 0; min-width: 0; }
+            & > span:nth-of-type(2):not(:empty) {
+                order: 1;
+                flex: 1 0 100%;
+                font-size: var(--mm-fs-label) !important;
+            }
+            & > span:empty { display: none; }
+        }
+    }
+    & [data-man-sezione="elabora"] .de-bar {
+        & :is(.de-zoom .de-zlbl, .de-btn[data-menu-pdf]):enabled {
+            transition: none;
+            transform: none;
+            &:not(:hover) { color: var(--mm-testo); opacity: 1; }
+        }
+    }
+    & [data-man-sezione="elabora"] .de-bar .de-btn[data-menu-pdf] {
+        font-size: var(--mm-fs-testo);
+        font-weight: 400;
+    }
+    &[data-testo-grande] [data-man-sezione="elabora"] .de-bar .de-zoom > .de-zlbl {
+        min-inline-size: 3.5em;
+    }
+    & #ec-file > .de-bar {
+        & .de-btn:not([aria-label]), & .ec-apri-gruppo, & .ec-diretto {
+            padding-inline: var(--mm-btn-pad-testo);
+            font-size: var(--mm-fs-testo);
+            line-height: 1.25;
+            font-weight: 400;
+        }
+        & .mai-tts-progress { flex-basis: 120px; }
+    }
+    /* La console alterna icona e testo delle azioni rapide con mouse e
+       tastiera. Sui dispositivi tattili li presenta insieme. */
+    &.mn-bento-app [data-man-sezione="teach"] :is([data-mod="cartoncini"], [data-mod="mappa-azioni"]) {
+        --azione-rapida-altezza: 100px;
+    }
+    &.mn-bento-app [data-man-sezione="teach"] .mn-bento-area :is([data-mod="cartoncini"], [data-mod="mappa-azioni"]) .mn-btn.mn-cmd:is([data-azione="quiz-cartoncini"], [data-azione="risultati-cartoncini"]) {
+        --mn-btn-hover: var(--man-verde);
+        --mn-btn-hover-txt: var(--mm-testo);
+        border: none;
+        & > span {
+            line-height: 1.2;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
+    /* Le righe di scelta aprono un progetto, un quiz o il dettaglio
+       di un consumo. La legenda statica e i colori del grafico restano invariati. */
+    & :is(.mm-box--console.cb-kit .cb-recenti .mm-btn, .cb-kit .ud-anelli button[data-donut-slice],
+          .mm-box .mm-voce[data-azione^="quiz:"]) {
+        background-color: var(--regia-superficie) !important;
+        border-radius: var(--mm-r-btn);
+        color: var(--mm-testo);
+        font-size: var(--mm-fs-testo);
+        font-weight: 400;
+        & :is(.mm-voce__n, .mm-voce__i, .mm-voce__s) { color: inherit; }
+    }
+    & .mm-box--console.cb-kit .cb-recenti .mm-btn:enabled:hover {
+        background-color: var(--man-verde) !important;
+        color: var(--mm-testo);
+        box-shadow: none;
+    }
+    & .mm-box .mm-voce[data-azione^="quiz:"]:not(:disabled,[aria-disabled="true"]):hover {
+        background-color: var(--mm-accent) !important;
+        color: white;
+        box-shadow: none;
+    }
+    & .mm-box .mm-voce[data-azione^="quiz:"] {
+        padding: var(--mm-btn-pad-testo);
+        border: 0;
+        & .mm-voce__n { font-weight: inherit; }
+    }
+    & .cb-kit .ud-anelli button[data-donut-slice] > span {
+        color: inherit;
+        font-size: inherit !important;
+    }
+
+    /* Pulsante icona. I comandi della chat hanno una variante dedicata. */
+    & :is(#edit-node-modal .btn_load_source, #ai-modal #tts-button, #config-ai-modal #refresh-models-btn) {
+        width: var(--mm-ctl-h);
+        height: var(--mm-ctl-h);
+        flex: none;
+        display: inline-grid;
+        place-items: center;
+        padding: 0;
+        border-radius: var(--mm-r-btn);
+        transform: none;
+        box-shadow: none;
+        & > svg { width: var(--mm-icona); height: var(--mm-icona); }
+        &:is(.hidden, [hidden]) { display: none; }
+    }
+    & :is(
+        #mn-bento .mn-btn[data-preset="salva"],
+        #edit-node-modal .btn_load_source, #ai-modal #tts-button:not([aria-pressed="true"], .bg-indigo-100),
+        .cb-kit [data-azione="pr-aggiungi-materia"],
+        #refresh-models-btn, .cb-kit .cb-ud-azioni .mm-btn--icona,
+        .cb-kit [data-sez="cb-mazzo"] .mm-btn--icona,
+        .cb-kit .mm-elenco__piu,
+        :is(.mm-foot, .mm-head__az) .mm-btn--secondario.mm-btn--icona:not([data-azione^="aiuto-"], [aria-pressed], [aria-expanded]),
+        [data-man-sezione="elabora"] .de-zoom .de-zbtn,
+        [data-man-sezione="elabora"] .de-btn:has(> .lucide-printer)
+    ) {
+        justify-content: center;
+        border: 0;
+        color: var(--mm-testo) !important;
+        background-color: var(--regia-superficie) !important;
+        &:enabled:hover:not([aria-disabled="true"]) {
+            background-color: var(--mm-accent) !important;
+            color: white !important;
+            box-shadow: none;
+        }
+        & > svg { color: inherit !important; }
+    }
+
+    /* Matite di modifica e rinomina. Manteniamo il bersaglio di ogni comando.
+       La testata del progetto è cliccabile per tutta la sua larghezza. */
+    & #project-title-container:is(:hover, :focus-visible) { --regia-matita: var(--mm-testo); }
+    & #project-title-container > div,
+    & button:is(
+        .cb-kit [data-azione^="cls-edit:"], .cb-kit [data-azione^="stu-edit:"],
+        .cb-kit [data-azione="pr-modifica-nome"], .cb-kit [data-azione="pr-modifica-materie"],
+        .mm-btn--icona[data-azione^="modifica:"], [data-pdf-modifica], .elab-ta--rinomina,
+        [data-action="rename-chat"], #source-modal-header [data-i18n-tip="tip_edit_from_map"]
+    ) {
+        /* La barra PDF legge questi due token nel layer mappai-interazioni. */
+        --mm-toolbar-hover-fondo: transparent;
+        --mm-toolbar-hover-testo: var(--mm-testo);
+        background: transparent !important;
+        color: var(--regia-matita) !important;
+        border: 0;
+        box-shadow: none;
+        &:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) { --regia-matita: var(--mm-testo); }
+        &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
+        & > svg {
+            width: calc(16px / var(--de-k, 1));
+            height: calc(16px / var(--de-k, 1));
+            color: inherit;
+        }
+    }
+    /* Nel modale del nodo la testata può avere il colore scelto dal docente.
+       Il margine conserva i 24 px occupati in origine dall'icona. */
+    & #source-modal-header button[data-i18n-tip="tip_edit_from_map"] {
+        opacity: 1;
+        & > svg { margin: 4px; filter: drop-shadow(0 0 1px var(--mm-fondo)); }
+    }
+
+    /* In ELABORA solo la fonte è un pulsante. Le righe dei materiali
+       condividono tipografia, separatori e hover delle tabelle di INSEGNA. */
+    & [data-man-sezione="elabora"] [data-sez="g:fonte"] .mm-tab__riga[data-azione^="m:"] > td,
+    & [data-man-sezione="teach"] [data-sez="live-rep"] .mm-tab__riga[data-azione^="rep:"] > td {
+        color: inherit !important;
+        background: transparent;
+        font-weight: 400;
+        padding-inline: var(--mm-btn-pad-testo);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* La tendina può essere un select, un pulsante o il valore sotto un titolo.
+       L'anello di tastiera resta esterno. I messaggi di errore conservano il loro segno. */
+    & :is(select:not([multiple], [size]:not([size="1"])), button.de-ns-menu-btn,
+           [popovertarget="cb-scelta-materie"], button.mn-filtro) {
+        &:not(.is-errore, [aria-invalid="true"], :user-invalid) {
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+        &:focus-visible { outline: 2px solid var(--mm-focus) !important; outline-offset: 2px; }
+        /* Nei filtri il titolo sta sullo stesso button del valore. Rimane fermo. */
+        &:not(.mn-filtro), & > .mn-filtro__v {
+            --bn-fw-campo: 400;
+            font-weight: 400 !important;
+        }
+    }
+    /* Menu chiusi. Il valore del filtro, non la sua etichetta, è il campo. */
+    & :is(
+        #mn-manuale-formato, #mn-bento #mp-preset, #lettura-crea-host select[data-field],
+        #mn-chat-formato, #mn-bento .chat-materiali-richieste select,
+        .cb-kit [popovertarget="cb-scelta-materie"], .cb-kit .cb-modello-menu,
+        .cb-kit [data-sez="cb-testo-lingue"] .de-ns-menu-btn,
+        .cb-kit #cabina-mazzo-numero, .cb-kit [data-sez="ud-mappe"] .de-ns-menu-btn,
+        .cb-kit #mmf-anno, :is([data-man-sezione="teach"], [data-man-sezione="elabora"]) .mn-filtro .mn-filtro__v
+    ) {
+        background-color: var(--regia-superficie);
+        color: var(--mm-testo-2) !important;
+        border-color: var(--regia-bordo);
+        &:is(:disabled, [aria-disabled="true"]) { opacity: .55; }
+    }
+    &.mn-bento-app :is([data-man-sezione="teach"], [data-man-sezione="elabora"]) .mm-box--piena.mm-box--console .mn-filtro {
+        grid-template-columns: minmax(0,1fr);
+        & .mn-filtro__v { grid-area: 2 / 1; padding: 6px 10px; border: 0; }
+        /* La misura invisibile conserva la larghezza approvata del filtro. */
+        &::before {
+            content: attr(data-misura) "▾" / "";
+            grid-area: 2 / 1; visibility: hidden; height: 0;
+            font-size: var(--mm-fs-testo); font-weight: 600; white-space: nowrap;
+            padding-inline: 10px; margin-inline-end: 7px;
+        }
+    }
+    & .cb-kit [popovertarget="cb-scelta-materie"] { min-inline-size: min(100%, calc(4em + 44px)); }
+    & #mn-bento :is(#mn-chat-formato, .chat-materiali-richieste select) {
+        /* Il select classico riserva spazio alla freccia di sfondo. */
+        height: var(--mm-ctl-h);
+        padding-block: 6px;
+        padding-inline-start: 10px;
+        border: 0;
+        min-height: var(--mm-ctl-h);
+    }
+    @supports (appearance: base-select) {
+        & #mn-bento :is(#mp-preset, #mn-chat-formato, .chat-materiali-richieste select, #lettura-crea-host select[data-field]) {
+            padding-inline: var(--mm-btn-pad-testo) !important;
+            /* In chat la seconda riga misura la larghezza del testo. */
+            column-gap: var(--mm-toolbar-gap-affini);
+        }
+    }
+
+    /* Campi del profilo e di CREA, senza cambiare i controlli di selezione. */
+    & :is(
+        #mn-manuale-nome, #mn-bento #root-node-name,
+        #mn-bento .mn-num,
+        .cb-kit #mmf-nome, .cb-kit #mmf-pr-materia, .cb-kit #mmf-ud-tasso,
+        .cb-kit #gemini-api-key-input, .cb-kit #infomaniak-api-key-input, .cb-kit #infomaniak-product-id
+    ) {
+        background-color: var(--mm-fondo);
+        color: var(--mm-testo);
+        border-color: var(--regia-bordo);
+        font-size: var(--mm-fs-testo);
+        font-weight: 500 !important;
+        /* Sulle schede bianche resta leggibile il perimetro di inserimento. */
+        &:not(:focus-visible, #root-node-name) { box-shadow: inset 0 0 0 var(--mm-bordo-spessore) var(--mm-bordo); }
+        &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 1px; }
+    }
+    & #mn-bento textarea.ci-campo__testo {
+        background-color: var(--mm-fondo);
+        color: var(--mm-testo);
+        border-color: var(--regia-bordo);
+        font-size: calc(var(--mm-fs-testo) * var(--ci-zoom, 1)) !important;
+        font-weight: 400 !important;
+        &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 1px; }
+    }
+    & #mn-bento #lettura-crea-host .lettura-plan-row .mn-num {
+        --bn-fw-voce: 500;
+        color: var(--mm-testo-2) !important;
+    }
+    & :is(.cb-kit, [data-man-sezione="teach"] [data-sez="live-rep"]) .mm-tab :is(th, td) {
+        border-color: var(--regia-bordo);
+    }
+    &.mn-bento-app :is(.cb-kit, [data-man-sezione="elabora"], [data-man-sezione="teach"]) .mm-nav .mm-nav__v.is-attiva:not([data-nav="feedback"]) {
+        background-color: var(--regia-superficie) !important;
+    }
+    /* Regia 1.0 + correzione di Invia. Un solo archivio nel prodotto.
+       Stato e dimensioni seguono l'azione, anche per i turni aggiunti dopo il montaggio. */
+    & #mn-bento #mn-chat-materiali-host {
+        & .chat-archivio-nome { background: transparent; font-weight: 600 !important; }
+        & .chat-materiali-spiega { margin-inline-start: auto; }
+        & .chat-freccia::before { content: "↑"; }
+        & .chat-materiali-allega > span[aria-hidden] { font-size: 31px; line-height: 1; }
+        & button:not([data-ui-item="crea.genera"]) {
+            box-sizing: border-box;
+            background: var(--regia-superficie);
+            color: var(--mm-testo);
+            border: 0;
+            box-shadow: none;
+            font-size: var(--mm-fs-testo);
+            font-weight: 400;
+            line-height: 1.2;
+            min-height: var(--mm-ctl-h);
+            padding: 10px;
+            overflow-wrap: anywhere;
+            white-space: normal !important;
+            & svg { color: inherit; }
+            &:is(:disabled, [aria-disabled="true"]) { opacity: .6; cursor: default; }
+            &:enabled:not([aria-disabled="true"], [data-ui-item="nav.chevron"]):hover,
+            &[role="option"][aria-selected="true"] {
+                background: var(--mm-accent);
+                color: white;
+            }
+        }
+        & button:is(.chat-archivio-icona, .chat-materiali-allega, .chat-materiali-spiega) {
+            width: var(--mm-ctl-h);
+            height: var(--mm-ctl-h);
+            flex: none;
+            justify-content: center;
+            padding: 0;
+            gap: 0;
+            &:not([data-action="rename-chat"], [data-ui-item="nav.chevron"]) {
+                & svg { width: 23px; height: 23px; stroke-width: 1.5; }
+                &:enabled:not([aria-disabled="true"]):hover svg { stroke-width: 2.5; }
+            }
+        }
+        & button[data-ui-item="nav.chevron"] {
+            background: transparent; transition: none;
+            &:hover { background: var(--mm-neutro); color: var(--mm-testo); }
+            &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
+            & svg { width: 18px; height: 18px; stroke-width: 2; transition: none; }
+        }
+        & .chat-materiali-rimuovi { min-height: 0; padding: 0; }
+        & button.chat-materiali-spiega:enabled:not([aria-disabled="true"]):hover {
+            background: var(--man-verde);
+            color: var(--mm-testo);
+            font-weight: 600;
+            & svg {
+                color: white;
+                width: 25px;
+                height: 25px;
+                /* Il profilo scuro mantiene leggibile la freccia bianca sul verde. */
+                filter: drop-shadow(0 0 1px var(--mm-testo)) drop-shadow(0 0 1px var(--mm-testo));
+            }
+        }
+        & button[data-action="toggle-chat-archive"][aria-expanded="true"] {
+            padding: 9px; border-radius: var(--mm-r-pill); background-clip: content-box;
+            outline-offset: -9px;
+        }
+        & .chat-archivio-riga {
+            display: flex; align-items: center; min-width: 0;
+            margin-inline: var(--mm-nav-rientro);
+            border-radius: var(--mm-r-btn);
+            &:has([aria-current="true"]), &:hover { background: var(--mm-toolbar-fondo); }
+            & button[data-action="select-chat"] {
+                display: flex; justify-content: flex-start; align-items: center; text-align: start; gap: 7px;
+                flex: 1; min-width: 0; min-height: 44px;
+                font-size: 18px; line-height: 1.25;
+                padding-inline: calc(var(--chat-inizio) - var(--mm-nav-rientro)) 0;
+                & span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+                & svg { width: 18px; height: 18px; }
+                &, &:enabled:hover:not([aria-disabled="true"]) {
+                    color: var(--mm-testo); background: transparent;
+                }
+                &:is([aria-current="true"], :enabled:hover:not([aria-disabled="true"])) { font-weight: 700; }
+            }
+            & [data-action="chat-actions"]:not(:hover) { background: transparent; }
+            & button:focus-visible { outline-offset: -2px; }
+        }
+        & .chat-archivio-gruppo {
+            min-width: 0;
+            & summary {
+                padding: 10px 7px 10px var(--chat-inizio); cursor: pointer;
+                font-weight: 700; overflow-wrap: anywhere; outline-offset: -2px;
+            }
+            & .chat-archivio-riga + .chat-archivio-riga { margin-top: 7px; }
+        }
+    }
+    & .mn-bric-menu.chat-archivio-menu[role="menu"] {
+        position-anchor: auto; position-area: none; position-visibility: always;
+        position-try-fallbacks: none; margin: 0;
+        max-inline-size: min(22rem, 100vw - 16px);
+        max-block-size: min(22rem, 100dvh - 16px);
+        &:not(:popover-open) { display: none; }
+    }
+    & #mn-bento :is(#mn-chat-formato, .chat-materiali-richieste select, #lettura-crea-host select[data-field]) {
+        &:enabled:hover:not([aria-disabled="true"]) {
+            background-color: var(--mm-accent) !important;
+            color: white !important;
+            box-shadow: none;
+        }
+        & option { color: var(--mm-testo); background: var(--mm-fondo); }
+    }
+    /* Formato e Prompt hanno la stessa riga utile. Quella per la misura
+       invisibile non deve spostare testo e triangolo verso l'alto. */
+    & #mn-bento .chat-materiali-composer {
+        & .mn-campo:has(#mn-chat-formato), & .chat-materiali-richieste {
+            flex: none;
+            max-width: 100%;
+        }
+        & :is(#mn-chat-formato, .chat-materiali-richieste select) {
+            field-sizing: content;
+            width: auto;
+            max-width: 100%;
+            @supports (appearance: base-select) {
+                display: inline-grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                grid-template-rows: minmax(0, 1fr) 0;
+                align-items: center;
+                line-height: 1.25;
+                row-gap: 0;
+                &::before {
+                    content: attr(data-misura) attr(aria-label) / "";
+                    grid-area: 2 / 1; visibility: hidden; height: 0; overflow: hidden;
+                    white-space: nowrap; font-weight: 600;
+                }
+                &::picker-icon { grid-area: 1 / 2; }
+            }
+        }
+    }
+    @media (max-width: 420px) {
+        & #mn-bento #mn-chat-materiali-host .chat-archivio-dialogo { --chat-pad: 6px; }
+        & #mn-bento #mn-chat-materiali-host .chat-materiali-composer {
+            & > .chat-materiali-azioni { column-gap: 4px; }
+            & :is(#mn-chat-formato, .chat-materiali-richieste select) {
+                column-gap: 2px;
+                &::picker-icon { font-size: 12px; }
+            }
+        }
+    }
+
+    /* Prompt e preset si aprono nel livello dei dialoghi, fuori dalla chat. */
+    & .mm-box:has([data-sez="chat-archivio"]) {
+        & .mm-btn {
+            padding: var(--mm-btn-pad-testo);
+            min-height: var(--mm-ctl-h);
+            font-size: var(--mm-fs-testo);
+            font-weight: 400;
+            border: none;
+            color: var(--mm-testo);
+            background: var(--regia-superficie);
+            white-space: normal;
+        }
+        & :is(.mm-btn, .mm-close):enabled:hover { background: var(--mm-accent); color: white; }
+    }
+    & dialog.chp-dialog {
+        & button {
+            min-height: var(--mm-ctl-h);
+            font-size: var(--mm-fs-testo);
+            font-weight: 400;
+            border: 0;
+            border-radius: var(--mm-r-btn);
+            background: var(--regia-superficie);
+            overflow-wrap: anywhere;
+            &:enabled:not([aria-disabled="true"]):hover {
+                background: var(--mm-accent);
+                color: white;
+                & small { color: inherit; }
+            }
+        }
+        & header button { flex: none; }
+        & header .chp-ok { background: var(--man-verde); }
+        & .chp-body button { padding: var(--mm-btn-pad-testo); }
+        & .chp-items button[aria-current] { box-shadow: inset 3px 0 var(--mm-accent); font-weight: 600; }
+        & .chp-tools { flex-wrap: wrap; }
+        & .chp-editor :is(input, select, textarea) { font-size: var(--mm-fs-testo); }
+        & .chp-editor :is(input, select) { min-height: var(--mm-ctl-h); }
+    }
+
+    /* Dopo la generazione il prodotto mostra gli esiti e i comandi reali
+       del riepilogo. I materiali apribili sono nelle righe di ELABORA. */
+    & #mp-summary {
+        & > div {
+            padding: var(--mm-pad);
+            max-height: calc(100dvh - 32px);
+            overflow: auto;
+            overflow-wrap: anywhere;
+        }
+        & .pm-title { padding-inline-end: 32px; color: var(--mm-testo); }
+        & div:has(> #mps-ok) { flex-wrap: wrap; gap: var(--mm-toolbar-gap-affini); }
+        & :is(#mps-folder, #mps-ok, #mps-rivedi, .mp-retry) {
+            font-size: var(--mm-fs-testo) !important;
+            font-weight: 400;
+            min-width: 0;
+            min-height: var(--mm-ctl-h);
+            padding: var(--mm-btn-pad-testo) !important;
+            border-radius: var(--mm-r-btn);
+            background: var(--regia-superficie);
+            border: 0;
+            color: var(--mm-testo);
+            box-shadow: none;
+            justify-content: center;
+            &:enabled:hover { background: var(--mm-accent); color: white; }
+        }
+        @media (max-width: 430px) {
+            & div:has(> #mps-ok) { flex-direction: column; }
+            & :is(#mps-folder, #mps-ok) { width: 100%; }
+            & div:has(> div > .mp-retry) { flex-wrap: wrap; gap: 8px; }
+            & .mp-retry { flex: none; white-space: nowrap; }
+        }
+    }
+
+    /* Riserva la larghezza del testo selezionato anche quando il peso è 400.
+       La copia di misura ha altezza nulla ed è esclusa dal nome accessibile. */
+    & .cb-kit :is(.mm-voce__n, #provider-google, #provider-infomaniak)[data-misura]::after {
+        content: attr(data-misura);
+        display: block;
+        visibility: hidden;
+        height: 0;
+        overflow: hidden;
+        font-weight: 700;
+    }
+    @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+        & :is(.tree-dot-toggle, .mn-colore-rapido, #lang-btn-it, #lang-btn-en, .lens-chip, .de-slot, .tts-button,
+              #mn-files .mn-togli, .mm-console__rail .mm-crail__f):not(:disabled, [aria-disabled="true"]) {
+            transition: background-color .15s, color .15s, opacity .15s;
+        }
+        & #mn-chat-materiali-host button.chat-archivio-elabora:enabled:not([aria-disabled="true"]) {
+            transition: background-color .5s ease-in-out, color .5s ease-in-out;
+        }
+    }
+    & .cb-kit [data-sez="cb-mazzo"] canvas { border-color: var(--regia-bordo); }
+
+    /* Manuale resta su una sola riga per controllo. Il gruppo può andare a capo. */
+    & #mn-bento #mn-materiale-manuale :is(#mn-manuale-formato, #mn-manuale-nome) {
+        box-sizing: border-box;
+        height: var(--mm-ctl-h);
+        min-height: var(--mm-ctl-h);
+        padding: 0 var(--mm-btn-pad-testo);
+        line-height: 1.2;
+        font-size: var(--mm-fs-testo);
+    }
+
+    /* Come in Studente, tinta del ramo sul contorno e sul fondo, numeri dei passi invariati. */
+    & #d3-container g[data-op] > rect + title + text { fill: var(--mm-testo); }
+    & #d3-container .node-circle[fill="#0f172a" i] ~ .node-text {
+        fill: white; stroke: #0f172a;
+    }
+    & :is(#infomaniak-api-key-input, #root-node-name) { text-overflow: ellipsis; }
+    @supports (appearance: base-select) {
+        & #mn-bento #lettura-crea-host .lettura-plan-context select[data-field="purpose"] { width: 17em; }
+        & #mn-bento #lettura-crea-host .lettura-plan-context select[data-field="genre"] { width: 9em; }
+        & :is(#mn-bento #lettura-crea-host select[data-field], .cb-kit #visione-modello-select) {
+            appearance: base-select;
+            white-space: normal; overflow-wrap: anywhere;
+            height: auto; min-height: var(--mm-ctl-h);
+            line-height: 1.25; padding-block: 7px !important;
+            padding-inline: var(--mm-btn-pad-testo) !important;
+            &::picker-icon { flex: none; }
+        }
+    }
+
+    /* Lo zoom della landing imposta corpo e padding direttamente sugli input. */
+    & #mn-bento :is(#mn-manuale-nome, .chat-archivio-nome) {
+        font-size: var(--mm-fs-testo) !important;
+        padding: 0 var(--mm-btn-pad-testo) !important;
+        height: var(--mm-ctl-h);
+    }
+    & #mn-bento #lettura-crea-host .lettura-plan-type { overflow-wrap: anywhere; }
+    & #mn-bento [data-ci="conferma"] { padding-inline: var(--mm-btn-pad-testo); }
+    & #mn-bento :is(.ci-zoom, [data-ci="leggi"], .mn-preset-az button[data-preset="applica"]) {
+        padding-inline: var(--mm-btn-pad-testo);
+        font-size: var(--mm-fs-testo);
+        font-weight: 400;
+    }
+    & #mn-bento .mn-preset-az button[data-preset="applica"] {
+        padding-block: var(--mm-btn-pad-testo);
+        line-height: 1.125;
+        min-height: var(--mm-ctl-h);
+    }
+    & [data-man-sezione="elabora"] .mm-btn:is([data-azione^="src-"],[data-azione="chip:g1"]):not(.mm-btn--icona) {
+        padding: var(--mm-btn-pad-testo);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    @media (max-width: 430px) {
+        &.mn-bento-app .mm-box--piena.mm-box--console.cb-kit {
+            & .cb-heading { flex-wrap: wrap; }
+            & .cb-heading :is([data-azione="nuova-classe"], [data-azione="nuovo-allievo"]) {
+                /* La larghezza dipende dallo spazio disponibile, anche a peso 600. */
+                flex: 1 1 9.5em; max-width: min(234px, 100%);
+                white-space: normal; overflow-wrap: anywhere;
+            }
+            & .mm-nav { grid-template-columns: minmax(0, 1fr); }
+            & .mm-nav__v, & .mm-nav__t { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+        }
+    }
+
+    /* Metacomprensione. L'altezza di una scelta è nominale. Con testo
+       grande o due righe deve poter crescere senza tagliare il comando. */
+    & #mn-bento #lettura-crea-host {
+        & .lettura-planner--bento {
+            --ui-pannello-attivo: var(--regia-superficie);
+            --ui-bordo: var(--regia-bordo);
+        }
+        & .lettura-plan-presets h3 {
+            --bn-fs-titolo: var(--mm-fs-testo);
+            --bn-fw-titolo: 700;
+            line-height: 1.3;
+        }
+        & :is(.lettura-plan-presets [data-preset], .lettura-plan-row-actions :is([data-variant],[data-remove-variant])) {
+            --bn-fs-voce: var(--mm-fs-testo);
+            --bn-fw-voce: 400;
+            min-width: 0;
+            max-width: 100%;
+            height: auto;
+            min-height: var(--mm-ctl-h);
+            padding: var(--mm-btn-pad-testo);
+            border: 0;
+            font-size: var(--mm-fs-testo);
+            font-weight: 400;
+            line-height: 1.25;
+            white-space: normal !important;
+            display: block;
+            overflow-wrap: anywhere;
+        }
+        & .lettura-plan-presets [data-preset] { padding-block: 8px; line-height: 1.2; }
+        & :is(.lettura-plan-presets [data-preset], .lettura-plan-row-actions :is([data-variant],[data-remove-variant])):enabled:hover:not(:focus-visible) {
+            outline-width: 1px;
+        }
+        & .lettura-plan-row-actions { min-width: 0; max-width: 100%; }
+        & .lettura-plan-row-actions :is([data-variant],[data-remove-variant]):is(:disabled,[aria-disabled="true"]) { opacity: .6; }
+        & .lettura-plan-row {
+            /* Una colonna quando due menu non possono mostrare il valore intero. */
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, max(12em, 50% - var(--ui-gap))), 1fr));
+        }
+        & .lettura-plan-context label { max-width: 100%; }
+        & .lettura-plan-context select { max-width: 100%; min-width: 0; }
+    }
+}
+
+html[data-app="docente"] {
+    /* CREA · Genera. Un'unica veste per mappa, materiali, dossier e percorso,
+       anche nel compositore della chat e nelle composizioni personalizzate.
+       Il testo può andare a capo quando la vista o il corpo lo richiedono. */
+    & #generation-details-card button[data-ui-item="crea.genera"] {
+        box-sizing: border-box;
+        flex-direction: row;
+        justify-content: center;
+        align-items: center;
+        min-width: 0;
+        width: var(--crea-azione-w, fit-content);
+        max-width: 100%;
+        min-height: var(--mm-ctl-h);
+        height: auto;
+        gap: var(--mm-toolbar-gap-affini);
+        padding: var(--mm-btn-pad-testo);
+        border: 0;
+        border-radius: var(--mm-r-btn);
+        background: var(--man-verde, #6ee7b7);
+        color: var(--mm-testo);
+        box-shadow: none;
+        font-size: var(--mm-fs-testo);
+        line-height: 1.25;
+        font-weight: 700;
+        text-align: center;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+        &:is(#generate-materials-btn, #generate-btn) { display: inline-flex; align-self: flex-end; max-width: 100%; }
+        & > svg { flex: none; width: 20px; height: 20px; color: inherit; }
+        & > span { min-width: 0; font: inherit; color: inherit; white-space: normal; }
+        &:is(:disabled, [aria-disabled="true"], .vr-bloccato) { opacity: .5 !important; cursor: not-allowed; }
+        &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
+    }
+
+}

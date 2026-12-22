@@ -122,7 +122,8 @@
     function open() {
         if ((_appState() || {}).extractionMode === 'lettura') {
             const reading = window.MappAIPercorsoLettura;
-            if (reading && typeof reading.openCurrent === 'function') return reading.openCurrent();
+            /* 0137: «da ELABORA» → un percorso senza attività mostra l'elenco, non la fonte */
+            if (reading && typeof reading.openCurrent === 'function') return reading.openCurrent({ daElabora: true });
             window.showAlert(t('alert_error_title', 'Errore'), t('pl_runtime_missing', 'Il percorso di lettura non è disponibile in questa versione.'));
             return;
         }
@@ -186,6 +187,7 @@
        l'host di un giro prima è staccato dal documento — e disegnarci dentro
        vorrebbe dire scrivere in un nodo che nessuno vede. */
     let _srcHost = null;
+    let _tipografiaFonte = {};
     /* opts = { view:'text'|'pdf', pdfIdx:n } — la vista si passa QUI e non con i
        setter: `setSrcView`/`setPdfIdx` chiamano `render()`, e chiamati prima del
        montaggio (con l'host del giro precedente già staccato dal documento)
@@ -210,13 +212,16 @@
         _injectStyles();
         return renderSource();
     }
-    function unmountSource() { _srcHost = null; _pdfToken++; _figPdfChiudi(); }   // 0118: le pagine del PDF a destra si liberano con la console
+    function unmountSource() { _srcHost = null; _tipografiaFonte = {}; _pdfToken++; _figPdfChiudi(); }
     function renderSource() {
         if (!_srcHost || !_srcHost.isConnected) return false;
         if (!hasMap()) { _srcHost.innerHTML = '<div class="elab-empty">' + t('el_no_map', 'Nessuna mappa aperta.') + '</div>'; return false; }
         const a = _analisi();
         if (!a) { _srcHost.innerHTML = '<div class="elab-empty">' + t('el_no_engine', 'Motore di analisi non disponibile.') + '</div>'; return false; }
         _srcHost.innerHTML = _sourceBodyHTML(a.s, a.R, a.pdfs);
+        if (_srcView !== 'pdf') {
+            window.MappAIDocEditor?.montaTipografiaCorrezione?.(_srcHost.querySelector('.elab-fonte-comandi'), _srcHost, _tipografiaFonte);
+        }
         if (window.safeCreateIcons) window.safeCreateIcons({ root: _srcHost });
         _montaManiglia(_srcHost);   // 0118
         if (_srcView === 'pdf' && a.pdfs.length) _mountPdf(a.pdfs);
@@ -289,6 +294,7 @@
         ];
     }
     function runSourceAction(id) {
+        if ((id === 'src-hl' || id === 'src-areas') && !_srcHost?.isConnected && hasMap()) _analisi();
         if (id === 'src-questions') return openQuestions();
         if (id === 'src-hl') return exportHighlightedPdf();
         if (id === 'src-areas') return exportAreas();
@@ -904,14 +910,35 @@
             sezioni: [{ campi: campi }],
             azioni: [
                 { id: 'no', etichetta: t('el_q_cancel', 'Annulla') },
-                { id: 'si', etichetta: t('el_exp_go', 'Esporta'), ruolo: 'primario' }
-            ]
+                { id: 'si', etichetta: suPdf ? 'PDF' : t('el_exp_go', 'Esporta'),
+                    menuPdf: suPdf, icona: 'file-output', ruolo: 'primario' }
+            ],
+            suApertura(box) {
+                const scegliPdf = box.querySelector('[data-campo="ver-pdf"]');
+                if (!scegliPdf) return;
+                box.addEventListener('change', e => {
+                    if (e.target.name !== scegliPdf.name) return;
+                    const btn = box.querySelector('[data-azione="si"]');
+                    btn.toggleAttribute('data-menu-pdf', scegliPdf.checked);
+                    if (scegliPdf.checked) {
+                        btn.setAttribute('aria-haspopup', 'menu');
+                        btn.setAttribute('aria-expanded', 'false');
+                        btn.innerHTML = window.MappAINomePdf.contenuto();
+                    } else {
+                        btn.removeAttribute('aria-haspopup');
+                        btn.removeAttribute('aria-expanded');
+                        btn.innerHTML = '<i data-lucide="file-output" aria-hidden="true"></i><span>' + esc(t('el_exp_go', 'Esporta')) + '</span>';
+                        window.safeCreateIcons?.({ root: btn });
+                    }
+                });
+            }
         });
         if (!r || r.azione !== 'si') return false;
         const v = r.valori || {};
         const opts = { legend: v.legenda !== false, graded: v.moderate !== false };
         if (pdfOk && v['ver-pdf']) {
             opts.pdfIdx = pdfs.length > 1 ? (parseInt(v.quale, 10) || 0) : _pdfIdx;
+            opts.destinazionePdf = r.destinazionePdf;
             return _runPdfExport(pdfs, opts);
         }
         return exportHighlighted(opts);
@@ -948,22 +975,27 @@
             '</div>' +
             '<div style="padding:14px 22px;border-top:1px solid #eef2f6;display:flex;justify-content:flex-end;gap:10px">' +
             '<button type="button" id="elab-pdfexp-cancel" class="elab-btn elab-ghost">' + t('el_q_cancel', 'Annulla') + '</button>' +
-            '<button type="button" id="elab-pdfexp-go" class="elab-btn elab-primary">' + t('el_pdfexp_go', 'Esporta PDF') + '</button></div>' +
+            '<button type="button" id="elab-pdfexp-go" class="elab-btn elab-primary">PDF</button></div>' +
             '</div>';
         document.body.appendChild(ov);
+        window.safeCreateIcons?.({ root: ov });
         const close = () => { ov.remove(); };
         if (window.MappAIVelo) window.MappAIVelo.monta(ov, close);   /* 0122 lotto 4b2: velo, piano, sfondo bloccato ed Esc li fa MappAIVelo (mappai-velo.js) */
         ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
         ov.querySelector('#elab-pdfexp-cancel').onclick = close;
-        ov.querySelector('#elab-pdfexp-go').onclick = () => {
+        const scegli = modo => {
             const opts = {
+                destinazionePdf: modo,
                 legend: ov.querySelector('#elab-pdfexp-legend').checked,
                 graded: ov.querySelector('#elab-pdfexp-graded').checked,
                 pdfIdx: pdfs.length > 1 ? (+ov.querySelector('#elab-pdfexp-sel').value) : _pdfIdx
             };
             close();
-            _runPdfExport(pdfs, opts);
+            return _runPdfExport(pdfs, opts);
         };
+        const comandoPdf = ov.querySelector('#elab-pdfexp-go');
+        if (window.MappAINomePdf?.collega) window.MappAINomePdf.collega(comandoPdf, scegli);
+        else comandoPdf.onclick = () => scegli();
     }
 
     // #3 (fedeltà): esporta il PDF ORIGINALE con gli highlight per macro-area
@@ -972,6 +1004,11 @@
     async function _runPdfExport(pdfs, opts) {
         opts = opts || {};
         const entry = pdfs[(opts.pdfIdx != null ? opts.pdfIdx : _pdfIdx)] || pdfs[0];
+        const s = _appState();
+        const name = comandiFonte() ? _nomeSchedaEvidenziata() + '.pdf'
+            : String((s && s.rootNodeLabel) || 'scheda').replace(/[^\w\-]+/g, '_').slice(0, 50) + '-evidenziata.pdf';
+        const nome = opts.destinazionePdf === 'salva' ? await window.MappAINomePdf.scegli(name) : name;
+        if (!nome) return;
         /* il velo sopra la console (0096): a 9999 restava sotto i 12100, e per tutta
            la durata dell'export non si vedeva niente */
         _veloPdf(true, t('el_pdf_export_run', 'Esporto il PDF evidenziato…'));
@@ -1032,15 +1069,19 @@
                 doc.addImage(img, 'JPEG', 0, 0, vp1.width, vp1.height);
             }
             _veloPdf(false);
-            if (!doc) return exportHighlighted(opts);
-            const s = _appState();
-            const name = comandiFonte() ? _nomeSchedaEvidenziata() + '.pdf'
-                : String((s && s.rootNodeLabel) || 'scheda').replace(/[^\w\-]+/g, '_').slice(0, 50) + '-evidenziata.pdf';
-            doc.save(name);
+            if (!doc) {
+                if (!opts.destinazionePdf) return exportHighlighted(opts);
+                throw new Error(t('de_pdf_ko', 'Impossibile creare il PDF.'));
+            }
+            await window.MappAINomePdf.scarica(nome, doc.output('blob'));
             if (window.showToast) showToast(t('el_pdf_export_done', 'PDF evidenziato salvato.'), 'success');
         } catch (e) {
             _veloPdf(false);
             console.warn('[elabora] export PDF evidenziato fallito:', e && e.message);
+            if (opts.destinazionePdf) {
+                if (window.showToast) showToast(e.message || t('de_pdf_ko', 'Impossibile creare il PDF.'), 'error');
+                return;
+            }
             if (window.showToast) showToast(t('el_pdf_export_fail', 'Export PDF non riuscito, esporto la versione testo.'), 'warning');
             exportHighlighted(opts);
         }
@@ -1232,8 +1273,9 @@
         else if (words >= 25) badges += '<span class="elab-tb elab-tb-cov" title="' + t('el_tb_cov_tip', 'Scheda coperta dalla fonte') + '">✓</span>';
         if (nStr) badges += '<span class="elab-tb elab-tb-str" title="' + t('el_tb_str_tip', 'Suggerimenti strutturali su questo nodo') + '">' + nStr + '</span>';
         badges += '<span class="elab-tb elab-tb-w" title="' + t('el_tb_w_tip', 'Parole nella descrizione') + '">' + words + 'w</span>';
+        const renameLabel = esc(t('el_ta_rename', 'Rinomina'));
         const acts =
-            '<span class="elab-ta" title="' + t('el_ta_rename', 'Rinomina') + '" onclick="event.stopPropagation();MappAIElabora.renameNode(' + qid + ')">✎</span>' +
+            '<button type="button" class="elab-ta elab-ta--rinomina" title="' + renameLabel + '" aria-label="' + renameLabel + '" onclick="event.stopPropagation();MappAIElabora.renameNode(' + qid + ')"><i data-lucide="pencil" aria-hidden="true"></i></button>' +
             '<span class="elab-ta" title="' + t('el_ta_edit', 'Modifica contenuto') + '" onclick="event.stopPropagation();MappAIElabora.editNode(' + qid + ')">📝</span>' +
             '<span class="elab-ta" title="' + t('el_ta_child', 'Aggiungi figlio') + '" onclick="event.stopPropagation();MappAIElabora.addChild(' + qid + ')">＋</span>' +
             (!isRoot ? '<span class="elab-ta" title="' + t('el_ta_merge', 'Fondi in un altro nodo…') + '" onclick="event.stopPropagation();MappAIElabora.startMergePick(' + qid + ')">⇄</span>' : '');
@@ -1634,7 +1676,10 @@
             '.elab-fig-lbl{font-size:var(--mm-fs-label);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--efaint);margin:8px 0 3px;display:block}' +
             '.elab-fig-pre{font:inherit;font-size:var(--mm-fs-lettura);white-space:pre-wrap;margin:0;color:var(--eink2);line-height:1.5}' +
             '.elab-fig-tx{font:inherit;font-size:var(--mm-fs-lettura);width:100%;box-sizing:border-box;border:1px solid var(--eline2);border-radius:8px;padding:6px 8px;color:var(--eink);background:var(--epanel)}' +
-            '.elab-fig-azioni{align-items:center}.elab-fig-avviso{font-size:var(--mm-fs-aiuto);color:var(--esoft);flex:1 1 220px;line-height:1.45}';
+            '.elab-fig-azioni{align-items:center}.elab-fig-avviso{font-size:var(--mm-fs-aiuto);color:var(--esoft);flex:1 1 220px;line-height:1.45}' +
+            ':is(.elab-fig-azioni,.elab-fig-tutte) .elab-btn:not(.elab-primary){min-height:var(--mm-ctl-h,40px);min-width:40px;padding-inline:0;border:0;justify-content:center;background:var(--mm-toolbar-fondo,#f1f4f8);color:var(--mm-testo-2,#475569)}' +
+            ':is(.elab-fig-azioni,.elab-fig-tutte) .elab-btn:not(.elab-primary):hover:enabled{background:var(--mm-accent-soft,#eef2ff);color:var(--mm-accent,#4f46e5)}' +
+            '.elab-fig-azioni .elab-btn:focus-visible,.elab-fig-tutte .elab-btn:focus-visible{outline:2px solid var(--mm-focus,#ea580c);outline-offset:2px}';
         document.head.appendChild(st);
     }
     /* le immagini dei ritagli, dopo il disegno: dal PDF già aperto della prova a secco, altrimenti dal file con pdf.js; `ritaglia` del modulo */
@@ -1980,12 +2025,13 @@
         const fig = _figVoci(_srcView === 'figure' ? _figNome : null);
         const haFig = fig.length > 0;
         if (_srcView === 'figure' && !haFig) _srcView = 'text';
-        let head = '<div class="elab-pane-head"><span class="elab-lbl">' + t('el_source', 'Materiale · fonte') + '</span>' +
-            '<button type="button" class="elab-bpchip' + (_stripBoilerplateOn() ? ' on' : '') + '" onclick="MappAIElabora.toggleBoilerplate()" title="' + t('el_bp_tip', 'Ignora intestazioni e piè di pagina ricorrenti della scheda (evidenziazione, analisi, export e generazione)') + '">' + (_stripBoilerplateOn() ? '✓ ' : '') + t('el_bp_toggle', 'Ignora intestazioni') + '</button>';
+        const ignora = _stripBoilerplateOn();
+        let head = '<div class="elab-pane-head elab-fonte-comandi"><span class="elab-lbl">' + t('el_source', 'Materiale · fonte') + '</span>' +
+            '<button type="button" class="elab-bpchip' + (ignora ? ' on' : '') + '" aria-pressed="' + ignora + '" onclick="MappAIElabora.toggleBoilerplate()" title="' + t('el_bp_tip', 'Ignora intestazioni e piè di pagina ricorrenti della scheda (evidenziazione, analisi, export e generazione)') + '">' + (ignora ? '✓ ' : '') + t('el_bp_toggle', 'Ignora intestazioni') + '</button>';
         if (hasPdf) {
             head += '<div class="elab-spacer"></div><div class="elab-srcseg">' +
-                '<button type="button" class="elab-seg' + (_srcView === 'text' ? ' active' : '') + '" onclick="MappAIElabora.setSrcView(\'text\')">' + t('el_view_text', 'Testo') + '</button>' +
-                '<button type="button" class="elab-seg' + (_srcView === 'pdf' ? ' active' : '') + '" onclick="MappAIElabora.setSrcView(\'pdf\')">' + t('el_view_pdf', 'PDF') + '</button>' +
+                '<button type="button" class="elab-seg' + (_srcView === 'text' ? ' active' : '') + '" aria-pressed="' + (_srcView === 'text') + '" onclick="MappAIElabora.setSrcView(\'text\')">' + t('el_view_text', 'Testo') + '</button>' +
+                '<button type="button" class="elab-seg' + (_srcView === 'pdf' ? ' active' : '') + '" aria-pressed="' + (_srcView === 'pdf') + '" onclick="MappAIElabora.setSrcView(\'pdf\')">' + t('el_view_pdf', 'PDF') + '</button>' +
             '</div>';
         }
         head += '</div>';
@@ -2476,7 +2522,9 @@
     function addTextPrompt() {
         const doIt = (text) => { if (text && text.trim().length >= 40) _persistSource('text', text.trim(), t('el_pasted', 'Testo incollato')); else if (window.showToast) showToast(t('el_text_short', 'Testo troppo corto (min ~40 caratteri)'), 'error'); };
         if (typeof window.showPrompt === 'function') {
-            window.showPrompt(t('el_paste_h', 'Incolla il materiale da aggiungere alla fonte'), '', doIt, { multiline: true });
+            /* 0138: il quarto argomento è la DESCRIZIONE: `{ multiline: true }` usciva come «[object Object]».
+               Il campo è già una textarea: il testo incollato tiene gli a capo. */
+            window.showPrompt(t('el_paste_h', 'Incolla il materiale da aggiungere alla fonte'), '', doIt);
         } else {
             const v = window.prompt(t('el_paste_h', 'Incolla il materiale da aggiungere alla fonte'));
             doIt(v || '');
@@ -2531,6 +2579,7 @@
         try { if (typeof StorageManager !== 'undefined' && StorageManager.saveCurrentProject) StorageManager.saveCurrentProject(); } catch (e) { }
         if (window.showToast) showToast(t('el_added', 'Materiale aggiunto alla fonte — ricalcolo…'), 'success');
         render();   // corpusFromState include ora la nuova source → nuove card
+        if (!_srcHost?.isConnected) window.MappAIElaboraConsole?.ridisegna?.();
         return Promise.resolve(scrittura).catch(() => false);
     }
 
@@ -3253,9 +3302,16 @@
         #elab-doc-host{flex:1;min-height:0}
         .elab-seg{font:inherit;font-size:11px;font-weight:700;border:0;background:transparent;color:var(--esoft);padding:4px 12px;border-radius:7px;cursor:pointer}
         .elab-seg.active{background:var(--epanel);color:var(--eacc);box-shadow:0 1px 2px rgba(15,23,42,.06)}
+        .elab-fonte-comandi{flex-wrap:wrap}
+        .elab-fonte-comandi .elab-srcseg{border:0;background:var(--mm-toolbar-fondo,#f1f4f8)}
+        .elab-fonte-comandi :is(.elab-bpchip,.elab-seg){min-height:var(--mm-ctl-h,40px);min-width:40px;border:0;padding-inline:0;background:var(--mm-toolbar-fondo,#f1f4f8);color:var(--mm-testo-2,#475569)}
+        .elab-fonte-comandi button:hover:enabled{background:var(--mm-accent-soft,#eef2ff);color:var(--mm-accent,#4f46e5)}
+        .elab-fonte-comandi [aria-pressed="true"]{background:var(--mm-toolbar-fondo,#f1f4f8);color:var(--mm-accent,#4f46e5);box-shadow:none;text-decoration:underline;text-underline-offset:.2em}
+        .elab-fonte-comandi button:focus-visible{outline:2px solid var(--mm-focus,#ea580c);outline-offset:2px}
         .elab-pdf-body{padding:0;display:flex;flex-direction:column;min-height:0}
         .elab-pdfbar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--eline);background:var(--epanel2);font-size:12px;color:var(--esoft)}
-        .elab-pdfsel{font:inherit;font-size:12px;border:1px solid var(--eline2);border-radius:8px;padding:3px 8px;background:var(--epanel);color:var(--eink);max-width:56%}
+        .elab-pdfsel{font:inherit;font-size:12px;border:0;border-radius:8px;padding:3px 8px;background:var(--mm-toolbar-fondo,#f1f4f8);color:var(--mm-testo-2,#475569);max-width:56%}
+        .elab-pdfsel:focus-visible{outline:2px solid var(--mm-focus,#ea580c);outline-offset:2px}
         .elab-pdfname{font-weight:700;color:var(--eink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .elab-pdfinfo{margin-left:auto;font-size:11px;color:var(--efaint);white-space:nowrap}
         .elab-pdf-scroll{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--epanel3)}
@@ -3293,7 +3349,7 @@
         .elab-tb-str{background:var(--egaps);color:var(--egap)}
         .elab-tb-w{background:var(--epanel3);color:var(--esoft);font-weight:600}
         .elab-ta-wrap{display:none;gap:2px;flex:0 0 auto}
-        .elab-tr:hover .elab-ta-wrap{display:inline-flex}
+        .elab-tr:is(:hover,:focus-within) .elab-ta-wrap{display:inline-flex}
         .elab-ta{width:24px;height:24px;border-radius:7px;display:inline-grid;place-items:center;color:var(--esoft);font-size:12px;font-style:normal;font-family:var(--emoji-font),inherit}
         .elab-ta:hover{background:var(--eaccs);color:var(--eacc)}
         /* 0118: la maniglia fra fonte e analisi, l'aspetto di quella del Banco (mappai-review-dashboard.css, 17/9): una linea

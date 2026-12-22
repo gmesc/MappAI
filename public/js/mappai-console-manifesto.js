@@ -51,6 +51,8 @@
     var BASE = '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>';
     var CHIUDI = svg(BASE + '<path d="m16 15-3-3 3-3"/>');
     var APRI = svg(BASE + '<path d="m14 9 3 3-3 3"/>');
+    var CHEVRON = svg('<path d="m15 18-6-6 6-6"/>');
+    var prossimaSidebar = 0;
 
     function consolePiena() {
         /* l'ULTIMA della pila: se sopra la console si è aperta una finestra,
@@ -248,6 +250,21 @@
         var m = box.querySelector('.mm-console__man');
         if (!m) return;
         var chiusa = box.classList.contains('is-nav-chiusa');
+        if (bentoApp()) {
+            if (!m.dataset.uiItem) {
+                var testi = box.querySelector('.mm-head__testi');
+                var side = box.querySelector('.mm-console__side');
+                if (!testi || !side) return;
+                if (!side.id) side.id = 'mn-console-nav-' + (++prossimaSidebar);
+                m.setAttribute('aria-controls', side.id);
+                m.dataset.uiItem = 'nav.chevron';
+                m.innerHTML = CHEVRON;
+                if (!m.closest('.mn-progetti')) testi.before(m);
+            }
+            m.setAttribute('aria-expanded', String(!chiusa));
+            m.title = m.getAttribute('aria-label');
+            return;
+        }
         var vuole = chiusa ? 'apri' : 'chiudi';
         if (m.dataset.manIcona === vuole) return;
         m.innerHTML = chiusa ? APRI : CHIUDI;

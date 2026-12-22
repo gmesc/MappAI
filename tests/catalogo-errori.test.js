@@ -77,7 +77,7 @@ function prova(o = {}) {
   return {
     g, local, chiamate, toast, stato, tendina,
     rifiuta: e => { rifiuto = e; },
-    rete: async () => { const p = g.refreshGeminiModels(); await p; await riposo(1); }
+    rete: async opzioni => { await g.refreshGeminiModels(opzioni); await riposo(1); }
   };
 }
 /* l'errore come arriva dal main attraverso l'IPC: Electron lo riveste */
@@ -167,9 +167,32 @@ test('0088 B7: un Product ID che non è fatto di sole cifre NON parte: nessuna c
   }
 });
 
-test('0088 B7: il campo vuoto resta il caso di prima (toast rosso «Inserisci il Product ID», nessuna chiamata)', async () => {
+for (const provider of ['infomaniak', 'google']) {
+  test('Catalogo · senza chiave ' + provider + ' resta solo lo stato in Impostazioni AI', async () => {
+    const scelta = provider === 'google' ? 'gemini_selected_model' : 'infomaniak_selected_model';
+    const p = prova({ provider, local: { [scelta]: 'a/b' } });
+    p.g.getSystemKey = () => '';
+    await p.rete();
+    await p.rete();
+    assert.equal(p.chiamate.length, 0);
+    assert.equal(p.toast.length, 0);
+    assert.equal(p.stato.classe.has('hidden'), false);
+    assert.match(p.stato.innerText, /chiave API|token/i);
+    assert.equal(p.local.get(scelta), 'a/b');
+  });
+}
+
+test('Catalogo · il ripristino senza Product ID è silenzioso anche con un token', async () => {
   const p = prova({ pid: '', pidSalvato: '' });
   await p.rete();
+  assert.equal(p.chiamate.length, 0);
+  assert.equal(p.toast.length, 0);
+  assert.match(p.stato.innerText, /Product ID/);
+});
+
+test('0088 B7: al clic su Aggiorna con Product ID vuoto resta un solo errore, nessuna chiamata', async () => {
+  const p = prova({ pid: '', pidSalvato: '' });
+  await p.rete({ manuale: true });
   assert.equal(p.chiamate.length, 0);
   assert.equal(p.toast.length, 1);
   assert.equal(p.toast[0].t, 'error');

@@ -134,6 +134,23 @@ test('0088 D4: chi ha già il segno dalla beta.5 non rivede la domanda (e il mai
   assert.equal(a.chiamate.filesRootGet, 0);
 });
 
+test('ADR 0039, prima apertura senza inventario né spostamento storico', async () => {
+  const a = app();
+  let anteprime = 0, setup;
+  a.window.electronAPI.filesRootGet = async () => ({ organized: false, projectsBaseDir: '/R/Progetti' });
+  a.window.electronAPI.filesMigratePreview = async () => { anteprime++; };
+  a.window.electronAPI.filesSetup = async o => { setup = o; return { success: true }; };
+  await a.chiedi();
+  a.finestre[0].querySelector('.fx-now').onclick();
+  await giro(); await giro();
+  assert.equal(anteprime, 0);
+  assert.match(a.finestre[1].html, /Importa vault/);
+  assert.equal(a.finestre[1].querySelector('.fx-migrate'), null);
+  a.finestre[1].querySelector('.fx-confirm').onclick();
+  await giro();
+  assert.equal(setup.migrate, false);
+});
+
 test('0088 D4: scegliendo la posizione e confermando, la cartella è organizzata: il segno si scrive', async () => {
   const a = app();
   await a.chiedi();

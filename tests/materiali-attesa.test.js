@@ -272,7 +272,7 @@ function pipeline(opz = {}) {
     const sandbox = { window: win, appState: st, document: dom.document, console: { log() {}, info() {}, warn() {}, error() {} },
         setTimeout, clearTimeout, localStorage: storage(opz.valori || {}), StorageManager: { currentProjectId: 'progetto-1' } };
     vm.runInNewContext(js('mappai-material-pipeline.js'), sandbox);
-    return { P: win.MappAIPipeline, calls, dom, st };
+    return { P: win.MappAIPipeline, calls, dom, st, win };
 }
 
 test('B: tornaInElabora — console aperta: si aggiorna e basta; chiusa: la strada di B14 (openProject del progetto)', () => {
@@ -442,5 +442,191 @@ test('0094 S7: la briciola del progetto in ELABORA porta «Rinomina…» in fond
         if (lettura) assert.equal(azioni.length, 0, 'lettura: niente «Rinomina…»');
         else assert.equal(azioni[0].et, 'Rinomina…');
         await h.close();
+    }
+});
+
+// ── 0135, lotto 2: la G1 in attesa si riconosce ──────────────────────────────────
+/* Giacomo, 28/10: chip e avviso «in tutti quelli che fanno vedere G1 o G2 quando apro la mappa». Con la
+   quarantena spenta `checkResume` apre da solo il Banco della G1 quando `review.initial.status` non è
+   'approved' (e la G1 non è facoltativa): da lì in ELABORA nessun segno. Le forme dei manifesti sono
+   quelle dei progetti veri di Giacomo, misurate il 28/10. */
+const conG1 = (m, status = 'awaiting_review') => { m.review.initial = { status }; return m; };
+const SVIZZERA = () => conG1(manifesto({ quiz: { types: ['mc', 'open'] } }, 'done'));          /* G1 in attesa, G2 finita */
+const FOTOGRAFIA = () => conG1(manifesto({ quiz: { types: ['mc', 'open'] }, synthesis: { audio: false } }, null));   /* G1 in attesa, nessuna G2 */
+const FEUDALE = () => conG1(manifesto({ quiz: { types: ['mc'] } }));                           /* G1 e G2 in attesa */
+const ELETTRICITA = () => conG1(manifesto({ quiz: { types: ['open'] } }), 'approved');         /* G1 approvata, G2 in attesa */
+
+test('0135 core: g1InAttesa — la G1 non approvata e non facoltativa, del progetto, non di lettura', () => {
+    const chi = { projectId: 'p1', vaultPath: '/vault' };
+    assert.equal(C.g1InAttesa(SVIZZERA()), true);
+    assert.equal(C.g1InAttesa(FOTOGRAFIA()), true);
+    assert.equal(C.g1InAttesa(FEUDALE()), true);
+    assert.equal(C.g1InAttesa(conG1(manifesto(MC_FC_SYN, 'done'), 'applying')), true, 'come checkResume: tutto ciò che non è «approved»');
+    assert.equal(C.g1InAttesa(ELETTRICITA()), false);
+    assert.equal(C.g1InAttesa(manifesto(MC_FC_SYN)), false, 'senza `initial` (manifesto vecchio) come prima: niente');
+    assert.equal(C.g1InAttesa(SVIZZERA(), null, true), false, 'facoltativa (quarantena accesa): niente');
+    assert.equal(C.g1InAttesa(Object.assign(SVIZZERA(), { reading: {} })), false);
+    assert.equal(C.g1InAttesa(null), false);
+    const altro = Object.assign(SVIZZERA(), { vaultPath: '/altro' });
+    altro.review.projectId = 'p2';
+    assert.equal(C.g1InAttesa(altro, chi), false, 'il manifesto di un altro progetto');
+    const suo = SVIZZERA(); suo.review.projectId = 'p1';
+    assert.equal(C.g1InAttesa(suo, chi), true);
+});
+
+test('0135 core: le righe della G1 solo dove non c\'è ancora una G2; con la G2 in attesa le righe di oggi', () => {
+    assert.deepEqual(C.righe(FOTOGRAFIA()).map(x => x.id), ['att:syn', 'att:mc', 'att:open'], 'La Fotografia: i materiali chiesti aspettano dietro la G1');
+    assert.ok(C.righe(FOTOGRAFIA()).every(x => x.chip === true));
+    assert.deepEqual(C.righe(SVIZZERA()), [], 'Svizzera: la G2 è finita, i materiali ci sono');
+    assert.deepEqual(C.righe(FEUDALE()).map(x => x.id), ['att:mc'], 'Sistema Feudale: le righe della G2, come oggi');
+    assert.deepEqual(C.righe(FOTOGRAFIA(), null, true), [], 'facoltativa: niente');
+    assert.deepEqual(C.righe(ELETTRICITA()).map(x => x.id), ['att:open']);
+});
+
+test('0135 ELABORA: con la G1 in attesa il chip «Completa revisione» sta accanto a «Crea nuovo» e apre la G1', async () => {
+    const h = console0090(SVIZZERA());
+    let revisione = 0;
+    h.g.MappAIPipeline.completaRevisione = () => { revisione++; };
+    await h.open();
+    const nuovo = h.g.MappAIElaboraConsole.schema().sezioni.find(s => s.id === 'nuovo');
+    assert.ok(nuovo, 'la barra sopra le tabelle');
+    assert.deepEqual(json(nuovo.azioni.map(a => a.id)), ['crea', 'chip:g1']);
+    const chip = json(nuovo.azioni[1]);
+    assert.equal(chip.etichetta, 'Completa revisione');
+    assert.equal(chip.ruolo, 'secondario');
+    assert.equal(chip.chiude, false);
+    await h.action('chip:g1');
+    assert.equal(revisione, 1);
+    assert.equal(h.calls.completa, 0, 'non è la strada della G2');
+    await h.close();
+});
+
+/* Giacomo, 28/10, al gate del lotto 2: «Mettilo anche lì» — con la G2 in attesa, «Completa validazione»
+   accanto a «Crea nuovo», come «Completa revisione» per la G1. Con tutte e due in attesa vince la G2,
+   come nelle righe e nel modale. */
+test('0135 ELABORA: con la G2 in attesa «Completa validazione» sta accanto a «Crea nuovo» e apre la G2; con G1 e G2 vince la G2', async () => {
+    for (const [nome, m] of [['G2', ELETTRICITA()], ['G1 e G2', FEUDALE()]]) {
+        const h = console0090(m);
+        let revisione = 0;
+        h.g.MappAIPipeline.completaRevisione = () => { revisione++; };
+        await h.open();
+        const nuovo = h.g.MappAIElaboraConsole.schema().sezioni.find(s => s.id === 'nuovo');
+        assert.deepEqual(json(nuovo.azioni.map(a => a.id)), ['crea', 'chip:g2'], nome);
+        const chip = json(nuovo.azioni[1]);
+        assert.equal(chip.etichetta, 'Completa validazione', nome);
+        assert.equal(chip.ruolo, 'secondario', nome);
+        assert.equal(chip.chiude, false, nome);
+        await h.action('chip:g2');
+        assert.equal(h.calls.completa, 1, nome + ': la strada della G2');
+        assert.equal(revisione, 0, nome + ': non è la strada della G1');
+        await h.close();
+    }
+});
+
+test('0135 ELABORA: nessun chip accanto a «Crea nuovo» con le due revisioni finite, la G1 facoltativa, o con «mappai_elabora_attesa» a «0»', async () => {
+    const FINITE = () => conG1(manifesto({ quiz: { types: ['open'] } }, 'done'), 'approved');
+    for (const [nome, m, v, fac] of [['finite', FINITE(), {}, false], ['facoltativa', SVIZZERA(), {}, true], ['spento', SVIZZERA(), { mappai_elabora_attesa: '0' }, false], ['spento G2', ELETTRICITA(), { mappai_elabora_attesa: '0' }, false]]) {
+        const h = console0090(m, v);
+        if (fac) h.g.MappAIAffermazioni = { facoltativa: () => true };
+        await h.open();
+        const nuovo = h.g.MappAIElaboraConsole.schema().sezioni.find(s => s.id === 'nuovo');
+        assert.deepEqual(json(nuovo.azioni.map(a => a.id)), ['crea'], nome);
+        await h.close();
+    }
+});
+
+test('0135 ELABORA: dove i materiali chiesti aspettano dietro la G1 (La Fotografia) le loro righe hanno il chip «Completa revisione»', async () => {
+    const h = console0090(FOTOGRAFIA());
+    await h.open();
+    const tabs = h.tabelle();
+    const riga = tabs.find(t => t.id === 'g:Quiz MC').righe.find(r => r.id === 'm:att:mc');
+    assert.ok(riga, JSON.stringify(tabs.map(t => t.id)));
+    assert.equal(riga.celle[0], 'Scelta Multipla');
+    assert.deepEqual(riga.celle[3], { azioni: [{ id: 'chip:att:mc', etichetta: 'Completa revisione', ruolo: 'secondario' }] });
+    await h.action('chip:att:mc');
+    assert.equal(h.calls.completa, 1, 'la strada delle righe resta completaValidazione: senza G2, openCurrent apre la G1');
+    await h.close();
+    /* con la G2 in attesa il chip delle righe resta «Completa validazione» */
+    const f = console0090(FEUDALE());
+    await f.open();
+    assert.equal(f.tabelle().find(t => t.id === 'g:Quiz MC').righe.find(r => r.id === 'm:att:mc').celle[3].azioni[0].etichetta, 'Completa validazione');
+    await f.close();
+});
+
+test('0135 «Più materiali insieme»: la voce dice la G1 in attesa; la G2 in attesa vince; senza attese come prima', () => {
+    const batch = h => h.g.MappAIElaboraConsole.tipi.find(x => x.id === 'batch');
+    assert.match(batch(console0090(SVIZZERA())).desc(), /^La revisione dei contenuti di questa mappa aspetta: completala prima di generare materiali\.$/);
+    assert.match(batch(console0090(FEUDALE())).desc(), /aspettano la tua validazione/);
+    assert.match(batch(console0090(ELETTRICITA())).desc(), /aspettano la tua validazione/);
+    assert.match(batch(console0090(SVIZZERA(), { mappai_elabora_attesa: '0' })).desc(), /in un giro solo/);
+});
+
+test('0135 modale: con la G1 in attesa l\'avviso giallo dice la G1, offre «Completa revisione» e non lascia avviare', () => {
+    const h = pipeline({ manifest: SVIZZERA() });
+    h.P.openModal({ fromApproved: true });
+    const d = h.dom.document;
+    assert.equal(!!d.getElementById('mp-g2-attesa'), false);
+    const box = d.getElementById('mp-g1-attesa');
+    assert.ok(!!box, 'l\'avviso della G1 c\'è');
+    assert.match(box.textContent, /La revisione dei contenuti di questa mappa aspetta/);
+    assert.equal(d.getElementById('mp-start').disabled, true);
+    assert.equal(d.getElementById('mp-quiz-on').disabled, true);
+    const bottone = d.getElementById('mp-g1-completa');
+    assert.equal(bottone.textContent, 'Completa revisione');
+    assert.equal(bottone.disabled, false);
+    bottone.click();
+    assert.equal(!!d.getElementById('mp-modal'), false, 'il modale si chiude');
+    assert.deepEqual(h.calls.openCurrent, [{ g1: true }]);
+});
+
+test('0135 modale: con la G2 in attesa vince la G2; facoltativa o con «0» il modale è quello di prima', () => {
+    const g2 = pipeline({ manifest: FEUDALE() });
+    g2.P.openModal({ fromApproved: true });
+    assert.equal(!!g2.dom.document.getElementById('mp-g2-attesa'), true);
+    assert.equal(!!g2.dom.document.getElementById('mp-g1-attesa'), false);
+    const spento = pipeline({ manifest: SVIZZERA(), valori: { mappai_elabora_attesa: '0' } });
+    spento.P.openModal({ fromApproved: true });
+    assert.equal(!!spento.dom.document.getElementById('mp-g1-attesa'), false);
+    assert.equal(spento.dom.document.getElementById('mp-start').disabled, false);
+    const fac = pipeline({ manifest: SVIZZERA() });
+    fac.win.MappAIAffermazioni.facoltativa = () => true;
+    fac.P.openModal({ fromApproved: true });
+    assert.equal(!!fac.dom.document.getElementById('mp-g1-attesa'), false);
+});
+
+test('0135 completaRevisione: openCurrent con g1, e con alza sotto quarantena', () => {
+    const n = pipeline();
+    n.P.completaRevisione();
+    assert.deepEqual(n.calls.openCurrent, [{ g1: true }]);
+    const q = pipeline({ quarantena: true });
+    q.P.completaRevisione();
+    assert.deepEqual(q.calls.openCurrent, [{ g1: true, alza: true }]);
+});
+
+test('0135 openCurrent({ g1: true }): il Banco della G1 anche con una G2, e alla chiusura ELABORA', async () => {
+    const h = revisione();
+    await h.R.openCurrent({ g1: true });
+    const o = h.calls.open[0];
+    assert.equal(o.final, false, 'la G1, non la G2');
+    assert.deepEqual(json(o.continua), { aElabora: true });
+    o.dopoChiusura();
+    assert.equal(h.calls.torna, 1);
+    await h.R.openCurrent();
+    assert.equal(h.calls.open[1].final, true, 'senza l\'opzione come prima');
+});
+
+test('0135 i18n e caricamento: le due chiavi nei due dizionari; i file del lotto 2 col segno 0135-2', () => {
+    const it = fs.readFileSync(require.resolve('../public/traduzioni/it_translations.js'), 'utf8');
+    const en = fs.readFileSync(require.resolve('../public/traduzioni/en_translations.js'), 'utf8');
+    assert.match(it, /\n    ea_chip_g1: "Completa revisione",/);
+    assert.match(it, /\n    mp_g1_attesa: "La revisione dei contenuti di questa mappa aspetta: completala prima di generare materiali\.",/);
+    assert.match(en, /\n    ea_chip_g1: "Complete review",/);
+    assert.match(en, /\n    mp_g1_attesa: "The content review of this map is waiting: complete it before generating materials\.",/);
+    const html = fs.readFileSync(require.resolve('../public/index.html'), 'utf8');
+    for (const f of ['js/mappai-materiali-attesa-core.js', 'js/mappai-material-pipeline.js', 'js/mappai-elabora-console.js', 'js/mappai-review.js',
+        'traduzioni/it_translations.js', 'traduzioni/en_translations.js']) {
+        const m = html.match(new RegExp(f.replace(/\./g, '\\.') + '\\?v=([^"]+)"'));
+        assert.ok(m, f);
+        assert.match(m[1], /0135-2/, f);
     }
 });

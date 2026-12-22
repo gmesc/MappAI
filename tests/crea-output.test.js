@@ -8,9 +8,26 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const C = require('../public/js/mappai-crea-output.js');
 
-test('le tre voci di Giacomo, nell\'ordine, e la prima è il default', () => {
-    assert.deepEqual(C.VOCI.map(v => v.id), ['differenziazione', 'iconografica', 'metacomprensione']);
-    assert.deepEqual(C.VOCI.map(v => v.et), ['Differenziazione', 'Analisi iconografica', 'Metacomprensione']);
+test('Output usa sky-300 anche nei bento salvati col vecchio fondo bianco', () => {
+    const bento = require('../public/js/mappai-bento-composizione.js');
+    const output = moduli => moduli.find(m => m.id === 'output-scelta');
+    assert.equal(bento.stileDi(output(bento.MODULI)).bg, '#7dd3fc');
+    for (const bg of ['#ffffff', '#fff', '#efbeb1']) {
+        const moduli = structuredClone(bento.MODULI);
+        Object.assign(output(moduli).stile, { bg, testo: '#112233', bordoCol: '#445566' });
+        const salvati = structuredClone(moduli);
+        const migrati = bento.withOutput(moduli);
+        const atteso = bg === '#efbeb1' ? bg : '#7dd3fc';
+        assert.deepEqual(output(migrati).stile, { ...output(salvati).stile, bg: atteso });
+        assert.deepEqual(moduli, salvati, 'la lettura non scrive nei moduli ricevuti');
+        assert.deepEqual(migrati.map(m => m.id), moduli.map(m => m.id));
+        assert.deepEqual(bento.withOutput(migrati), migrati);
+    }
+});
+
+test('il selettore conserva il default e offre anche i materiali da chat', () => {
+    assert.deepEqual(C.VOCI.map(v => v.id), ['differenziazione', 'iconografica', 'metacomprensione', 'materiali-chat', 'manuale']);
+    assert.deepEqual(C.VOCI.map(v => v.et), ['Differenziazione', 'Analisi iconografica', 'Metacomprensione', 'Materiali da chat', 'Manuale']);
     assert.equal(C.DEFAULT, 'differenziazione');
     assert.equal(C.CHIAVE, 'mappai_crea_output');
 });
@@ -47,12 +64,12 @@ test('0120: l\'interruttore `mappai_output_metacomprensione` è spento salvo \'1
 
 test('0120: le voci — con l\'interruttore spento la terza dice «(in costruzione)»; accesa è «Metacomprensione»', () => {
     const spente = C.voci({ metaAttiva: false });
-    assert.deepEqual(spente.map(v => v.id), ['differenziazione', 'iconografica', 'metacomprensione'], 'la voce si vede sempre');
+    assert.deepEqual(spente.map(v => v.id), ['differenziazione', 'iconografica', 'metacomprensione', 'materiali-chat', 'manuale'], 'la voce si vede sempre');
     assert.equal(spente[2].et, 'Metacomprensione (in costruzione)');
     assert.equal(spente[2].en, 'Metacomprehension (under construction)');
     assert.equal(spente[2].chiave, 'crea_output_metacomprensione_wip', 'la chiave inglese della coda');
     assert.equal(spente[2].wip, true);
-    assert.deepEqual(C.voci({ metaAttiva: true }), C.VOCI, 'accesa: le tre voci di sempre');
+    assert.deepEqual(C.voci({ metaAttiva: true }), C.VOCI);
     assert.deepEqual(C.voci(), spente, 'senza contesto l\'interruttore è spento');
     assert.equal(C.VOCI[2].et, 'Metacomprensione', 'VOCI non viene toccata');
 });
@@ -73,7 +90,7 @@ test('0120, D2 = B: con l\'interruttore acceso la finestra si apre e poi la Lett
    `preset` = chiavi già in localStorage prima del caricamento (l'interruttore, una scelta ricordata). */
 const fs = require('node:fs'), vm = require('node:vm');
 function app(preset) {
-    const store = Object.assign({}, preset || {}); const calls = { mount: [], modali: [] };
+    const store = Object.assign({}, preset || {}); const calls = { mount: [], modali: [], outputs: [] };
     const el = (extra) => Object.assign({ hidden: false, dataset: {}, attrs: {}, listeners: {}, options: [], value: '',
         setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; },
         appendChild(o) { this.options.push(o); return o; }, addEventListener(n, f) { (this.listeners[n] ||= []).push(f); },
@@ -81,7 +98,7 @@ function app(preset) {
     const select = el(), host = el({ hidden: true }), html = el();
     const document = { readyState: 'complete', documentElement: html,
         getElementById: id => ({ 'mn-output-campo': select, 'lettura-crea-host': host })[id] || null,
-        createElement: () => ({}), addEventListener() {}, dispatchEvent() {} };
+        createElement: () => ({}), addEventListener() {}, dispatchEvent(ev) { calls.outputs.push(ev.d.detail.scelta); } };
     const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
     /* la Lettura vera legge la chiave come enabled() (mappai-percorso-lettura.js:406) */
     const MappAIPercorsoLettura = { mountCreatePlanner(h) {
@@ -211,4 +228,212 @@ test('testoFormati: le estensioni della visione se ci sono, altrimenti quelle no
     assert.equal(C.testoFormati(['.jpg', '.png']), 'Formati: .jpg · .png');
     assert.equal(C.testoFormati(null), 'Formati: .jpg · .jpeg · .png · .heic · .heif');
     assert.equal(C.testoFormati([], 'Formats'), 'Formats: .jpg · .jpeg · .png · .heic · .heif');
+});
+
+test('Materiali da chat si sceglie e si lascia da CREA; il suo interruttore agisce solo sulla chat', async () => {
+    const a = app();
+    await a.scegli('materiali-chat');
+    assert.equal(a.html.attrs['data-crea-output'], 'materiali-chat');
+    assert.equal(a.store.mappai_percorso_lettura, undefined);
+    assert.equal(a.calls.mount.length, 0);
+    a.ctx.MappAICreaOutput.imposta('differenziazione');
+    assert.equal(a.select.value, 'differenziazione');
+    assert.deepEqual(a.calls.outputs.slice(-2), ['materiali-chat', 'differenziazione']);
+    const spenta = app({ mappai_output_materiali_chat: '0', mappai_crea_output: 'materiali-chat' });
+    assert.equal(spenta.select.options.some(o => o.value === 'materiali-chat'), false);
+    assert.equal(spenta.store.mappai_crea_output, 'differenziazione');
+    spenta.ctx.MappAICreaOutput.imposta('materiali-chat');
+    assert.equal(spenta.ctx.MappAICreaOutput.scelta(), 'differenziazione');
+});
+
+function sorgente(id, selettore, input) {
+    return { id, querySelector: s => s === selettore ? input : null };
+}
+function ambienteFonti() {
+    const campi = { 'mp-chi': { value: 'c:seconda' }, 'mp-disc': { value: 'Scienze' },
+        'mn-chat-formato': { value: 'tf' }, 'mn-files': { classList: { add() {} } } };
+    const righe = [];
+    const documento = { readyState: 'loading', addEventListener() {}, getElementById: id => campi[id],
+        querySelectorAll: s => s === '.source-entry' ? righe : s === '.source-entry input[type="file"][multiple]'
+            ? righe.map(r => r.querySelector('input[type="file"]')).filter(i => i?.multiple) : [] };
+    const w = { document: documento, window: null, console, getMapLanguage: () => 'it',
+        MappAICreaOutput: { scelta: () => 'materiali-chat' }, MappAIClasses: { get: id => ({ id, name: '2ª media' }) },
+        appState: { sources: [{ id: 'altro', content: 'Testo del progetto precedente' }] } };
+    w.window = w;
+    vm.createContext(w);
+    vm.runInContext(fs.readFileSync(require.resolve('../public/js/mappai-costruisci-manifesto.js'), 'utf8'), w);
+    const inventario = () => {
+        w.MappAICostruisci.disegnaTabella();
+        const $ = require('cheerio').load(campi['mn-files'].innerHTML);
+        return $('.mn-file').map((_i, el) => ({ nome: $(el).find('.mn-file__n').text(),
+            id: $(el).find('.mn-togli').attr('data-src') })).get();
+    };
+    return { campi, w, righe, inventario, prepara: files => w.MappAICostruisci.preparaContestoChatMateriali(files) };
+}
+test('chat e Banco riconoscono il file aggiornato e distinguono due fonti omonime senza archiviare il percorso', async () => {
+    const { w, prepara } = ambienteFonti();
+    w.crypto = require('node:crypto').webcrypto; w.TextEncoder = TextEncoder;
+    w.electronAPI = { getPathForFile: file => file.path };
+    w.extractTextFromPDF = async file => file.text;
+    const source = { name: 'Scheda.pdf', path: '/classe-a/Scheda.pdf', text: 'Volume iniziale.' };
+    const original = (await prepara([source])).sources[0];
+    const changed = await w.MappAICostruisci.leggiFonteChat({ ...source, text: 'Volume corretto.' });
+    const other = await w.MappAICostruisci.leggiFonteChat({ ...source, path: '/classe-b/Scheda.pdf' });
+    assert.equal(original.sourceKey, changed.sourceKey);
+    assert.notEqual(original.sourceKey, other.sourceKey);
+    assert.equal(changed.text, 'Volume corretto.');
+    assert.match(original.sourceKey, /^[a-f0-9]{64}$/);
+    assert.doesNotMatch(JSON.stringify(original), /classe-a/);
+});
+
+test('la chat prende il target da CREA e legge esclusivamente i PDF e DOCX allegati nel compositore', async () => {
+    const { campi, w, righe, prepara } = ambienteFonti();
+    const ctx = await prepara();
+    assert.equal(ctx.classId, 'seconda');
+    assert.equal(ctx.className, '2ª media');
+    assert.equal(ctx.discipline, 'Scienze');
+    assert.equal(ctx.type, 'tf');
+    assert.equal(ctx.sources.length, 0);
+    righe.push(sorgente('testo', 'textarea', { value: '  Testo della lezione  ' }));
+    let letture = 0;
+    const file = { name: 'Capitolo.pdf' };
+    w.extractTextFromPDF = async f => { assert.equal(f, file); letture++; return 'Capitolo selezionato'; };
+    w.appState.sources.push({ id: 'file', file, content: 'Vecchia lettura' });
+    righe.push(sorgente('file', 'input[type="file"]', { files: [file] }));
+    const docx = { name: 'Lezione.DOCX' };
+    w.electronAPI = { getPathForFile: f => { assert.equal(f, docx); return '/lezione'; },
+        parseDocx: async path => { assert.equal(path, '/lezione'); return '  Dal DOCX  '; } };
+    assert.equal((await prepara([])).sources.length, 0, 'le fonti generiche di CREA non entrano nella chat');
+    assert.equal(letture, 0);
+    const conFonti = await prepara([file, docx]);
+    assert.deepEqual(Array.from(conFonti.sources, f => [f.title, f.text]), [
+        ['Capitolo.pdf', 'Capitolo selezionato'], ['Lezione.DOCX', 'Dal DOCX']
+    ]);
+    assert.deepEqual(Array.from((await prepara([file])).sources, f => f.title), ['Capitolo.pdf']);
+    assert.equal(letture, 1, 'la lettura del File selezionato viene riusata');
+    await assert.rejects(() => prepara([{ name: 'audio.mp3' }]), /PDF.*DOCX/);
+    await assert.rejects(() => prepara([{ name: 'note.txt', text: () => 'Note' }]), /PDF.*DOCX/);
+    w.extractTextFromPDF = async () => ' ';
+    const vuoto = { name: 'Illeggibile.pdf' };
+    await assert.rejects(() => prepara([vuoto]), /Illeggibile.pdf/);
+    w.extractTextFromPDF = async () => 'Letto al secondo tentativo';
+    assert.equal((await prepara([vuoto])).sources[0].text, 'Letto al secondo tentativo');
+    campi['mp-chi'].value = 's:1';
+    await assert.rejects(prepara, /classe e materia/);
+});
+
+for (const togli of ['a', 'b']) {
+    test('selezione multipla nelle altre modalità: rimuovere ' + togli + ' aggiorna il loro inventario', async () => {
+        const { w, righe, prepara, inventario } = ambienteFonti();
+        const lettera = id => ({ name: id + '.txt', text: async () => id });
+        const a = lettera('a'), b = lettera('b');
+        w.appState.sources.push({ id: 'riga-a', file: a });
+        righe.push(sorgente('riga-a', 'input[type="file"]', { multiple: true, files: [a, b] }));
+        assert.equal((await prepara([])).sources.length, 0, 'una scelta pendente in CREA non blocca la chat');
+        w.appState.sources.push({ id: 'riga-b', file: b });
+        righe.push(sorgente('riga-b', 'input[type="file"]', { multiple: true, files: [] }));
+        const files = inventario();
+        assert.deepEqual(files, [{ nome: 'a.txt', id: 'riga-a' }, { nome: 'b.txt', id: 'riga-b' }]);
+        const id = files.find(f => f.nome === togli + '.txt').id;
+        w.appState.sources = w.appState.sources.filter(f => f.id !== id);
+        righe.splice(righe.findIndex(r => r.id === id), 1);
+        const atteso = togli === 'a' ? 'b' : 'a';
+        assert.deepEqual(inventario().map(f => f.nome), [atteso + '.txt']);
+        w.appState.sources = []; // il progetto di materiali viene aperto in ELABORA
+        assert.deepEqual(inventario().map(f => f.nome), [atteso + '.txt']);
+    });
+}
+
+test('un URL di CREA resta in inventario e non viene scaricato dalla chat', async () => {
+    const { w, righe, prepara, inventario } = ambienteFonti();
+    const chiamate = [], url = 'https://esempio.test/lezione';
+    w.electronAPI = { fetchUrl: async link => { chiamate.push(link); return { success: true, text: 'Lezione' }; } };
+    righe.push(sorgente('web', 'input[type="url"]', { value: url }));
+    w.appState.sources.push({ id: 'web', type: 'url' });
+    inventario();
+    w.appState.sources = [];
+    assert.equal(inventario().length, 1);
+    assert.equal((await prepara()).sources.length, 0);
+    assert.deepEqual(chiamate, []);
+});
+
+test('la chat avvicina classe e materia a Output e ripristina il bento personalizzato con gli stessi controlli', () => {
+    const { w, campi } = ambienteFonti();
+    const $ = require('cheerio').load('<main><div class="mn-card"><select id="mn-output-campo"></select></div>' +
+        '<aside></aside><section><b></b><div class="mn-card"><select id="mp-chi"></select></div>' +
+        '<i></i><div class="mn-card"><select id="mp-disc"></select></div></section></main>');
+    const cache = new WeakMap();
+    function wrap(node) {
+        if (!node) return null;
+        if (cache.has(node)) return cache.get(node);
+        const el = { node, closest: s => wrap($(node).closest(s)[0]),
+            before: other => $(node).before(other.node), after: other => $(node).after(other.node),
+            replaceWith: other => $(node).replaceWith(other.node),
+            get nextElementSibling() { return wrap($(node).next()[0]); } };
+        cache.set(node, el);
+        return el;
+    }
+    w.document.createComment = () => wrap($('<!-- posto -->')[0]);
+    campi['mn-bento'] = { querySelector: s => wrap($('main').find(s)[0]) };
+    const prima = $('main').html(), classe = $('#mp-chi')[0], materia = $('#mp-disc')[0];
+    const controlliInTesta = () => $('main > .mn-card select').map((_i, el) => $(el).attr('id')).get();
+    w.MappAICostruisci.aggiornaGate();
+    assert.deepEqual(controlliInTesta(), ['mn-output-campo', 'mp-chi', 'mp-disc']);
+    w.MappAICostruisci.aggiornaGate();
+    assert.equal($('#mp-chi')[0], classe);
+    w.MappAICreaOutput.scelta = () => 'differenziazione';
+    w.MappAICostruisci.aggiornaGate();
+    assert.equal($('main').html(), prima);
+    assert.equal($('#mp-disc')[0], materia);
+});
+
+test('il click su Genera segue la modalità attiva; formato e ridisegno conservano il turno', () => {
+    const azioni = [], eventi = {}, gesti = {};
+    let output = 'materiali-chat';
+    const classe = { id: 'seconda', name: '2ª media' };
+    const bento = { addEventListener: (tipo, fn) => { gesti[tipo] = fn; }, querySelectorAll: () => [],
+        querySelector: () => null, classList: { toggle() {} } };
+    const genera = { id: 'mn-genera', closest() { return this; }, classList: { toggle() {} },
+        querySelector: () => null, setAttribute() {} };
+    const campi = {
+        'generation-details-card': { appendChild: b => { campi[b.id] = b; } }, 'mn-genera': genera,
+        'mp-chi': { value: 'c:seconda' }, 'mp-disc': { value: 'Scienze' },
+        'mn-chat-formato': { id: 'mn-chat-formato', value: 'mc', closest: () => true }, 'mn-chat-materiali-host': {}
+    };
+    const document = { readyState: 'loading', getElementById: id => campi[id], createElement: () => bento,
+        querySelector: () => null, querySelectorAll: () => [], addEventListener: (tipo, fn) => { eventi[tipo] = fn; } };
+    const w = { document, console, setTimeout() {}, MappAIBento: require('../public/js/mappai-bento-composizione.js'),
+        MappAICreaOutput: { scelta: () => output },
+        MappAIClasses: { get: () => classe, list: () => [classe], disciplineChoices: () => ['Scienze'] },
+        MappAIChatMateriali: { mount: host => { assert.equal(host, campi['mn-chat-materiali-host']); azioni.push('monta'); },
+            contextChanged: () => azioni.push('reset'), generate: () => azioni.push('chat'),
+            refresh: () => azioni.push('formato') },
+        MappAIPipeline: { _startFromModal: () => azioni.push('pipeline'), _hasOutputNow: () => true },
+        MappAIPercorsoLettura: { creationStatus: () => { azioni.push('stato lettura'); return null; } },
+        setMultiPassMode: () => azioni.push('multi-pass') };
+    w.window = w;
+    vm.createContext(w);
+    vm.runInContext(fs.readFileSync(require.resolve('../public/js/mappai-costruisci-manifesto.js'), 'utf8'), w);
+    w.MappAICostruisci.montaBento();
+    assert.match(bento.innerHTML, /id="mn-chat-materiali-host"/);
+    const $ = require('cheerio').load(bento.innerHTML);
+    assert.equal($('.mn-materiali-chat > h2').text(), 'Materiale da generare');
+    assert.equal($('label[for="mn-chat-formato"] .sr-only').text(), 'Formato');
+    assert.ok($('[data-sposta="#btn-src-doc"]').hasClass('mn-fonte-generica'));
+    assert.ok(!$('[data-sposta="#mn-output-campo"]').hasClass('mn-fonte-generica'));
+    assert.deepEqual($('#mn-chat-formato option').map((_i, el) => $(el).attr('value')).get(), ['mc', 'tf', 'flashcards', 'open', 'summary']);
+    gesti.click({ target: genera });
+    campi['mn-chat-formato'].value = 'open';
+    gesti.change({ target: campi['mn-chat-formato'] });
+    w.MappAICostruisci.aggiornaGate();
+    assert.deepEqual(azioni, ['monta', 'chat', 'formato']);
+    campi['mp-disc'].value = 'Storia';
+    w.MappAICostruisci.aggiornaGate();
+    assert.deepEqual(azioni, ['monta', 'chat', 'formato', 'reset']);
+    output = 'differenziazione';
+    eventi['mappai-crea-output-changed']();
+    gesti.click({ target: genera });
+    assert.equal(azioni.filter(a => a === 'reset').length, 1, 'cambiare output conserva la conversazione del contesto');
+    assert.equal(azioni.filter(a => a === 'chat').length, 1);
+    assert.equal(azioni.at(-1), 'pipeline');
 });

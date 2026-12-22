@@ -98,7 +98,7 @@ test('0122: le bolle della chat della sidebar a 15, bordi senza colore, l\'allie
   const reset = t.slice(t.indexOf('window.resetSidebarTutor'), t.indexOf('window.sendSidebarTutorMessage'));
   assert.ok(reset.includes('bg-indigo-50 text-indigo-800 ' + bolla + ' rounded-tl-none border border-transparent'));
   const invio = t.slice(t.indexOf('window.sendSidebarTutorMessage'), t.indexOf('window.resetNodeTutor'));
-  assert.ok(invio.includes('bg-[var(--man-verde,#41e6aa)] text-[var(--mm-testo,#404040)] ' + bolla + ' rounded-tr-none border border-transparent'), 'la bolla dell\'allievo');
+  assert.ok(invio.includes('bg-[var(--man-verde,#6ee7b7)] text-[var(--mm-testo,#404040)] ' + bolla + ' rounded-tr-none border border-transparent'), 'la bolla dell\'allievo');
   assert.ok(invio.includes('bg-indigo-50 text-indigo-800 ' + bolla + ' rounded-tl-none border border-transparent'), 'la bolla del tutor');
   assert.ok(!invio.includes('bg-emerald-500') && !invio.includes('rounded-lg text-xs'), 'niente verde smeraldo né bolle a 12 nella chat della sidebar');
   assert.ok(aside.includes('bg-indigo-50 text-indigo-800 ' + bolla + ' rounded-tl-none border border-transparent self-start shadow-sm markdown-body'), 'il saluto statico');

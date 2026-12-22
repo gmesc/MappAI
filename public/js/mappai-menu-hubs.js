@@ -130,26 +130,24 @@
     // gli elementi disabled non emettono eventi mouse → il tooltip non uscirebbe).
     function card(c) {
         const off = !c.ok;
-        return `<button type="button" class="hub-card" data-act="${c.key}" data-tip="${esc(off ? c.offTip : c.tip)}"
-            style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:#fff;
-            border:1px solid var(--mm-bordo, #cbd5e1);border-radius:12px;padding:13px 14px;cursor:${off ? 'default' : 'pointer'};
-            transition:border-color .15s;${off ? 'opacity:.45' : ''}">
-            <i data-lucide="${c.icon}" style="width:20px;height:20px;color:#4f46e5;flex:0 0 auto"></i>
-            <span style="font-weight:700;font-size:13.5px;color:var(--mm-testo, #404040)">${c.title}</span>
+        return `<button type="button" class="hub-card" aria-disabled="${off}" data-act="${c.key}" data-tip="${esc(off ? c.offTip : c.tip)}"
+            style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;cursor:${off ? 'default' : 'pointer'};${off ? 'opacity:.45' : ''}">
+            <i data-lucide="${c.icon}" aria-hidden="true"></i>
+            <span>${c.title}</span>
         </button>`;
     }
 
     function grid(cards) {
-        return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px">${cards.map(card).join('')}</div>`;
+        return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px">${cards.map(card).join('')}</div>`;
     }
 
     function wire(overlay, actions) {
         overlay.querySelectorAll('.hub-card').forEach(btn => {
             const act = actions[btn.dataset.act];
             if (!act || !act.ok) return;
-            btn.onmouseenter = () => btn.style.borderColor = '#4f46e5';
-            btn.onmouseleave = () => btn.style.borderColor = 'var(--mm-bordo, #cbd5e1)';
-            btn.onclick = () => { hideTip(); overlay.remove(); act.fn(); };
+            const scegli = modo => { hideTip(); overlay.remove(); return act.fn(modo); };
+            if (act.key === 'pdf' && window.MappAINomePdf?.collega) window.MappAINomePdf.collega(btn, scegli);
+            else btn.onclick = () => scegli();
         });
     }
 
@@ -162,20 +160,22 @@
     // Il set del lavoro a gruppi (JIGSAW, «Revisione lacune», meta-analisi) è
     // parcheggiato (ADR 0007): la sezione torna solo con `mappai_set_gruppi = '1'`.
     const setGruppiOn = () => !!(window.MappAISetGruppi && window.MappAISetGruppi.on());
+    /* 0135, lotto 1: `mappai_catena_perche` spento salvo '1' — la regola è del core */
+    const catenaAccesa = () => { try { const C = window.MappAIMaterialiAttesaCore; return !!(C && C.catenaAccesa && C.catenaAccesa(localStorage)); } catch (e) { return false; } };
 
     /* ── 🖨 Materiali di studio ────────────────────────────────────────────── */
     window.openStudyMaterialsModal = function () {
         const J = window.MappAIJigsaw;
         const offTip = t('hub_fn_missing', 'Funzione non disponibile in questa versione.');
         const defs = {
-            pdf:      { icon: 'file-text',       ok: !!window.exportPDF,                 fn: () => (window.exportPDFVista || window.exportPDF)(),
-                        title: t('ui_export_pdf_btn', 'Esporta PDF mappa'),  tip: t('tt_export_pdf', 'Esporta la mappa visibile in formato PDF (vettoriale).') },
+            pdf:      { icon: 'chevron-down',    ok: !!window.exportPDF,                 fn: modo => (window.exportPDFVista || window.exportPDF)(modo),
+                        title: 'PDF', tip: t('tt_export_pdf', 'Esporta la mappa visibile in formato PDF (vettoriale).') },
             sheet:    { icon: 'scissors',        ok: !!window.openNodeLabelsPrintModal,  fn: () => window.openNodeLabelsPrintModal(),
                         title: t('ui_node_sheet_btn', 'Foglio nodi'),        tip: t('tt_node_sheet', 'Foglio stampabile con i nodi da ritagliare (forbici).') },
             synth:    { icon: 'sparkles',        ok: !!window.openBranchSynthesisModal,  fn: () => window.openBranchSynthesisModal(),
                         title: t('ui_branch_synth', 'Sintesi materiale'), tip: t('tt_branch_synthesis', 'Genera una sintesi narrativa con citazioni di un ramo.') },
             dossier:  { icon: 'files',           ok: !!window.openDossierPrintModal,     fn: () => window.openDossierPrintModal(),
-                        title: t('ui_print_dossier_btn', 'Stampa dossier'),  tip: t('tt_print_dossier', 'Dossier PDF stampabile con i contenuti della mappa.') },
+                        title: t('sd_kind_dossier', 'Dossier'), tip: t('tt_print_dossier', 'Dossier PDF stampabile con i contenuti della mappa.') },
             timeline: { icon: 'gantt-chart',     ok: !!window.openTimelineGeneratorModal, fn: () => window.openTimelineGeneratorModal(),
                         title: t('ui_create_timeline', 'Crea Timeline'),     tip: t('tt_gen_timeline', 'Genera una timeline cronologica con l\'AI.') },
             causal:   { icon: 'route',           ok: !!(window.MappAICausal && window.MappAICausal.openDoc), fn: () => window.MappAICausal.openDoc(),
@@ -194,7 +194,7 @@
         if (nDocs) defs.saved.title = t('sd_card', 'Documenti salvati') + ' (' + nDocs + ')';
         let body =
             sectionHeader(t('mh_section_print', 'Stampati')) +
-            grid([defs.pdf, defs.sheet, defs.synth, defs.dossier, defs.timeline, defs.causal]) +
+            grid([defs.pdf, defs.sheet, defs.synth, defs.dossier, defs.timeline].concat(catenaAccesa() ? [defs.causal] : [])) +
             sectionHeader(t('sd_section', 'Salvati')) +
             grid([defs.saved]);
         if (!jigsawStudentOn() && setGruppiOn()) {   // funzioni docente: nascoste sulle copie studente e col set parcheggiato
@@ -216,8 +216,7 @@
             body = '<div style="color:var(--mm-testo-3, #64748b);font-size:13px;padding:10px 2px;line-height:1.6">' +
                 esc(t('sd_empty', 'Nessun documento salvato. Genera una Sintesi o un Dossier: verranno archiviati qui e potrai riaprirli o condividerli via QR senza rigenerare.')) + '</div>';
         } else {
-            const GRID = 'display:grid;grid-template-columns:88px minmax(0,1fr) 120px 96px 120px;align-items:center;gap:10px;padding:8px 10px';
-            const head = '<div style="' + GRID + ';border-bottom:1px solid #e0e7ff;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mm-testo-3, #64748b)">' +
+            const head = '<div class="sd-grid sd-head">' +
                 '<span>' + esc(t('sd_col_kind', 'Tipo')) + '</span>' +
                 '<span>' + esc(t('sd_col_title', 'Titolo')) + '</span>' +
                 '<span>' + esc(t('sd_col_class', 'Classe')) + '</span>' +
@@ -237,20 +236,20 @@
                 const kindLbl = meta.label;
                 const dt = new Date(d.date).toLocaleDateString('it-CH', { day: '2-digit', month: 'short', year: 'numeric' });
                 const cls = d.cls
-                    ? '<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#4f46e5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><i data-lucide="graduation-cap" style="width:13px;height:13px;flex:0 0 auto"></i>' + esc(d.cls) + '</span>'
-                    : '<span style="color:#cbd5e1">—</span>';
-                return '<div style="' + GRID + ';border-bottom:1px solid #f1f5f9">' +
-                    '<span style="display:inline-flex;align-items:center;gap:5px;color:#4f46e5;font-size:10px;font-weight:700;text-transform:uppercase"><i data-lucide="' + icon + '" style="width:15px;height:15px;flex:0 0 auto"></i>' + esc(kindLbl) + '</span>' +
-                    '<span style="font-size:13px;font-weight:700;color:var(--mm-testo, #404040);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(d.title) + '">' + esc(d.title) + '</span>' +
+                    ? '<span class="sd-class"><i data-lucide="graduation-cap" aria-hidden="true"></i>' + esc(window.MappAIAccesso?.nomeClasse?.(d.cls) ?? d.cls) + '</span>'
+                    : '<span class="sd-class">—</span>';
+                return '<div class="sd-grid sd-row">' +
+                    '<span class="sd-kind"><i data-lucide="' + icon + '" aria-hidden="true"></i>' + esc(kindLbl) + '</span>' +
+                    '<span class="sd-title" title="' + esc(d.title) + '">' + esc(d.title) + '</span>' +
                     cls +
-                    '<span style="font-size:11px;color:var(--mm-testo-3, #64748b)">' + esc(dt) + '</span>' +
-                    '<span style="display:flex;justify-content:flex-end;gap:4px">' +
-                        '<button type="button" class="sd-open" data-id="' + esc(d.id) + '" data-tip="' + esc(t('sd_open', 'Riapri il documento')) + '" style="background:#eef2ff;border:none;border-radius:8px;padding:6px;cursor:pointer;color:#4f46e5;display:inline-flex" aria-label="' + esc(t('sd_open', 'Riapri')) + '"><i data-lucide="external-link" style="width:16px;height:16px"></i></button>' +
-                        '<button type="button" class="sd-qr" data-id="' + esc(d.id) + '" data-tip="' + esc(t('sd_qr', 'Condividi via QR')) + '" style="background:#ecfdf5;border:none;border-radius:8px;padding:6px;cursor:pointer;color:#059669;display:inline-flex" aria-label="' + esc(t('sd_qr', 'QR')) + '"><i data-lucide="qr-code" style="width:16px;height:16px"></i></button>' +
-                        '<button type="button" class="sd-del" data-id="' + esc(d.id) + '" data-tip="' + esc(t('sd_delete', 'Elimina dall\'archivio')) + '" style="background:#fef2f2;border:none;border-radius:8px;padding:6px;cursor:pointer;color:#ef4444;display:inline-flex" aria-label="' + esc(t('sd_delete', 'Elimina')) + '"><i data-lucide="trash-2" style="width:16px;height:16px"></i></button>' +
+                    '<span class="sd-date">' + esc(dt) + '</span>' +
+                    '<span class="sd-actions">' +
+                        '<button type="button" class="sd-open" data-id="' + esc(d.id) + '" data-tip="' + esc(t('sd_open', 'Riapri il documento')) + '" aria-label="' + esc(t('sd_open', 'Riapri')) + '"><i data-lucide="external-link" aria-hidden="true"></i></button>' +
+                        '<button type="button" class="sd-qr" data-id="' + esc(d.id) + '" data-tip="' + esc(t('sd_qr', 'Condividi via QR')) + '" aria-label="' + esc(t('sd_qr', 'QR')) + '"><i data-lucide="qr-code" aria-hidden="true"></i></button>' +
+                        '<button type="button" class="sd-del" data-id="' + esc(d.id) + '" data-tip="' + esc(t('sd_delete', 'Elimina dall\'archivio')) + '" aria-label="' + esc(t('sd_delete', 'Elimina')) + '"><i data-lucide="trash-2" aria-hidden="true"></i></button>' +
                     '</span></div>';
             }).join('');
-            body = '<div style="max-height:52vh;overflow-y:auto">' + head + rows + '</div>';
+            body = '<div class="sd-list">' + head + rows + '</div>';
         }
         const overlay = buildHubModal('folder-clock', t('sd_title', 'Documenti salvati'), body, 'var(--mm-l)');
         overlay.setAttribute('data-hub', 'saved-docs');

@@ -574,7 +574,10 @@ window.openSourceModal = function (nodeId) {
         isHyphenated = false;
         originalModalHtml = "";
         const hypBtn = document.getElementById('btn-hyphenation');
-        if (hypBtn) hypBtn.classList.remove('bg-indigo-100');
+        if (hypBtn) {
+            hypBtn.classList.remove('bg-indigo-100');
+            hypBtn.setAttribute('aria-pressed', 'false');
+        }
         if (sourceModalBody) sourceModalBody.classList.remove('hyphens-auto-force');
         // Removed window.resetA11yTools() to maintain zoom state
 

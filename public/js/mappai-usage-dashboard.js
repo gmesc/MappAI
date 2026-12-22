@@ -33,6 +33,20 @@
         '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#64748b'];
 
     const S = { records: [], selKey: null, drillCat: null };
+    const categorie = { materials: '#6366f1', pipeline: '#0ea5e9', study: '#f59e0b', map: '#10b981', tutor: '#ef4444', live: '#8b5cf6', other: '#64748b' };
+    const coloriModelli = ['#db4378', '#734398', '#76b83e', '#008578'];
+
+    function misure() {
+        return [t('ud_calls','Chiamate AI'), 'Token IN', 'Token OUT', t('cb_costo_in','Costo IN'),
+            t('cb_costo_out','Costo OUT'), t('ud_cost_total','Totale')];
+    }
+    function valori(b) {
+        return [Core().fmtTok(b.calls), _tokens(b,'inTok'), _tokens(b,'outTok'),
+            _cost(b,'inCost'), _cost(b,'outCost'), _cost(b,'total')];
+    }
+    function riepilogo(records) {
+        return records.length ? valori(_agg(records).totals) : misure().map(() => '—');
+    }
 
     function _rate() {
         const v = parseFloat(localStorage.getItem(RATE_KEY));
@@ -83,7 +97,7 @@
         const colorOf = {};
         let a = -Math.PI / 2, paths = '';
         data.forEach((d, i) => {
-            const col = PALETTE[i % PALETTE.length];
+            const col = o.colore?.(d) || PALETTE[i % PALETTE.length];
             colorOf[d.key] = col;
             const frac = total > 0 ? d.value / total : 0;
             // slice unica a 360°: epsilon per non degenerare il path
@@ -147,7 +161,7 @@
     }
 
     // ── Grafici ──────────────────────────────────────────────────────────────
-    function _chartsHtml(agg) {
+    function _chartsHtml(agg, registro) {
         const C = Core();
         let catData, catTitle, crumbs = '';
         if (S.drillCat && agg.byCat[S.drillCat]) {
@@ -160,12 +174,16 @@
             catData = C.donutByCat(agg);
             catTitle = t('ud_by_category', 'Per categoria');
         }
-        const dc = _donutSvg(catData, { clickable: !S.drillCat, centerValue: _cost(S.drillCat ? agg.byCat[S.drillCat] : agg.totals), centerTitle: t('ud_total', 'totale') });
+        const dc = _donutSvg(catData, { colore: d => !S.drillCat && categorie[d.key], clickable: !S.drillCat, centerValue: _cost(S.drillCat ? agg.byCat[S.drillCat] : agg.totals), centerTitle: t('ud_total', 'totale') });
         const modData = C.donutByModel(agg);
-        const dm = _donutSvg(modData, { centerValue: _cost(agg.totals, 'total'), centerTitle: t('ud_total', 'totale') });
+        const modelli = new Map();
+        for (const r of registro || []) {
+            if (!modelli.has(r.model)) modelli.set(r.model, coloriModelli[modelli.size % coloriModelli.length]);
+        }
+        const dm = _donutSvg(modData, { colore: d => modelli.get(agg.byModel[d.key].label), centerValue: _cost(agg.totals, 'total'), centerTitle: t('ud_total', 'totale') });
 
         const empty = `<div class="text-slate-400 italic p-6" style="font-size:var(--mm-fs-testo)">${t('usage_no_known_cost', 'Nessun costo noto da mostrare.')}</div>`;
-        return `<div class="flex flex-wrap gap-5 mt-5">` +
+        return `<div class="ud-anelli flex flex-wrap gap-5 mt-5">` +
             `<div class="flex-1 min-w-[300px] bg-white border border-slate-200 rounded-2xl p-4" id="ud-chart-cat">` +
             `${crumbs}<h3 class="uppercase font-bold mb-1" style="font-size:var(--mm-fs-testo);letter-spacing:.06em;color:var(--mm-testo-3)">${_esc(catTitle)}</h3>` +
             `<p class="text-slate-400 mb-2" style="font-size:var(--mm-fs-label)">${S.drillCat ? t('ud_hint_sub', 'Dettaglio della categoria selezionata') : t('ud_hint_click', 'Clicca una fetta per il dettaglio')}</p>` +
@@ -236,6 +254,29 @@
     // devono dire la stessa cosa: se la Cabina si ridisegnasse le sue ciambelle,
     // al primo ritocco i due cruscotti divergerebbero. Il drill-down è uno stato
     // del chiamante (`st.drillCat`), non una variabile globale di questo file.
+    // Il cruscotto di CABINA condivide gli aggregati e le stesse regole sui costi
+    // non dichiarati con le righe dei progetti e il report di stampa.
+    function contenutoCabina(agg, registro) {
+        const intestazioni = misure();
+        const totali = valori(agg.totals);
+        const schede = intestazioni.map((nome,i) => _tile(nome, totali[i])).join('');
+        let righe = '', legenda = '';
+        for (const [cat,c] of Object.entries(agg.byCat)) {
+            const pallino = '<i aria-hidden="true" style="background:' + categorie[cat] + '"></i>';
+            legenda += '<span>' + pallino + _esc(c.label) + '</span>';
+            for (const s of Object.values(c.bySub)) {
+                righe += '<tr><th scope="row" aria-label="' + _esc(c.label + ' · ' + s.label) + '">' +
+                    pallino + _esc(s.label) + '</th>' + valori(s).map(n => '<td>' + _esc(n) + '</td>').join('') + '</tr>';
+            }
+        }
+        return '<div class="ud-misure">' + schede + '</div>' + _chartsHtml(agg, registro) +
+            '<section class="ud-voci"><h3>' + _esc(t('ud_table_title','Dettaglio voci')) + '</h3>' +
+            '<div class="ud-scorri" tabindex="0"><table><thead><tr>' +
+            [t('ud_col_item','Voce'),...intestazioni].map(n => '<th scope="col">' + _esc(n) + '</th>').join('') +
+            '</tr></thead><tbody>' + righe + '</tbody></table></div><div class="ud-legenda">' +
+            legenda + '</div></section>' + _coverageHtml(agg);
+    }
+
     function contentHtml(records, st) {
         const s = st || {};
         const agg = Core().aggregate(records || [], { kbLookup: _kbLookup, usdChf: _rate() });
@@ -249,9 +290,9 @@
         // così un solo renderer serve la finestra storica e la console.
         const prima = S.drillCat;
         S.drillCat = s.drillCat || null;
-        const html = _statsHtml(agg) + _chartsHtml(agg) + _tableHtml(agg);
-        S.drillCat = prima;
-        return html;
+        try {
+            return s.registro ? contenutoCabina(agg, s.registro) : _statsHtml(agg) + _chartsHtml(agg) + _tableHtml(agg);
+        } finally { S.drillCat = prima; }
     }
     // Aggancia il drill-down delle ciambelle dentro un contenitore qualunque.
     // `onDrill(cat|null)` dice al chiamante di ridisegnare col nuovo stato.
@@ -300,7 +341,8 @@ ${_fontDoc()}
  body{font-family:var(--doc-font, 'Space Mono', monospace);color:var(--mm-testo, #404040);margin:0;background:#fff}
  .topbar{position:sticky;top:0;background:#eef2ff;border-bottom:2px solid #6366f1;padding:10px 24px;display:flex;align-items:center;gap:12px}
  .topbar h1{font-size:15px;margin:0;flex:1}
- .topbar button{font-family:var(--doc-font, 'Space Mono', monospace);font-weight:700;font-size:12px;padding:6px 14px;border:2px solid #6366f1;border-radius:8px;background:#6366f1;color:#fff;cursor:pointer}
+ .topbar button{font-family:var(--doc-font, 'Space Mono', monospace);font-weight:700;font-size:12px}
+ ${window.MappAIDocBar?.stileComando?.('.topbar button') || ''}
  main{max-width:820px;margin:0 auto;padding:24px}
  .meta{font-size:11px;color:#64748b;margin-bottom:16px}
  table{border-collapse:collapse;width:100%;font-size:11px;margin:8px 0 20px}
@@ -315,7 +357,7 @@ ${_fontDoc()}
  .donut-wrap{text-align:center;margin:12px 0}
  @media print {.topbar{display:none}}
 </style></head><body>
-<div class="topbar"><h1>MappAI — ${t('ud_title', 'Consumi AI')}</h1><button onclick="window.print()">${t('ud_print', 'Stampa')}</button></div>
+<div class="topbar"><h1>MappAI — ${t('ud_title', 'Consumi AI')}</h1><button type="button" onclick="window.print()" title="${_esc(t('ud_print', 'Stampa'))}" aria-label="${_esc(t('ud_print', 'Stampa'))}">${window.MappAIDocBar?.icona('printer') || ''}</button></div>
 <main>
  <div class="meta">${t('ud_doc', 'Documento')}: <b>${_esc(docLabel)}</b> · ${t('ud_generated', 'Generato il')} ${today} · ${t('ud_rate', 'Tasso USD→CHF')}: ${_rate()}</div>
  <h2>${t('ud_summary', 'Riepilogo')}</h2>
@@ -402,7 +444,7 @@ ${_fontDoc()}
             `<input type="number" id="ud-rate" step="0.01" min="0.1" max="3" value="${_rate()}" class="w-20 border border-slate-300 rounded-lg px-2 py-1 text-xs text-right"></label>` +
             (window.electronAPI && window.electronAPI.usageOpenFolder
                 ? `<button type="button" id="ud-folder" data-tip="${t('ud_tip_folder', 'Apri la cartella del registro su disco')}" class="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300"><i data-lucide="folder-open" class="w-4 h-4"></i></button>` : '') +
-            `<button type="button" id="ud-print" data-tip="${t('ud_tip_print', 'Genera il report stampabile')}" class="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300"><i data-lucide="printer" class="w-4 h-4"></i></button>` +
+            `<button type="button" id="ud-print" title="${t('ud_tip_print', 'Genera il report stampabile')}" aria-label="${t('ud_tip_print', 'Genera il report stampabile')}" class="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300"><i data-lucide="printer" class="w-4 h-4" aria-hidden="true"></i></button>` +
             `<button type="button" id="ud-close" class="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300"><i data-lucide="x" class="w-4 h-4"></i></button>` +
             `</div>` +
             `<div class="flex-1 flex min-h-0">` +
@@ -429,7 +471,7 @@ ${_fontDoc()}
     window.MappAIUsageDash = {
         open,
         /* usati dalla console «Cabina»: stesso cruscotto, altra cornice */
-        contentHtml, wireContent,
+        contentHtml, wireContent, misure, riepilogo,
         printReport: _printReport,
         rate: _rate,
         setRate: (v) => { const n = parseFloat(v); if (isFinite(n) && n > 0) localStorage.setItem(RATE_KEY, String(n)); },

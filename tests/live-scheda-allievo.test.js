@@ -129,20 +129,15 @@ test('la scheda come documento intero: titolo = nome del file, nessuna barra dei
     assert.equal($('.mm-dh').length, 1);
 });
 
-test('la pagina dello studente stampa la scheda, col nome giusto, non la pagina intera', () => {
+test('il menu PDF dello studente usa la scheda personale e il suo titolo anche nel download diretto', () => {
     const h = leggi('public/live/student.html');
-    assert.match(h, /studentSheetParts\(/);
-    assert.match(h, /window\.open\('\/api\/my-sheet\?s='/, 'la scheda è una pagina vera del server, con il titolo già dentro');
-    assert.equal(/document\.write\(/.test(h), false, 'niente finestra riempita a mano: iOS la stampava bianca');
-    const corpo = h.slice(h.indexOf('function stampaScheda()'));
-    assert.ok(corpo.indexOf('window.open(') > 0 && corpo.indexOf('window.open(') < corpo.indexOf('caricaReport()'), 'si apre nel gesto del tocco, prima di aspettare la rete');
-    assert.match(h, /document\.title *= *[a-zA-Z_.]*/);
-    assert.match(h, /afterprint/);
-    assert.match(h, /id="print-sheet"|'print-sheet'/);
-    assert.match(h, /@media print[^{]*\{[^}]*#print-sheet/s, 'in stampa si vede solo la scheda');
-    assert.match(h, /mappai-live-reports\.js/);
-    // il bottone non stampa più «la pagina»: passa dalla scheda
-    assert.equal(/\$\('result-save'\)\.onclick *= *function *\(\) *\{ *window\.print\(\); *\};/.test(h), false);
+    const p = leggi('public/live/salva-pdf.js');
+    assert.ok(h.includes("MappAINomePdf.collega($('result-save')"));
+    assert.ok(h.includes('LR.buildStudentSheetHtml(SCHEDA.meta, SCHEDA.student'));
+    assert.ok(p.includes("fetch('/api/my-sheet?' + q"));
+    assert.ok(p.includes("nomeCopia(modo, doc.title + '.pdf')"));
+    assert.ok(p.includes('nomi.scarica(nome, bytes)'));
+    assert.equal(/window\.(?:open|print)\(/.test(p), false);
 });
 
 test('il numero nella pagina d\'attesa non sta più nel font delle emoji', () => {

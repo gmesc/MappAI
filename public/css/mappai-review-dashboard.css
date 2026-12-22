@@ -60,31 +60,30 @@
 #mappai-teacher-review .mrv-workspace { display: grid; grid-template-columns: 300px minmax(0, 1fr); flex: 1; min-height: 0; }
 #mappai-teacher-review .mrv-sidebar { min-height: 0; overflow-y: auto; padding: 16px; border-right: 1px solid var(--mm-bordo, #e2e8f0); background: #fff; }
 #mappai-teacher-review #mrv-toggle-list { display: none; }
-#mappai-teacher-review #mrv-filters { display: flex; gap: 4px; margin-bottom: 14px; }
+#mappai-teacher-review #mrv-filters { display: flex; flex-wrap: wrap; gap: var(--mm-toolbar-gap-affini); margin-bottom: 14px; }
 #mappai-teacher-review button { cursor: pointer; font: inherit; }
 #mappai-teacher-review .pm-btn-cancel, #mappai-teacher-review .pm-btn-primary {
-  flex: 0 1 auto; min-height: 38px; padding: 8px 12px; border-radius: var(--mm-r-btn, 10px);
-  font-size: .78rem; line-height: 1.35; font-weight: 700; border: 1px solid var(--mm-bordo, #e2e8f0);
-  background: #fff; color: var(--mm-testo-2, #475569); text-align: center;
+  flex: 0 1 auto; min-height: var(--mm-ctl-h); padding: var(--mm-btn-pad-testo); border-radius: var(--mm-r-btn);
+  font-size: var(--mm-fs-testo); line-height: 1.25; font-weight: 400; border: 0; max-width: 100%; overflow-wrap: anywhere;
+  background: var(--mm-toolbar-fondo); color: var(--mm-testo); text-align: center;
 }
-#mappai-teacher-review .pm-btn-primary { background: var(--mm-accent, #4f46e5); border-color: var(--mm-accent, #4f46e5); color: #fff; }
-#mappai-teacher-review .pm-btn-cancel:hover { background: var(--mm-neutro, #f1f4f8); }
-#mappai-teacher-review .pm-btn-primary:hover { background: var(--mm-accent-hover, #4338ca); }
+#mappai-teacher-review .pm-btn-primary { background: var(--man-verde, #6ee7b7); color: var(--man-su-verde, var(--mm-testo)); font-weight: 700; }
 #mappai-teacher-review button:disabled { opacity: .45; cursor: default; }
-#mappai-teacher-review :is(button,input,select,textarea,summary):focus-visible { outline: 3px solid var(--mm-accent, #4f46e5); outline-offset: 2px; }
-#mappai-teacher-review #mrv-filters button { flex: 1; padding: 7px 4px; min-height: 42px; font-size: .69rem; border-radius: 8px; }
+#mappai-teacher-review:is(.mrv-veste, .mrv-banco) button:disabled { opacity: .6; }
+#mappai-teacher-review :is(button,input,select,textarea,summary):focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
+#mappai-teacher-review #mrv-filters button { flex: 1 1 auto; max-width: 100%; white-space: normal; }
 #mappai-teacher-review .mrv-search-label { display: block; font-size: .75rem; font-weight: 700; margin-bottom: 6px; }
 #mappai-teacher-review :is(input:not([type=checkbox]),select,textarea) {
   width: 100%; max-width: 100%; border: 1px solid var(--mm-bordo, #e2e8f0); border-radius: 8px;
-  padding: 9px 10px; background: #fff; color: inherit; font-size: .875rem;
+  min-height: var(--mm-ctl-h); padding: 0 var(--mm-btn-pad-testo); background: var(--mm-fondo); color: inherit; font-size: var(--mm-fs-testo); font-weight: 400;
 }
 #mappai-teacher-review input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--mm-accent, #4f46e5); vertical-align: middle; }
-#mappai-teacher-review #mrv-search { font-size: .78rem; }
+#mappai-teacher-review textarea { padding-block: var(--mm-btn-pad-testo); }
 #mappai-teacher-review .mrv-facets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
 #mappai-teacher-review .mrv-facets label { min-width: 0; font-size: .7rem; font-weight: 700; }
 #mappai-teacher-review .mrv-facets label:first-child, #mappai-teacher-review .mrv-facets label[hidden] + label { grid-column: 1 / -1; }
-#mappai-teacher-review .mrv-facets select { margin-top: 4px; font-size: .73rem; padding: 7px; min-height: 36px; }
-#mappai-teacher-review #mrv-clear-filters { margin-top: 8px; min-height: 28px; padding: 4px 8px; font-size: .7rem; }
+#mappai-teacher-review .mrv-facets select { margin-top: 4px; text-overflow: ellipsis; }
+#mappai-teacher-review #mrv-clear-filters { margin-top: 8px; }
 #mappai-teacher-review .mrv-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
 #mappai-teacher-review .mrv-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border: 1px solid var(--mm-bordo, #e2e8f0); border-radius: 6px; padding: 3px 7px; background: #fff; color: var(--mm-testo-2, #475569); font-size: .72rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 #mappai-teacher-review .mrv-material-chip { background: var(--mm-neutro, #f1f4f8); border-color: transparent; }
@@ -105,7 +104,7 @@
 #mappai-teacher-review .mrv-new-finding { font-size: .67rem; font-weight: 700; color: var(--mm-accent, #4f46e5); }
 #mappai-teacher-review #mrv-queue-count { font-size: .72rem; color: var(--mm-testo-3, #64748b); margin: 10px 0 6px; }
 #mappai-teacher-review #mrv-queue { display: grid; gap: 5px; max-height: 310px; overflow-y: auto; padding: 3px; margin: 0 -3px; }
-#mappai-teacher-review .mrv-queue-item { display: grid; gap: 4px; width: 100%; min-width: 0; padding: 11px; border: 1px solid transparent; border-radius: 10px; text-align: left; background: #fff; color: inherit; }
+#mappai-teacher-review .mrv-queue-item { display: grid; gap: 4px; width: 100%; min-width: 0; min-height: var(--mm-ctl-h); padding: var(--mm-btn-pad-testo); border: 1px solid transparent; border-radius: var(--mm-r-btn); text-align: left; background: #fff; color: inherit; }
 #mappai-teacher-review .mrv-queue-item:hover { background: var(--mm-neutro, #f1f4f8); }
 #mappai-teacher-review .mrv-queue-item[aria-current=true] { border-color: var(--mm-accent, #4f46e5); background: var(--mm-accent-soft, #eef2ff); }
 #mappai-teacher-review .mrv-queue-item strong { font-size: .85rem; line-height: 1.3; }
@@ -120,7 +119,7 @@
 #mappai-teacher-review #mrv-check-result { display: none; }
 #mappai-teacher-review #mrv-manual { display: grid; gap: 8px; }
 #mappai-teacher-review #mrv-manual .text-sm { font-size: .75rem; }
-#mappai-teacher-review #mrv-retry-judge { background: #fff; color: var(--mm-accent, #4f46e5); border: 1px solid var(--mm-bordo, #e2e8f0); width: 100%; }
+#mappai-teacher-review #mrv-retry-judge { width: 100%; }
 #mappai-teacher-review #mrv-manual-option { margin: 0; }
 #mappai-teacher-review #mrv-manual-option label { display: block; line-height: 1.5; margin-top: 10px; }
 #mappai-teacher-review .mrv-detail { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--mm-fondo-sez, #f8fafc); }
@@ -167,7 +166,14 @@
 #mappai-teacher-review .mrv-occurrences-search { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 #mappai-teacher-review .mrv-occurrences-search label { flex: 1 1 160px; font-weight: 700; font-size: .75rem; }
 #mappai-teacher-review .mrv-occurrences-search label:first-child { flex-basis: 240px; }
-#mappai-teacher-review .mrv-occurrences-search input, #mappai-teacher-review .mrv-occurrences-search select { display: block; margin-top: 5px; }
+#mappai-teacher-review .mrv-occurrences-search input, #mappai-teacher-review .mrv-occurrences-search select { margin-top: 5px; }
+@supports (appearance: base-select) {
+  #mappai-teacher-review select {
+    display: flex; align-items: center; min-width: 0; gap: var(--mm-toolbar-gap-affini);
+    padding-inline: var(--mm-btn-pad-testo) !important; white-space: nowrap; text-overflow: ellipsis;
+  }
+  #mappai-teacher-review select::picker-icon { flex: none; }
+}
 #mappai-teacher-review .mrv-occurrences-count { font-weight: 700; }
 #mappai-teacher-review .mrv-occurrence { border: 1px solid var(--mm-bordo, #e2e8f0); border-radius: 10px; padding: 12px; margin-top: 10px; overflow-wrap: anywhere; }
 #mappai-teacher-review .mrv-occurrence > summary { font-size: .8rem; }
@@ -282,7 +288,7 @@
 #mappai-teacher-review.mrv-banco #mrv-progress-label { min-width: 0; }
 #mappai-teacher-review.mrv-banco #mrv-status { flex: 1 1 0; min-width: 5.5rem; max-width: none; margin-left: 0; text-align: right; }
 #mappai-teacher-review.mrv-banco #mrv-status:empty { min-width: 0; }
-#mappai-teacher-review.mrv-banco #mrv-save-retry { flex: 0 0 auto; min-height: 32px; padding: 3px 10px; white-space: nowrap; }
+#mappai-teacher-review.mrv-banco #mrv-save-retry { flex: 0 1 auto; white-space: normal; }
 /* «0 da rivedere · 12 già decise» ripete l'etichetta «12 / 12 segnalazioni decise» e i
    contatori dei filtri (Giacomo, 16/9). Sparisce alla vista ma resta ai lettori di
    schermo: è la riga aria-live che annuncia ogni decisione presa. */
@@ -321,13 +327,13 @@
    stretta la fila dei bottoni dei blocchi va a capo dentro la colonna della Fonte invece di sbordare nella scheda.
    È l'unica eccezione dichiarata a «a veste spenta il Banco è quello di oggi». */
 #mappai-teacher-review .mrv-fonte-prove { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
-#mappai-teacher-review .mrv-fonte-testa .pm-btn-cancel { flex: 0 0 auto; min-height: 32px; padding: 3px 10px; white-space: nowrap; }
+#mappai-teacher-review .mrv-fonte-testa .pm-btn-cancel { flex: 0 1 auto; white-space: normal; }
 /* Bottoni a icona (chevron, adatta): quadrati da 32px con l'svg di Lucide */
 #mappai-teacher-review .mrv-icona { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 32px; height: 32px; padding: 0 !important; }
 #mappai-teacher-review .mrv-icona svg { width: 18px; height: 18px; pointer-events: none; }
 #mappai-teacher-review .mrv-fonte-prove [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--mm-accent, #4f46e5); }
 #mappai-teacher-review .mrv-fonte-conta { align-self: center; font-size: .78rem; white-space: nowrap; padding: 0 4px; }
-#mappai-teacher-review .mrv-fonte-testa .mrv-fonte-pagina { flex: 0 0 auto; width: calc(8ch + 2.75rem); min-width: 0; padding: 4px 8px; font: inherit; border: 1px solid var(--mm-bordo, #e2e8f0); border-radius: 8px; background: #fff; }
+#mappai-teacher-review .mrv-fonte-testa .mrv-fonte-pagina { flex: 1 1 10rem; width: auto; min-width: 0; padding: 0 var(--mm-btn-pad-testo); font: inherit; white-space: nowrap; text-overflow: ellipsis; border: 1px solid var(--mm-bordo, #e2e8f0); border-radius: 8px; background: #fff; }
 #mappai-teacher-review .mrv-fonte-pdf { position: relative; flex: 1; min-height: 180px; overflow: hidden; background: var(--mm-fondo-sez, #f1f5f9); cursor: grab; touch-action: none; user-select: none; }
 #mappai-teacher-review .mrv-fonte-pdf[data-dragging] { cursor: grabbing; }
 #mappai-teacher-review .mrv-fonte-pdf:focus-visible { outline: 3px solid var(--mm-accent, #4f46e5); outline-offset: -3px; }
@@ -342,8 +348,8 @@
 /* Aa: il testo delle schede, non bottoni e titoli */
 #mappai-teacher-review.mrv-banco #mrv-content :is(.mrv-card, #mrv-material-coverage) :is(p, li, blockquote, textarea) { font-size: calc(.875rem * var(--mrv-testo, 1)); }
 /* «Precedente · 1 / 12 · Aa x1 · Successiva» su una riga: bottoni alla loro misura, non flex-1 */
-#mappai-teacher-review.mrv-banco #mrv-detail-nav { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding: 5px 12px; }
-#mappai-teacher-review.mrv-banco #mrv-detail-nav .pm-btn-cancel { flex: 0 0 auto; min-height: 32px; padding: 3px 10px; white-space: nowrap; }
+#mappai-teacher-review.mrv-banco #mrv-detail-nav { flex-wrap: wrap; justify-content: flex-start; gap: var(--mm-toolbar-gap-affini); padding: 5px 12px; }
+#mappai-teacher-review.mrv-banco #mrv-detail-nav .pm-btn-cancel { flex: 0 1 auto; white-space: normal; }
 #mappai-teacher-review.mrv-banco #mrv-position { flex: 0 0 auto; min-width: 6ch; text-align: center; white-space: nowrap; }
 #mappai-teacher-review.mrv-banco #mrv-occorrenze { margin-left: auto; }
 #mappai-teacher-review.mrv-banco #mrv-occorrenze[aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--mm-accent, #4f46e5); }
@@ -461,20 +467,19 @@
   --mrv-veste-aggiunto-fondo: #dcfce7; --mrv-veste-aggiunto-testo: #14532d;
   --mrv-veste-nota-fondo: #fffbeb; --mrv-veste-nota-testo: #78350f; --mrv-veste-ambra: #b45309; --mrv-veste-attesa: #92400e;
 }
-/* la barra: i filtri in testa, ricerca e Macroarea su una riga, l'elenco prende tutta l'altezza */
+/* Filtri, ricerca e Macroarea precedono l’elenco a tutta altezza. */
 @media (min-width: 901px) {
   #mappai-teacher-review.mrv-veste .mrv-sidebar { display: flex; flex-direction: column; overflow: hidden; padding: 10px 10px 8px; }
-  #mappai-teacher-review.mrv-veste #mrv-list { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); grid-template-rows: auto auto minmax(0, 1fr); align-items: end; gap: 6px; flex: 1; min-height: 0; }
+  #mappai-teacher-review.mrv-veste #mrv-list { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); align-items: end; gap: 6px; flex: 1; min-height: 0; }
   #mappai-teacher-review.mrv-veste #mrv-filters, #mappai-teacher-review.mrv-veste #mrv-queue { grid-column: 1 / -1; }
   #mappai-teacher-review.mrv-veste #mrv-queue { align-self: stretch; max-height: none; min-height: 0; }
   #mappai-teacher-review.mrv-veste .mrv-coverage { flex: none; max-height: 45%; overflow-y: auto; margin-top: 6px; padding-top: 8px; }
 }
 #mappai-teacher-review.mrv-veste #mrv-filters { margin: 0; }
-#mappai-teacher-review.mrv-veste #mrv-filters button { flex: 1 1 auto; min-height: 36px; padding: 6px; white-space: nowrap; }
 #mappai-teacher-review.mrv-veste .mrv-facets { margin: 0; }
 #mappai-teacher-review.mrv-veste #mrv-queue { display: block; gap: 0; }
 #mappai-teacher-review.mrv-veste .mrv-veste-gruppo { position: sticky; top: 0; z-index: 1; margin: 0; padding: 9px 8px 4px; background: #fff; color: var(--mm-testo-2, #475569); font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-#mappai-teacher-review.mrv-veste .mrv-veste-riga { display: flex; align-items: center; gap: 7px; min-height: 30px; margin: 1px 0; padding: 4px 8px; border-radius: 8px; }
+#mappai-teacher-review.mrv-veste .mrv-veste-riga { display: flex; align-items: center; gap: 7px; min-height: var(--mm-ctl-h); margin: 1px 0; padding: var(--mm-btn-pad-testo); border-radius: var(--mm-r-btn); }
 #mappai-teacher-review.mrv-veste .mrv-veste-segno { display: inline-flex; flex: none; justify-content: center; width: 16px; }
 #mappai-teacher-review.mrv-veste .mrv-veste-segno .mrv-teacher-approved { padding: 2px; }
 #mappai-teacher-review.mrv-veste .mrv-veste-segno .mrv-teacher-approved svg { width: 12px; height: 12px; }
@@ -521,8 +526,8 @@
 #mappai-teacher-review.mrv-veste .mrv-veste-salvato:not(:empty) { margin-top: 4px; }
 #mappai-teacher-review.mrv-veste .mrv-veste-link { display: inline-block; min-height: 0; margin: 6px 0 0; padding: 0; border: 0; background: none; color: var(--mm-accent, #4f46e5); font-size: .78rem; font-weight: 700; text-decoration: underline; }
 /* «Differenze / Testi» accanto all'etichetta (rev. 4, A.1) */
-#mappai-teacher-review.mrv-veste .mrv-veste-seg { display: inline-flex; flex: none; overflow: hidden; border: 1px solid var(--mm-bordo, #e2e8f0); border-radius: 8px; }
-#mappai-teacher-review.mrv-veste .mrv-veste-seg button { min-height: 26px; padding: 3px 10px; border: 0; background: #fff; color: var(--mm-testo-2, #475569); font-size: .72rem; font-weight: 700; }
+#mappai-teacher-review.mrv-veste .mrv-veste-seg { display: inline-flex; flex-wrap: wrap; min-width: 0; gap: var(--mm-toolbar-gap-affini); }
+#mappai-teacher-review.mrv-veste .mrv-veste-seg button { min-height: var(--mm-ctl-h); padding: var(--mm-btn-pad-testo); border: 0; border-radius: var(--mm-r-btn); background: var(--mm-toolbar-fondo); color: var(--mm-testo); font-size: var(--mm-fs-testo); line-height: 1.25; font-weight: 400; }
 #mappai-teacher-review.mrv-veste .mrv-veste-seg button[aria-pressed=true] { background: var(--mm-accent-soft, #eef2ff); color: var(--mm-accent, #4f46e5); }
 /* le parole aggiunte restano verdi anche nel campo in cui si scrive (rev. 4, A.3): uno strato dietro l'area
    di testo con lo STESSO testo e le stesse misure; l'area sopra è trasparente */
@@ -541,7 +546,9 @@
 #mappai-teacher-review.mrv-veste .mrv-veste-nota-esito { font-weight: 700; }
 #mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-nota-proposta { white-space: pre-wrap; }
 #mappai-teacher-review.mrv-veste .mrv-veste-nota-azioni { display: flex; flex-wrap: wrap; gap: 8px; }
-#mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-nota-azioni .pm-btn-cancel { min-height: 32px; padding: 4px 12px; }
+#mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-nota-azioni .pm-btn-cancel {
+  flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere;
+}
 /* 0075, tredicesimo giro (Q20): con una nota sola i suoi bottoni stanno nella barra in fondo, dopo la frase, grandi come
    ⌘Z (i bottoni piccoli restano dentro la nota); la nota dice in piccolo dove rispondere */
 #mappai-teacher-review.mrv-veste .mrv-veste-azioni .mrv-veste-risposta { flex: none; }
@@ -553,8 +560,11 @@
    La casella prende accent-color dal token (`--mm-accent`, la regola di tutte le caselle del Banco). Nessuna icona. */
 #mappai-teacher-review.mrv-veste .mrv-veste-spunta { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0; color: var(--mrv-veste-nota-testo); font-size: .82rem; font-weight: 700; cursor: pointer; }
 #mappai-teacher-review.mrv-veste .mrv-veste-spunta input[type=checkbox] { flex: none; margin: 0; }
-#mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-copia { margin: 0 0 6px; padding: 6px 10px; border: 1px dashed var(--mrv-veste-ambra); border-radius: var(--mm-r-campo, 10px); background: var(--mm-fondo, #fff); color: var(--mm-testo, #404040); cursor: pointer; }
-#mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-copia:hover { background: var(--mm-neutro, #f1f4f8); }
+#mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-copia { margin: 0 0 6px; min-height: var(--mm-ctl-h); padding: var(--mm-btn-pad-testo); border: 0; border-radius: var(--mm-r-campo, 10px); background: var(--mm-toolbar-fondo); color: var(--mm-testo, #404040); font-size: var(--mm-fs-testo); cursor: pointer; }
+#mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-copia:hover:not([aria-disabled="true"]) {
+  background: var(--mm-toolbar-hover-fondo); color: var(--mm-toolbar-hover-testo);
+  & .mrv-veste-sotto { color: inherit; }
+}
 #mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-copia:focus-visible { outline: 3px solid var(--mm-accent, #4f46e5); outline-offset: 2px; }
 #mappai-teacher-review.mrv-veste .mrv-veste-nota .mrv-veste-copia .mrv-veste-sotto { margin: 0 6px 0 0; }
 #mappai-teacher-review.mrv-veste .mrv-veste-costo { flex: none; color: var(--mrv-veste-attesa); font-size: .78rem; font-weight: 700; }
@@ -574,7 +584,7 @@
 #mappai-teacher-review.mrv-veste .mrv-veste-catena { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .5fr) minmax(0, 1fr); align-items: start; gap: 10px; }
 /* sotto la scheda: ⌘Z, Escludi / Ripristina, il perché del bottone spento, il bottone (sempre in vista) */
 #mappai-teacher-review.mrv-veste .mrv-veste-azioni { display: flex; flex: none; align-items: center; gap: 12px; padding: 8px 22px; border-top: 1px solid var(--mm-bordo, #e2e8f0); background: #fff; }
-#mappai-teacher-review.mrv-veste .mrv-veste-azioni .pm-btn-cancel, #mappai-teacher-review.mrv-veste .mrv-veste-azioni .pm-btn-primary { flex: 0 0 auto; }
+#mappai-teacher-review.mrv-veste .mrv-veste-azioni .pm-btn-cancel, #mappai-teacher-review.mrv-veste .mrv-veste-azioni .pm-btn-primary { flex: 0 1 auto; }
 #mappai-teacher-review.mrv-veste .mrv-veste-attesa { flex: 1; text-align: right; color: var(--mrv-veste-attesa); font-size: .78rem; font-weight: 700; }
 /* gate 3, G4 («deve essere in grigio come il bottone '⌘Z'»): lo stesso aspetto del ⌘Z spento — fondo, bordo e testo
    di `.pm-btn-cancel`, e l'opacità di ogni bottone spento (`button:disabled`) */
@@ -661,6 +671,65 @@
   #mappai-teacher-review.mrv-veste #mrv-occurrences-host.sta-chiudendo { opacity: .35; }
 }
 
+/* Regola 12: azione di ripresa neutra e comando di completamento primario. */
+#mappai-teacher-review.mrv-veste .mrv-footer-actions :is(#mrv-later,#mrv-continue) {
+  min-height:var(--mm-ctl-h); border:0; border-radius:var(--mm-r-btn); color:var(--mm-testo);
+  font-size:var(--mm-fs-testo); line-height:1.25; white-space:normal;
+}
+#mappai-teacher-review.mrv-veste #mrv-later { font-weight:400; }
+#mappai-teacher-review.mrv-veste :is(.mrv-veste-etichetta,.mrv-veste-gruppo) {
+  color:var(--mm-testo); font-size:var(--mm-fs-testo); letter-spacing:normal; text-transform:none;
+}
+#mappai-teacher-review.mrv-veste .mrv-veste-testo {
+  font-size:calc(var(--mm-fs-testo) * var(--mrv-testo,1)); font-weight:400; border-radius:var(--mm-r-btn);
+}
+#mappai-teacher-review.mrv-veste .mrv-veste-azioni {
+  flex-wrap:wrap; padding-inline:14px; gap:var(--mm-toolbar-gap-affini);
+}
+#mappai-teacher-review.mrv-veste .mrv-veste-azioni button {
+  min-height:var(--mm-ctl-h); border-radius:var(--mm-r-btn);
+  max-width:100%; overflow-wrap:anywhere; white-space:normal; font-size:var(--mm-fs-testo);
+}
+#mappai-teacher-review.mrv-veste .mrv-veste-azioni .pm-btn-primary:enabled {
+  color:var(--man-su-verde,var(--mm-testo)); background:var(--man-verde,#6ee7b7); border:0;
+}
+#mappai-teacher-review.mrv-veste .mrv-veste-attesa { min-width:0; overflow-wrap:anywhere; }
+@media (min-width:901px) {
+  #mappai-teacher-review.mrv-veste .mrv-colonne.is-fonte-chiusa .mrv-fonte { overflow:hidden; }
+}
+@media (max-width:900px) {
+  #mappai-teacher-review.mrv-veste .mrv-colonne { grid-template-columns:minmax(0,1fr); }
+  #mappai-teacher-review.mrv-veste .mrv-divisore { display:none; }
+  #mappai-teacher-review.mrv-veste #mrv-progress-label { flex-shrink:0; }
+}
+#mappai-teacher-review.mrv-veste #mrv-continue:disabled { background:var(--mm-toolbar-fondo); }
+#mappai-teacher-review.mrv-veste .mrv-footer-actions #mrv-later:hover:enabled {
+  background:var(--mm-toolbar-hover-fondo); color:var(--mm-toolbar-hover-testo);
+}
+#mappai-teacher-review.mrv-veste .mrv-footer-actions button:focus-visible { outline:2px solid var(--mm-focus); outline-offset:2px; }
+@media (max-width:680px) {
+  #mappai-teacher-review.mrv-veste .mrv-header { height:auto; flex:0 0 auto; flex-wrap:wrap; padding:8px 12px; gap:4px 8px; }
+  #mappai-teacher-review.mrv-veste .mrv-heading { flex:1 1 100%; }
+  #mappai-teacher-review.mrv-veste .mrv-stages { flex-wrap:wrap; gap:4px 7px; }
+  #mappai-teacher-review.mrv-veste #mrv-status:not(:empty) { flex-basis:100%; text-align:start; }
+  #mappai-teacher-review.mrv-veste .mrv-footer { padding:8px 12px; }
+  #mappai-teacher-review.mrv-veste .mrv-footer-actions { flex-wrap:wrap; gap:7px; }
+  #mappai-teacher-review.mrv-veste .mrv-footer-actions button { min-width:min(100%,10rem); }
+}
+
+/* Comandi di revisione. La maniglia e i divisori mantengono la propria geometria. */
+#mappai-teacher-review button:is(.pm-btn-cancel, .mrv-veste-togli, .mrv-veste-parola, .mrv-veste-seg button):hover:enabled:not([aria-disabled="true"]) {
+  background: var(--mm-toolbar-hover-fondo); color: var(--mm-toolbar-hover-testo);
+}
+#mappai-teacher-review .mrv-footer-actions { flex-wrap: wrap; }
+#mappai-teacher-review #mrv-list > * { max-width: 100%; min-width: 0; }
+#mappai-teacher-review .mrv-facets label, #mappai-teacher-review .mrv-facets select { min-width: 0; }
+#mappai-teacher-review .mrv-fonte-testa, #mappai-teacher-review #mrv-detail-nav { overflow-wrap: anywhere; }
+#mappai-teacher-review.mrv-veste .mrv-veste-azioni .pm-btn-primary:disabled { background: var(--mm-toolbar-fondo); color: var(--mm-testo); }
+@media (max-width: 680px) {
+  #mappai-teacher-review.mrv-banco #mrv-detail-nav { position: static; }
+}
+
 /* ── LA VESTE IN G1 (packet 0075; ADR 0012 rev. 3 p. 6, rev. 4 B) ─────────────────────────────────────────────────
    Sotto `.mrv-veste-g1`, che la veste mette sul guscio solo nella «Revisione pre-materiali». Il cerchio vuoto dei non letti
    dal controllo (B.2: fuori dal da fare; il filo --mm-testo-2 sul bianco 7,58:1), la nota già decisa ridotta a una riga con
@@ -671,10 +740,10 @@
 #mappai-teacher-review.mrv-veste-g1 .mrv-veste-nota:not([data-esito="pending"]):not([data-esito="conflitto"]) .mrv-veste-nota-testo { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #mappai-teacher-review.mrv-veste .mrv-veste-nota-quarantena { font-size: .78rem; font-style: italic; }
 #mappai-teacher-review.mrv-veste input.mrv-veste-parole:focus { border-color: var(--mm-accent, #4f46e5); outline: 2px solid var(--mm-accent-soft, #eef2ff); }
-#mappai-teacher-review.mrv-veste .mrv-veste-famiglie { display: flex; align-items: center; gap: 8px; }
-#mappai-teacher-review.mrv-veste .mrv-veste-famiglie select { min-height: 28px; padding: 2px 6px; border: 1px solid var(--mm-bordo, #e2e8f0); border-radius: 8px; background: #fff; color: var(--mm-testo, #404040); font-size: .78rem; }
+#mappai-teacher-review.mrv-veste .mrv-veste-famiglie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#mappai-teacher-review.mrv-veste .mrv-veste-famiglie select { min-width: 0; text-overflow: ellipsis; }
 #mappai-teacher-review.mrv-veste .mrv-veste-scelte { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-#mappai-teacher-review.mrv-veste .mrv-veste-scelte .mrv-veste-parola { min-height: 28px; padding: 2px 10px; border-radius: 999px; }
+#mappai-teacher-review.mrv-veste .mrv-veste-scelte .mrv-veste-parola { min-height: var(--mm-ctl-h); padding: var(--mm-btn-pad-testo); border-radius: var(--mm-r-btn); }
 #mappai-teacher-review.mrv-veste .mrv-veste-scelte .mrv-veste-parola[aria-pressed=true] { border-color: var(--mm-accent, #4f46e5); background: var(--mm-accent-soft, #eef2ff); color: var(--mm-accent, #4f46e5); }
 #mappai-teacher-review.mrv-veste-g1 #mrv-next-step { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 #mappai-teacher-review.mrv-veste-g1 #mrv-next-step [data-veste-passo] { flex: 1 1 100%; }

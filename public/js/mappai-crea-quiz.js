@@ -114,6 +114,43 @@
         if (!tp) return;
         _aMano(tp, nome || '');
     }
+
+    // CREA usa le briciole. «Crea nuovo» di ELABORA continua a usare il progetto aperto.
+    async function apriManuale(id, titolo) {
+        const nome = String(titolo || '').trim();
+        if (!nome) return t('man_missing_title', 'Scrivi il titolo del materiale.');
+        if (id === 'nodes' || id === 'why') return t('man_derived', 'Apri il progetto in ELABORA per usare i nodi della mappa.');
+        const vault = window.MappAIChatMaterialiVault;
+        if (!['mc', 'poll', 'tf', 'open', 'summary', 'flashcards'].includes(id) || !vault?.apriManuale) {
+            return t('man_unavailable', 'Questo tipo di materiale non è disponibile.');
+        }
+        const contesto = () => window.MappAICostruisci?.contestoChatMateriali?.();
+        const ctx = contesto();
+        if (!ctx?.classId || !ctx.discipline) return t('man_target', 'Scegli classe e materia nelle briciole di CREA.');
+        if (window.mappaiOccupato?.() || DEd()?.hasUnsaved?.()) return t('man_busy', 'Concludi il lavoro aperto prima di creare un materiale.');
+        const stato = _st(), db = stato?.db, path = stato?.activeVaultPath;
+        const anno = window.MappAIClasses?.get?.(ctx.classId)?.year;
+        function assertCurrent() {
+            const attuale = contesto();
+            return (!window.MappAICreaOutput?.scelta || window.MappAICreaOutput.scelta() === 'manuale') &&
+                attuale?.classId === ctx.classId && attuale.discipline === ctx.discipline &&
+                window.MappAIClasses?.get?.(ctx.classId)?.year === anno &&
+                _st()?.db === db && _st()?.activeVaultPath === path && !DEd()?.hasUnsaved?.() && !window.mappaiOccupato?.();
+        }
+        try {
+            if (db?.nodes?.length && typeof StorageManager !== 'undefined') StorageManager.saveCurrentProject?.();
+            const ok = await vault.apriManuale({ type: id, title: nome, context: ctx, assertCurrent });
+            return ok ? '' : t('man_reopen', 'Materiale salvato. Aprilo in ELABORA nella raccolta dei materiali manuali.');
+        } catch (err) {
+            if (err?.code === 'manual_duplicate') return t('man_duplicate', 'Esiste già un materiale di questo tipo con questo titolo nel progetto.');
+            if (err?.code === 'manual_stored') return t('man_reopen', 'Materiale salvato. Aprilo in ELABORA nella raccolta dei materiali manuali.');
+            if (DEd()?.hasUnsaved?.()) return t('man_busy', 'Concludi il lavoro aperto prima di creare un materiale.');
+            if (!assertCurrent() || /classe|anno|destinazione|reading_vault_stale/i.test(err?.message)) {
+                return t('man_changed', 'La destinazione è cambiata. Verifica classe e materia nelle briciole e riprova.');
+            }
+            return t('man_failed', 'Non riesco ad aprire il materiale. Controlla la cartella del progetto in ELABORA e riprova.');
+        }
+    }
     function daFoto(id, scheda) {
         var tp = _tipo(id);
         if (!tp || !scheda) return;
@@ -495,7 +532,9 @@
         if (tp.documento) {
             if (!P() || !P().nuovoFoglioAperte) { toast(t('cq_no_motore_gen', 'Il generatore non è disponibile.'), 'warning'); return; }
             var f = P().nuovoFoglioAperte({ nome: nome });
-            if (!f || !f.ok) { _diciErrore(f && f.errore, 'warning'); return; }
+            if (!f || !f.ok) {
+                _diciErrore(f && f.errore, 'warning'); return;
+            }
             _casaDocumenti();
             if (DEd() && DEd().openOpenQuestions) DEd().openOpenQuestions(f.docId);
             else toast(t('cq_no_editor', 'L\'editor dei documenti non è caricato.'), 'warning');
@@ -535,6 +574,6 @@
         else toast(t('cq_no_editor', 'L\'editor dei documenti non è caricato.'), 'warning');
     }
 
-    window.MappAICreaQuiz = { aMano: aMano, daFoto: daFoto, TIPI: TIPI, _aree: _aree };
+    window.MappAICreaQuiz = { aMano: aMano, apriManuale: apriManuale, daFoto: daFoto, TIPI: TIPI, _aree: _aree };
     console.log('[MappAICreaQuiz] percorso «crea un quiz» caricato');
 })();

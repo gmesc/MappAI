@@ -51,7 +51,12 @@
     const _flashFmt = '2x2v';   // unico formato del foglio flashcard
     /* 0128, allargamento 10: «1 faccia» (pieghevole) o «2 facce» (fronte/retro) decide anche l'anteprima dell'editor;
        la ricorda il computer del docente, e la finestra «Foglio flashcard» parte da lì */
-    let _flashBack = (function () { try { return localStorage.getItem('mappai_flash_facce') === '2'; } catch (e) { return false; } })();
+    let _flashBack = (function () { try { const v = localStorage.getItem('mappai_flash_facce'); return v === '2' || v === 'a6'; } catch (e) { return false; } })();
+    /* 0133 (D3, Giacomo, 27/10: «si aggiunge come terza voce»): «A6 piegata», domanda e risposta affiancate a una faccia.
+       `_flashBack` resta vero anche qui — la domanda ha tutta la metà, quindi soglie, corpi e anteprima sono quelli del
+       «2 facce» —, e `_flashA6` dice la forma al foglio, alla finestra «Foglio flashcard» e al nome del file (D2) */
+    let _flashA6 = (function () { try { return localStorage.getItem('mappai_flash_facce') === 'a6'; } catch (e) { return false; } })();
+    function _facceVal() { return _flashA6 ? 'a6' : (_flashBack ? '2' : '1'); }
     let _fcSporco = false;      // un campo di una carta è cambiato: lasciandolo, l'anteprima ricalcola i corpi
     let _flashLato = 'lungo';   // 0128: il lato su cui la stampante gira il foglio, per l'ordine del retro
     /* 0128, allargamento 12 (Giacomo, 27/10: dopo «PDF» l'anteprima mostrava il file di prima, o «file non trovato»):
@@ -71,6 +76,167 @@
         return (pid || '') + '|' + ((s && s.rootNodeLabel) || '');
     }
     function _sameMap() { return _mapKey === null || _mapKey === _currentMapKey(); }
+
+    function _chatRef() {
+        const s = _appState(), vault = window.MappAIChatMaterialiVault;
+        if (s?.extractionMode !== 'materiali-chat' || !vault?.reviewRef) return null;
+        const mid = _syn?.data?.fromVault ? 'disk:' + _syn.data.fromVault.relPath :
+            _doc ? (_kind === 'openq' ? 'oq:' : 'set:') + _doc.id : '';
+        const project = typeof StorageManager === 'undefined' ? null : StorageManager;
+        return mid && vault.reviewRef(s.activeVaultPath, project?.currentProjectId, mid);
+    }
+    function _bancoChatButton() {
+        if (!_chatRef()) return '';
+        return '<button type="button" class="de-btn de-banco-trigger" data-banco-chat aria-controls="de-banco-slot" aria-expanded="false" title="' +
+            esc(t('chb_title', 'Revisione dei materiali')) + '"><i data-lucide="list-checks"></i>' + esc(t('chb_banco', 'Revisione')) + '</button>';
+    }
+    let _bancoSession = null;
+    const _chatField = '[contenteditable="true"],[data-oq]';
+    function _chatBookmark(host, field) {
+        const rowId = field.closest('[data-de-chat-id]')?.dataset.deChatId;
+        if (!rowId || !host.contains(field)) return;
+        const sel = window.getSelection();
+        // Per una riapertura dopo «Applica» gli offset restano validi anche se
+        // grassetti, nodi di testo e istanze dei campi sono stati ricostruiti.
+        function end(node, offset) {
+            const el = (node?.nodeType === 1 ? node : node?.parentElement)?.closest(_chatField);
+            const id = el?.closest('[data-de-chat-id]')?.dataset.deChatId;
+            if (!id || !host.contains(el)) return null;
+            const r = document.createRange();
+            r.selectNodeContents(el); r.setEnd(node, offset);
+            return { id, field: el.dataset.f || el.dataset.oq || '', offset: r.toString().length };
+        }
+        host._deChatBookmark = { doc: _syn || _doc, rowId, field: field.dataset.f || field.dataset.oq || '',
+            selection: sel?.rangeCount && field.contains(sel.focusNode) ? {
+                anchor: end(sel.anchorNode, sel.anchorOffset), focus: end(sel.focusNode, sel.focusOffset),
+                range: sel.getRangeAt(0).cloneRange(), backwards: !sel.isCollapsed && sel.anchorNode === sel.getRangeAt(0).endContainer && sel.anchorOffset === sel.getRangeAt(0).endOffset
+            } : null };
+    }
+    function _restoreChatPlace(host, bookmark, row, scroll, oldIndex) {
+        const rows = Array.from(host.querySelectorAll('[data-de-chat-id]'));
+        const ids = [row?.id, ...(row?.blockIds || [])];
+        const element = id => rows.find(el => el.dataset.deChatId === id);
+        const field = (id, key) => Array.from(element(id)?.querySelectorAll(_chatField) || [])
+            .find(el => (el.dataset.f || el.dataset.oq || '') === key);
+        const original = bookmark && ids.includes(bookmark.rowId) && field(bookmark.rowId, bookmark.field);
+        const surviving = rows.find(el => ids.includes(el.dataset.deChatId)) || rows[Math.min(oldIndex, rows.length - 1)];
+        const target = original || surviving?.querySelector(_chatField);
+        if (!target) { host.querySelector('[data-banco-chat]')?.focus({ preventScroll: true }); return; }
+        target.focus({ preventScroll: true });
+        const sel = window.getSelection(), saved = original && bookmark.selection;
+        if (saved?.anchor && saved?.focus) {
+            function point(end) {
+                const el = field(end.id, end.field);
+                if (!el) return null;
+                let offset = end.offset;
+                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                    if (offset <= n.length) return [n, offset];
+                    offset -= n.length;
+                }
+                return [el, el.childNodes.length];
+            }
+            const { range } = saved;
+            if (target.contains(range.commonAncestorContainer) && range.startContainer.isConnected) {
+                const start = [range.startContainer, range.startOffset], end = [range.endContainer, range.endOffset];
+                sel.setBaseAndExtent(...(saved.backwards ? end : start), ...(saved.backwards ? start : end));
+            } else {
+                const a = point(saved.anchor), b = point(saved.focus);
+                if (a && b) sel.setBaseAndExtent(...a, ...b);
+            }
+        }
+        const wrap = host.querySelector('.de-sheet-wrap');
+        if (original) wrap.scrollTo(scroll.x, scroll.y);
+        // Il docente può aver raggiunto la testata scorrendo una sintesi lunga.
+        // In quel caso il punto cui torna è il testo selezionato.
+        const visible = wrap.getBoundingClientRect();
+        const place = original && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : target.getBoundingClientRect();
+        if (!original) target.scrollIntoView({ block: 'nearest' });
+        else if (place.height && place.top < visible.top) wrap.scrollTop += place.top - visible.top - 8;
+        else if (place.height && place.bottom > visible.bottom) wrap.scrollTop += place.bottom - visible.bottom + 8;
+    }
+    async function openChatBanco(ref, itemId, bookmark) {
+        const current = _chatRef(), doc = _syn || _doc, host = _host();
+        if (_view !== 'doc' || !_sameMap() || !host || !ref || !current ||
+            !['documentId', 'projectId', 'vaultPath'].every(k => current[k] === ref[k])) return false;
+        if (_bancoSession) return false;
+        const slot = host.querySelector('#de-banco-slot'), sheet = host.querySelector('.de-sheet-wrap');
+        if (!slot || !sheet) return false;
+        const layout = slot.parentElement, trigger = host.querySelector('[data-banco-chat]'), bar = host.querySelector('.de-bar');
+        const scroll = { x: sheet.scrollLeft, y: sheet.scrollTop };
+        const fromVault = _syn?.data?.fromVault, session = { host, doc, ref };
+        _bancoSession = session;
+        host._deCloseBanco = _leaveChatBanco;
+        trigger.setAttribute('aria-busy', 'true');
+        const currentDoc = () => (_syn || _doc) === doc && _view === 'doc' && slot.isConnected &&
+            _sameMap() && _appState()?.activeVaultPath === ref.vaultPath;
+        const assertCurrent = () => _bancoSession === session && currentDoc() && !_dirty;
+        function clean() {
+            if (_bancoSession !== session) return;
+            _bancoSession = null;
+            delete host._deCloseBanco;
+            slot.hidden = true;
+            layout.classList.remove('de-banco-open');
+            trigger.setAttribute('aria-expanded', 'false');
+            trigger.removeAttribute('aria-busy');
+            host.querySelectorAll('.de-banco-active').forEach(el => el.classList.remove('de-banco-active'));
+        }
+        session.cancel = clean;
+        function selectRow(row) {
+            slot.hidden = false;
+            layout.classList.add('de-banco-open');
+            trigger.setAttribute('aria-expanded', 'true');
+            trigger.removeAttribute('aria-busy');
+            const ids = new Set([row.id, ...(row.blockIds || [])]);
+            let first;
+            host.querySelectorAll('[data-de-chat-id]').forEach((el, index) => {
+                const match = ids.has(el.dataset.deChatId);
+                el.classList.toggle('de-banco-active', match);
+                if (match && !first) { first = el; session.index = index; }
+            });
+            if (first && session.rowId !== row.id) first.scrollIntoView({ block: 'nearest' });
+            session.rowId = row.id;
+        }
+        async function returnToText({ changed, row, restore }) {
+            clean();
+            if (!currentDoc()) return;
+            if (changed && !_dirty) {
+                if (fromVault) {
+                    const summary = _appState().db.chatSummaries.find(s => s.id === ref.documentId);
+                    if (!await openSynthesisFromVault({ ...fromVault, title: summary?.title, mapName: _appState().rootNodeLabel,
+                        assertCurrent: () => currentDoc() && !_dirty })) return;
+                } else if (_kind === 'openq') openOpenQuestions(ref.documentId);
+                else openSet(ref.documentId);
+            }
+            const now = _host();
+            if (restore && now && _chatRef()?.documentId === ref.documentId) _restoreChatPlace(now, bookmark, row, scroll, session.index);
+        }
+        function setWriting(writing) {
+            sheet.inert = writing;
+            bar.inert = writing;
+        }
+        try {
+            if (_dirty) await save();
+            if (!assertCurrent()) return false;
+            const opened = await window.MappAIReview.openChatMaterial(ref, itemId, { host: slot, selectRow, returnToText, setWriting, assertCurrent });
+            if (!opened) clean();
+            return opened;
+        } finally {
+            if (!slot.firstElementChild || !currentDoc()) clean();
+        }
+    }
+    function _leaveChatBanco() {
+        if (!_bancoSession) return;
+        if (!window.MappAIReview?.closeChatMaterial?.({ restore: false })) _bancoSession.cancel();
+    }
+    function hostBancoChat(expected) {
+        const session = _bancoSession;
+        if (!session || _view !== 'doc' || !_sameMap() || session.doc !== (_syn || _doc)) return null;
+        const ref = _chatRef();
+        if (expected && !['projectId', 'vaultPath', 'documentId'].every(k => expected[k] === ref?.[k])) return null;
+        return ref && ref.vaultPath === session.ref.vaultPath && ref.projectId === session.ref.projectId &&
+            ref.documentId === session.ref.documentId ? session.host : null;
+    }
 
     // ── DIMENSIONE DELL'ANTEPRIMA ───────────────────────────────────────────
     // Quanto è grande il foglio a schermo, deciso dal docente e ricordato PER
@@ -155,10 +321,7 @@
         const host = _host(); if (!host) return;
         const z = _zoom();
         host.querySelectorAll('.de-sheet').forEach(function (el) { el.style.setProperty('--de-user', z); });
-        const lbl = host.querySelector('#de-zoom-lbl');
-        if (lbl) lbl.textContent = Math.round(z * 100) + '%';
-        const box = host.querySelector('.de-zoom');
-        if (box) box.classList.toggle('changed', z !== 1);
+        aggiornaZoom(host.querySelector('#de-zoom-lbl'), z);
     }
 
     const COLOR_KEY = 'mappai_doc_colors';
@@ -228,14 +391,15 @@
         if (!PL || !tp) return;
         if (PL.setCorpo) PL.setCorpo(tp.corpo != null ? tp.corpo : null);
         if (PL.setInterlinea) PL.setInterlinea(tp.interlinea != null ? tp.interlinea : null);
-        if (tp.facce === 1 || tp.facce === 2) {
-            _flashBack = tp.facce === 2;
-            try { localStorage.setItem('mappai_flash_facce', _flashBack ? '2' : '1'); } catch (e) { }
+        if (tp.facce === 1 || tp.facce === 2 || tp.facce === 'a6') {
+            _flashBack = tp.facce !== 1;
+            _flashA6 = tp.facce === 'a6';
+            try { localStorage.setItem('mappai_flash_facce', _facceVal()); } catch (e) { }
         }
     }
     function _tipoMazzoCorrente() {
         const PL = window.MappAIPrintLayout;
-        return { corpo: (PL && PL.corpo) ? PL.corpo() : null, interlinea: (PL && PL.interlinea) ? PL.interlinea() : null, facce: _flashBack ? 2 : 1 };
+        return { corpo: (PL && PL.corpo) ? PL.corpo() : null, interlinea: (PL && PL.interlinea) ? PL.interlinea() : null, facce: _flashA6 ? 'a6' : (_flashBack ? 2 : 1) };
     }
     function _tipoMazzoCambiato() {
         if (_kind !== 'flashcards' || !_doc) return;
@@ -269,6 +433,11 @@
        il motivo per cui in archivio va l'HTML e non il PDF.
        `docId` = id della voce in `MappAIStudyDocs`. */
     function openOpenQuestions(docId) {
+        const state = _appState();
+        if (state?.extractionMode === 'materiali-chat') {
+            const set = state.db.chatOpenSheets.find(d => d.id === docId);
+            return set ? _openQuestionSet(docId, set) : false;
+        }
         const store = window.MappAIStudyDocs;
         const doc = store && store.get ? store.get(docId) : null;
         if (!doc || !doc.html) { toast(t('de_oq_no_src', 'Non trovo la sorgente di questo documento.'), 'warning'); return false; }
@@ -281,12 +450,16 @@
             toast(t('de_oq_no_items', 'Questo foglio non porta con sé le domande: si può stampare, ma non correggere qui.'), 'warning');
             return false;
         }
+        return _openQuestionSet(docId, set, doc.title);
+    }
+    function _openQuestionSet(docId, set, title) {
         _srcSet = null;
         _openDocId = docId;
         _doc = {
             id: set.id || docId,
-            title: set.title || doc.title || t('de_oq', 'Domande aperte'),
+            title: set.title || title || t('de_oq', 'Domande aperte'),
             kind: 'openq',
+            font: set.font || '',
             /* ⚠️ La FONTE ICONOGRAFICA viaggia col documento (20/8): se non la
                si riprende qui, il primo salvataggio dall'editor riscrive il
                foglio SENZA l'immagine — e il foglio di domande su una fonte
@@ -367,7 +540,7 @@
         } catch (e) { return ''; }
     }
 
-    function openSynthesis(id) {
+    function openSynthesis(id, { bozzaVuota = false } = {}) {
         const BS = window.MappAIBranchSynthesis;
         let data = null, html = '', archiveId = null, archiveTitle = null;
         if (id === 'current' && BS && BS.getData) {
@@ -383,6 +556,7 @@
         }
         if (!data) { toast(t('de_no_synth', 'Nessuna sintesi disponibile: generane una dal menu «Materiali di studio».'), 'warning'); return; }
         const blocks = DE().blocksFromHtml(html);
+        if (!blocks.length && bozzaVuota) blocks.push({ tag: 'p', html: '' });
         if (!blocks.length) { toast(t('de_synth_empty', 'La sintesi non contiene testo editabile.'), 'warning'); return; }
         _syn = {
             data: data, blocks: blocks, base: JSON.parse(JSON.stringify(blocks)),
@@ -453,7 +627,12 @@
             return false;
         }
 
+        if (o.assertCurrent && !o.assertCurrent()) return false;
         const blocks = html ? DE().blocksFromHtml(_synthesisBody(html)) : [];
+        if (!blocks.length) {
+            const primo = window.MappAIChatMaterialiVault?.paragrafoIniziale?.(html, relPath);
+            if (primo) blocks.push(primo);
+        }
         if (!blocks.length) { toast(t('de_synth_empty', 'La sintesi non contiene testo editabile.'), 'warning'); return false; }
 
         const data = {
@@ -540,6 +719,7 @@
         let doc;
         if (saved && Array.isArray(saved.cards) && saved.cards.length) {
             doc = NS().normDoc(saved);
+            doc.font = saved.font || '';
             doc.excluded = Array.isArray(saved.excluded) ? saved.excluded.slice() : [];
             // La mappa può essere cambiata dopo l'ultimo salvataggio: i nodi nuovi
             // entrano col solo titolo, quelli spariti escono. I testi rivisti dal
@@ -592,6 +772,7 @@
         let doc = null;
         if (saved && CC().countRows(saved)) {
             doc = CC().normDoc(saved);
+            doc.font = saved.font || '';
         } else {
             const chains = CCU().buildForCurrentMap();
             if (!chains || !chains.total) {
@@ -668,6 +849,7 @@
            una risposta sola. I problemi si contestano dove il documento esce:
            «Stampa» e «Crea PDF» (`_problemiAccettati`). */
         const out = CC().normDoc(_cc);
+        out.font = _cc.font || '';
         if (!CC().countRows(out)) {
             // Documento svuotato: senza questa guardia il salvataggio lascerebbe
             // `causalDoc` vuoto e stampa e PDF tornerebbero all'estrazione grezza
@@ -834,7 +1016,7 @@
         /* la regola sta nel core, dove si può provare senza un editor aperto */
         const bersagli = NS().keywordTargets(_sheet.cards);
         const conKw = bersagli.conKw;
-        if (!conKw.length) { toast(t('de_ns_kw_none', 'Nessuna card «parole chiave»: dai prima quel contenuto a una card con «+», o con «a tutte le card».'), 'info'); return; }
+        if (!conKw.length) { toast(t('de_ns_kw_none', 'Scegli «Parole chiave» nel menu Tipo di card.'), 'info'); return; }
         let todo = bersagli.vuote;
         if (!todo.length) {
             const MM = window.MappAIModal;
@@ -887,6 +1069,7 @@
             return;
         }
         const out = NS().normDoc(_sheet);
+        out.font = _sheet.font || '';
         out.excluded = (_sheet.excluded || []).slice();
         out.editedAt = Date.now();
         _scriviDoc(s.db, 'nodeSheet', out);
@@ -908,15 +1091,11 @@
     }
     async function _printNodeSheet(nome) {
         if (typeof window.printAllNodeLabels !== 'function') { toast(t('de_ns_no_engine', 'Motore di stampa non disponibile.'), 'error'); return; }
-        const over = NS().overCards(_sheet.cards, _sheet.fmt);
-        if (over.length && !await _chiedi(
-            (_senzaTagli()
-                ? t('de_ns_over_confirm2', '{n} card hanno più testo di quanto entra al corpo scelto: usciranno più piccole, intere. Per lasciarle grandi accorcia il testo, abbassa il corpo o scegli le card grandi (2 per foglio).')
-                : t('de_ns_over_confirm', '{n} card hanno più testo di quanto entra nella card stampata: uscirebbero tagliate.')).replace('{n}', over.length) +
-            '\n\n' + t('de_ns_over_which', 'Card:') + ' ' + over.slice(0, 12).map(o => '#' + (o.i + 1)).join(', ') +
-            (over.length > 12 ? '…' : '') + '\n\n' + t('de_ns_print_anyway', 'Stampare comunque?'),
-            t('de_ns_print_anyway_ok', 'Stampa comunque'))) return;
-        await window.printAllNodeLabels(_nsPrintOpts(nome ? { fileName: nome } : null));
+        const opts = _nsPrintOpts({fileName: nome, stampa: true});
+        const avviso = _testoLimitiNodi(await _analisiNodi(opts));
+        if (avviso && !await _chiedi(avviso + '\n\n' + t('de_ns_print_anyway', 'Stampare comunque?'),
+            t('de_ns_print_anyway_ok', 'Stampa comunque'), { iconaConferma: 'printer', soloIcona: true })) return;
+        await window.printAllNodeLabels(opts);
     }
 
     /* ⚠️ Async come le altre domande (vedi `_chiedi`), ma con una proprietà che
@@ -928,6 +1107,7 @@
     async function backToList() {
         if (_dirty && !await _chiedi(t('de_leave', 'Ci sono modifiche non salvate. Uscire comunque?'),
             t('de_leave_ok', 'Esci senza salvare'))) return;
+        _leaveChatBanco();
         _view = 'list'; _doc = null; _syn = null; _sheet = null; _cc = null; _kind = null; _dirty = false; _nsMenu = -1; _bMenu = -1;
         const scritto = _ultimoScritto, setNuovo = _ultimoSet; _ultimoScritto = null; _ultimoSet = null;
         /* ⚠️ Uscire da un documento ANNUNCIA l'uscita (8/8 notte). Nel workspace
@@ -996,10 +1176,20 @@
     async function creaPdf() {
         /* Anche qui i problemi si contestano: il PDF finisce fra i materiali
            che la classe vede, ed è l'ultimo momento in cui dirlo. */
-        if (!await _problemiAccettati()) return;
-        const esito = await _salvaConNome({ chiedi: true });
+        if (!await _problemiAccettati(true)) return;
+        const esito = await _salvaConNome({ chiedi: true, pdf: true });
         if (esito === null) return;              // ha rinunciato: nessun file
         if (esito === false) return;             // non si è potuto scrivere: già detto
+    }
+
+    async function scaricaPdf() {
+        if (!await _problemiAccettati('scarica')) return;
+        const nome = _nomeUscita('', false, true);
+        try {
+            const copia = await _payloadFile(null, nome, true);
+            if (copia?.base64) await window.MappAINomePdf.scarica(nome, copia.base64);
+            else if (copia) toast(t('de_pdf_ko', 'Impossibile creare il PDF.'), 'error');
+        } catch (e) { toast(e.message || t('de_pdf_ko', 'Impossibile creare il PDF.'), 'error'); }
     }
 
     // ── cronologia ──────────────────────────────────────────────────────────
@@ -1007,7 +1197,7 @@
         if (!_hist) return;
         if (_kind === 'nodesheet') return _nsSnapshot(label);
         if (_kind === 'causal') return _ccSnapshot(label);
-        _hist.push(_kind === 'synthesis' ? { blocks: _syn.blocks } : { items: _doc.items, title: _doc.title }, label);
+        _hist.push(_statoCorrente(), label);
     }
     /* lo stato di ADESSO nella forma in cui la cronologia lo tiene (per genere di documento):
        è quello che «annulla» mette da parte per il «rifai» (12/10/2026, 0087 lotto 10-editor) */
@@ -1015,7 +1205,10 @@
         if (_kind === 'synthesis') return { blocks: _syn.blocks };
         if (_kind === 'nodesheet') return { cards: _sheet.cards, fmt: _sheet.fmt, bg: _sheet.bg, depth: _sheet.depth, excluded: _sheet.excluded };
         if (_kind === 'causal') return { cc: _cc };
-        return { items: _doc.items, title: _doc.title };
+        return {
+            items: _doc.items, title: _doc.title, cartonciniAttivi: _doc.cartonciniAttivi,
+            stampaNascondiRisposte: _doc.stampaNascondiRisposte, stampaNascondiSoluzioni: _doc.stampaNascondiSoluzioni
+        };
     }
     function _applicaStato(st) {
         if (_kind === 'synthesis') { _syn.blocks = st.blocks; _bMenu = -1; }
@@ -1026,7 +1219,15 @@
             _nsMenu = -1;
         }
         else if (_kind === 'causal') { _cc = st.cc; }
-        else { _doc.items = st.items; _doc.title = st.title; }
+        else {
+            _doc.items = st.items;
+            _doc.title = st.title;
+            _doc.cartonciniAttivi = st.cartonciniAttivi;
+            if (_kind === 'quiz') {
+                _doc.stampaNascondiRisposte = st.stampaNascondiRisposte !== false;
+                _doc.stampaNascondiSoluzioni = st.stampaNascondiSoluzioni !== false;
+            }
+        }
         _dirty = true;
         render();
     }
@@ -1110,11 +1311,13 @@
         return el;
     }
     function addOption(i) {
+        if (_doc.items[i]?.options?.length >= (_chatRef() ? 4 : 6)) return;
         _snapshot(t('de_op_add_opt', 'aggiungi opzione'));
         _doc.items = DE().addOption(_doc.items, i);
         _dirty = true; render();
     }
     function delOption(i, oi) {
+        if (_doc.items[i]?.options?.length <= 2 || (_chatRef() && _srcSet?.qr)) return;
         _snapshot(t('de_op_del_opt', 'elimina opzione'));
         _doc.items = DE().removeOption(_doc.items, i, oi);
         _dirty = true; render();
@@ -1125,9 +1328,59 @@
         _dirty = true; _paintDirty();
         const host = _host();
         if (host) {
+            _aggiornaSoluzioniStampa(host);
+            const modo = host.querySelector('[data-modo-cartoncini="' + i + '"]');
+            if (modo) modo.value = DE().modalitaCartoncini(_doc.items[i]);
+            const istruzione = host.querySelector('[data-soluzione-cartoncini="' + i + '"]');
+            if (istruzione) istruzione.hidden = true;
             host.querySelectorAll('.de-opt[data-i="' + i + '"]').forEach(function (el) {
-                el.classList.toggle('correct', String(el.getAttribute('data-oi')) === String(oi));
+                const index = Number(el.getAttribute('data-oi')), correct = index === _doc.items[i].correctIndex;
+                el.classList.toggle('correct', correct);
+                const letter = el.querySelector('.de-letter');
+                if (letter) {
+                    letter.setAttribute('aria-checked', String(correct));
+                    letter.title = correct ? t('de_is_correct', 'Risposta corretta') : t('de_mark_correct', 'Segna come risposta corretta');
+                    letter.textContent = (correct ? '✓' : '') + (!correct || _chatRef() ? String.fromCharCode(65 + index) : '');
+                }
             });
+        }
+    }
+
+    function setModalitaCartoncini(i, modo) {
+        _snapshot(t('qc_modalita', 'Modalità con cartoncini'));
+        _doc.items = DE().setField(_doc.items, i, 'modalitaCartoncini', modo);
+        _dirty = true; _paintDirty();
+        const host = _host();
+        _aggiornaSoluzioniStampa(host);
+        const istruzione = host?.querySelector('[data-soluzione-cartoncini="' + i + '"]');
+        if (istruzione) istruzione.hidden = modo !== 'quiz' || _doc.items[i].correctIndex >= 0;
+    }
+
+    function setOpzioneStampaQuiz(campo, nascondi) {
+        if (_kind !== 'quiz' || !_doc) return;
+        const risposte = campo === 'stampaNascondiRisposte';
+        if (!risposte && (campo !== 'stampaNascondiSoluzioni' || DE().isPoll(_doc.items))) return;
+        const valore = !!nascondi;
+        if (_doc[campo] === valore) return;
+        _snapshot(risposte ? t('de_stampa_risposte', 'Ometti alternative') : t('de_stampa_soluzioni', 'Ometti soluzioni'));
+        _doc[campo] = valore;
+        _dirty = true;
+        _paintDirty();
+    }
+
+    function setCartonciniAttivi(attivi) {
+        if (_kind !== 'quiz' || !_doc) return;
+        _snapshot(t('de_cartoncini_materiale', 'Per cartoncini'));
+        _doc.cartonciniAttivi = !!attivi;
+        _dirty = true;
+        _paintDirty();
+        const apri = _host()?.querySelector('[data-apri-raccolta]');
+        if (apri) apri.hidden = !attivi;
+    }
+
+    function apriRaccolta() {
+        if (_kind === 'quiz' && _doc && _doc.cartonciniAttivi !== false) {
+            window.apriRaccoltaMateriale?.(_doc);
         }
     }
 
@@ -1222,6 +1475,7 @@
 
     // ── salvataggio ─────────────────────────────────────────────────────────
     function save() {
+        if (_doc && _chatRef()) _doc.items = DE().withChatItemIds(_doc.items);
         if (_kind === 'synthesis') return _saveSynthesis();
         if (_kind === 'nodesheet') return _saveNodeSheet();
         if (_kind === 'causal') return _saveCausal();
@@ -1229,15 +1483,36 @@
         return _saveQuiz();
     }
 
+    function _modificaChatSalvata(prima) {
+        // La digitazione resta disponibile durante la scrittura sul disco.
+        // Il salvataggio conferma solo la versione che ha preso in carico.
+        _dirty = JSON.stringify(_doc) !== prima;
+        _paintDirty();
+        if (_dirty) toast('Le modifiche più recenti sono ancora da salvare.', 'info');
+        else toast(t('de_saved', '✓ Documento salvato'), 'success');
+    }
     /* Le domande aperte vivono NELL'ARCHIVIO (non in `studySets`): salvare
        vuol dire riscrivere quella voce, con dentro il foglio rigenerato dal
        builder — che è ciò che porta la sorgente aggiornata per la volta dopo.
        Il PDF nella cartella della mappa lo riscrive «Stampa», come per gli
        altri generi: qui non si tocca il disco. */
     async function _saveOpenq() {
+        const s = _appState();
+        if (s?.extractionMode === 'materiali-chat') {
+            if (!_sameMap()) throw new Error('Il progetto aperto è cambiato.');
+            const doc = _doc, prima = JSON.stringify(doc), sheets = s.db.chatOpenSheets;
+            const idx = sheets.findIndex(d => d.id === doc.id);
+            if (idx < 0) throw new Error('Il foglio non è più nel progetto.');
+            const updated = Object.assign({}, sheets[idx], { title: doc.title, items: doc.items, font: _fontCorrente(),
+                editedAt: Math.max(Date.now(), (sheets[idx].editedAt || 0) + 1) });
+            await window.MappAIChatMaterialiVault.salvaModifica(s.activeVaultPath, updated);
+            if (_doc !== doc || s.db.chatOpenSheets !== sheets) return;
+            sheets[idx] = updated;
+            _modificaChatSalvata(prima);
+            return;
+        }
         const store = window.MappAIStudyDocs;
         if (!store || !store.save) { toast(t('de_oq_no_store', 'Archivio dei documenti non disponibile.'), 'error'); return; }
-        const s = _appState();
         const html = _openqHtml();
         try {
             /* ⚠️ NON si passa `id`. `saveDoc` deduplica per (kind|title|mapName) e
@@ -1267,6 +1542,7 @@
         return window.buildOpenQuestionsHtml(
             { id: _doc.id, title: _doc.title, type: 'Domande aperte', intro: _doc.intro || null, items: _doc.items },
             { mapName: (s && s.rootNodeLabel) || '', includeBar: false, includeAnswers: includeAnswers !== false,
+              ...(s?.extractionMode === 'materiali-chat' ? { classe: s.vaultClasse, materia: s.vaultMateria } : {}),
               font: _fontCorrente() });
     }
 
@@ -1280,9 +1556,9 @@
        con essa `save()`. I due chiamanti la attendono già (`_salvaDoveVive` con
        `await`, la console con `Promise.resolve`); chi non l'aspetta ottiene una
        Promise ignorata, che è ciò che otteneva prima da una funzione void. */
-    async function _chiedi(testo, conferma) {
+    async function _chiedi(testo, conferma, azione) {
         const M = window.MappAIModal;
-        if (M && M.conferma) return await M.conferma({ testo: testo, conferma: conferma });
+        if (M && M.conferma) return await M.conferma({ testo, conferma, ...azione });
         return confirm(testo);   /* ripiego dove il motore non c'è (banchi, harness) */
     }
 
@@ -1330,6 +1606,16 @@
         const updated = DE().applyToSet(_srcSet, _doc);
         if (_doc && _doc.tipografia) updated.tipografia = Object.assign({}, _doc.tipografia);   // allargamento 18
         updated.editedAt = Date.now();
+        if (s.extractionMode === 'materiali-chat') {
+            const doc = _doc, prima = JSON.stringify(doc);
+            if (idx < 0) throw new Error('Il materiale non è più nel progetto.');
+            await window.MappAIChatMaterialiVault.salvaModifica(s.activeVaultPath, updated);
+            if (_doc !== doc || s.db.studySets !== sets) return;
+            sets[idx] = updated;
+            _srcSet = updated;
+            _modificaChatSalvata(prima);
+            return;
+        }
         // Set sparito dalla mappa (eliminato altrove, o progetto ricaricato): meglio
         // dirlo che ricrearlo in silenzio dove non era.
         if (idx < 0) {
@@ -1357,7 +1643,7 @@
             const isFlash = _kind === 'flashcards';
             const html = isFlash
                 ? window.buildFlashcardSetHtml(_srcSet, { includeBar: true })
-                : window.buildQuizSetHtml(_srcSet, { includeBar: true });
+                : window.buildQuizSetHtml(_srcSet, { includeBar: true, sorgenteArchivio: true });
             window.MappAIStudyDocs.save({
                 kind: isFlash ? 'flashsheet' : 'quizpaper',
                 // L'archivio deduplica per kind|titolo|mappa: due set diversi con lo
@@ -1465,10 +1751,16 @@
             toast(t('de_need_app', 'Richiede l\'app desktop.'), 'warning'); return;
         }
         if (!_synHaTesto()) return;
+        const ref = _chatRef(), original = _syn;
+        if (ref) {
+            if (!_sameMap() || fv.vaultPath !== ref.vaultPath) throw new Error(t('chb_project_changed', 'Il progetto aperto è cambiato.'));
+            if (!_syn.data.branchLabel.trim()) { toast(t('chb_need_title', 'Scrivi un titolo prima di salvare.'), 'warning'); return; }
+            _syn.blocks = DE().withChatItemIds(_syn.blocks);
+        }
         const foglio = _synFoglio();
         const data = foglio.data;
         try {
-            const out = await window.electronAPI.saveVaultFile({
+            const out = ref ? await window.MappAIChatMaterialiVault.salvaSintesi(ref, data.branchLabel, data.editedBlocks, foglio.text) : await window.electronAPI.saveVaultFile({
                 vaultPath: fv.vaultPath, relPath: fv.relPath, text: foglio.text
             });
             if (!out || !out.ok) {
@@ -1478,15 +1770,18 @@
             // La voce c'era ma il testo è cambiato: è caduta, e va detto — non è
             // un dettaglio interno, è un file in meno da dare agli allievi.
             const audioPerso = foglio.audioPerso;
-            _syn.data = data;
-            _syn.base = JSON.parse(JSON.stringify(_syn.blocks));
+            if (_syn !== original) return;
+            const editedDuringSave = ref && (_syn.data.branchLabel !== data.branchLabel || JSON.stringify(_syn.blocks) !== JSON.stringify(data.editedBlocks));
+            if (!editedDuringSave) _syn.data = data;
+            _syn.base = data.editedBlocks;
             if (audioPerso) _syn.vaultAudio = null;   // caduta una volta, non riappare al salvataggio dopo
             // Chi scrive su disco lo DICE: senza questo annuncio gli elenchi già
             // aperti continuerebbero a mostrare la data di scrittura vecchia.
             try {
                 if (window.MappAIVaults) window.MappAIVaults.segnala('doc-salvato', { vaultPath: fv.vaultPath, relPath: fv.relPath });
             } catch (e) { /* canale assente: il salvataggio è comunque avvenuto */ }
-            _dirty = false; _paintDirty();
+            _dirty = !!editedDuringSave; _paintDirty();
+            if (_dirty) { toast(t('chb_new_edits', 'Le modifiche più recenti sono ancora da salvare.'), 'info'); return; }
             toast(audioPerso
                 ? t('de_saved_synth_file_audio', '✓ Sintesi salvata — il testo è cambiato: la voce naturale va rigenerata')
                 : t('de_saved_synth_file', '✓ Sintesi salvata nella cartella della mappa'), 'success');
@@ -1572,7 +1867,7 @@
             const lab = (!_origine() && !_syn.data.whole) ? String(_syn.data.branchLabel || '') : '';
             return { kind: 'synthesis', dettaglio: lab };
         }
-        if (_kind === 'flashcards') return { kind: 'flashcards', dettaglio: '' };
+        if (_kind === 'flashcards') return { kind: 'flashcards', dettaglio: (_flashA6 && PC() && PC().DETTAGLIO_A6) || '' };
         if (_kind === 'openq') return { kind: 'open_questions', dettaglio: '' };
         return { kind: (_doc && _doc.quizType === 'tf') ? 'quiz_tf' : 'quiz_mc', dettaglio: '' };
     }
@@ -1697,13 +1992,17 @@
 
     /* 0128, allargamento 12 (Giacomo, 27/10: «Sempre «Che nome dai…»»): `proprio` = il nome che il documento ha già;
        sta nel campo, e lasciato com'è riscrive il file del materiale senza un secondo modale */
-    function _chiediNomeFile(esistenti, proprio) {
+    function _nomeUscita(nome, senzaCopia, pdf) {
+        const proposto = _componiNome(nome, senzaCopia);
+        return pdf ? proposto.replace(/\.[^.]+$/, '') + '.pdf' : proposto;
+    }
+    function _chiediNomeFile(esistenti, proprio, pdf) {
         proprio = proprio || '';
         const MM = window.MappAIModal;
         const ph = t('de_nome_ph', 'ripasso finale, verifica 2B, …');
         if (!MM || !MM.open) {
             const v = window.prompt(t('de_nome_titolo', 'Che nome dai a questo materiale?') +
-                '\n' + _componiNome('', true), proprio);
+                '\n' + _nomeUscita('', true, pdf), proprio);
             return Promise.resolve(v === null ? null : v);
         }
         return MM.open({
@@ -1716,7 +2015,7 @@
             }],
             azioni: [
                 { id: 'no', etichetta: t('de_cancel', 'Annulla') },
-                { id: 'si', etichetta: t('de_nome_ok', 'Salva'), ruolo: 'primario' }   /* 0128, allargamento 12 (Giacomo, 27/10): «solo il testo 'SALVA' perché il bottone per la stampa è un altro» */
+                { id: 'si', etichetta: t('de_nome_ok', 'Salva'), icona: 'save', ruolo: 'primario' }
             ],
             /* Il nome finale si aggiorna sotto le dita. `suApertura` e non
                `__campo`: quell'evento nasce da `change`, che su un campo di testo
@@ -1728,7 +2027,7 @@
                 const out = document.createElement('span');
                 out.className = 'mm-hint de-nome-out';
                 const dipingi = function () {
-                    const n = _componiNome(inp.value, true);
+                    const n = _nomeUscita(inp.value, true, pdf);
                     const e = _esitoNome(proprio, inp.value);
                     /* allargamento 16: per un mazzo la riga dice se il nome resta, fa una copia o non si può usare */
                     let nota = '', avviso = false;
@@ -1790,7 +2089,7 @@
        ⚠️ Il quiz esce in PDF, ma se il motore headless non c'è si ripiega
        sull'HTML: l'estensione cambia QUI, quindi la collisione va controllata
        dopo — sul nome che finisce davvero sul disco. */
-    async function _payloadFile(vaultPath, fileName) {
+    async function _payloadFile(vaultPath, fileName, pdf) {
         const rel = 'Materiale Studio/' + fileName;
         /* I byte del carattere del documento, PRIMA di costruire il foglio (allargamento 14; Giacomo, 27/10: «il font usato
            per il PDF non appartiene al set di font di MappAI»). Al via si caricano solo quelli del carattere dell'app: per
@@ -1823,16 +2122,22 @@
             // `foglio` viaggia a parte e NON entra nella richiesta IPC: serve
             // dopo la scrittura, per la contabilità della voce naturale.
             const foglio = _synFoglio();
+            if (pdf) {
+                const res = await window.electronAPI.htmlToPdf?.({ html: foglio.text, options: { pageSize: 'A4', landscape: false } });
+                if (!res?.ok || !res.base64) { toast(t('de_pdf_ko', 'Impossibile creare il PDF.'), 'error'); return null; }
+                return { vaultPath, relPath: rel, base64: res.base64 };
+            }
             return { vaultPath: vaultPath, relPath: rel, text: foglio.text, foglio: foglio };
         }
         if (_kind === 'openq') {
             /* Come i quiz: il file che resta nella cartella è la copia del
                DOCENTE, con le tracce. La copia per gli allievi si ottiene da
                «Stampa → Senza tracce». */
-            const htmlOq = _openqHtml(true);
+            const chat = _appState()?.extractionMode === 'materiali-chat';
+            const htmlOq = _openqHtml(!chat);
             /* il gemello `.html` in Sorgenti/ segue le correzioni del docente (6/9) */
             try {
-                if (window.MappAIQuizPrint && window.MappAIQuizPrint.scriviSorgente) await window.MappAIQuizPrint.scriviSorgente(vaultPath, fileName, htmlOq);
+                if (vaultPath && !chat && window.MappAIQuizPrint && window.MappAIQuizPrint.scriviSorgente) await window.MappAIQuizPrint.scriviSorgente(vaultPath, fileName, htmlOq);
             } catch (e) { console.warn('[DocEditor] sorgente domande aperte:', e && e.message); }
             if (window.electronAPI.htmlToPdf) {
                 const r = await window.electronAPI.htmlToPdf({ html: htmlOq, options: { landscape: false } });
@@ -1840,23 +2145,13 @@
             }
             return { vaultPath: vaultPath, relPath: rel.replace(/\.pdf$/i, '.html'), text: htmlOq };
         }
-        /* Quiz e flashcard: il PDF esce CON le soluzioni (Giacomo, 11/8).
-           Prima usciva senza — «la copia per gli allievi» — e c'erano due
-           produttori in disaccordo sullo stesso file: la pipeline lo scrive col
-           foglio soluzioni da sempre (`buildQuizSetHtml` senza `includeAnswers`
-           vale `true`), l'editor senza. Stesso nome, stessa cartella, contenuto
-           diverso a seconda di chi l'aveva scritto.
-           ⚠️ Il costo, dichiarato: un PDF non si ricostruisce, quindi dal file
-           del vault non si ricava più la copia per gli allievi — in INSEGNA
-           `printQuizPaper` su un PDF lo apre e basta. Quella copia resta
-           raggiungibile dalle due strade che partono dal SET, che è la sorgente
-           vera: «Stampa» qui nell'editor (modale «senza soluzioni») e la
-           condivisione QR, che agli allievi manda sempre la versione muta. */
+        /* Il PDF del quiz segue le spunte del documento corrente. La copia per
+           gli allievi parte dal set tramite Stampa o condivisione QR. */
         /* 0128, allargamento 12 (Giacomo, 27/10: «Il foglio scelto»): il PDF delle flashcard nella cartella è il foglio
            dell'anteprima — «1 faccia» il pieghevole, «2 facce» fronte e retro col lato scelto —, lo stesso della stampante.
            Prima era sempre il foglio HTML pieghevole, e l'anteprima mostrava un formato diverso da quello scelto. */
         if (_kind === 'flashcards' && typeof window.printFlashcardSheet === 'function') {
-            const fc = await window.printFlashcardSheet(Object.assign(_flashOpzioni(fileName), { toDisk: { vaultPath: vaultPath } }));
+            const fc = await window.printFlashcardSheet(_flashOpzioni(fileName, { toDisk: { vaultPath } }));
             if (!fc || !fc.ok || !fc.base64) { toast(t('de_fc_pdf_ko', 'PDF delle flashcard non generato.'), 'error'); return null; }
             if (fc.avvisi && fc.avvisi.messaggio) toast(fc.avvisi.messaggio, 'info');
             return { vaultPath: vaultPath, relPath: rel, base64: fc.base64 };
@@ -1882,7 +2177,7 @@
        seconda con un altro nome.
        → false = il salvataggio ha rinunciato, e l'ha già detto. */
     async function _salvaDoveVive() {
-        if (_origine()) return true;
+        if (_origine() && !_chatRef()) return true;
         try { await save(); }
         catch (e) {
             toast(t('de_exit_ko', 'Salvataggio non riuscito: resto nel documento.') +
@@ -1898,9 +2193,17 @@
        rinunciato, quindi non si stampa nemmeno. */
     async function _salvaConNome(o) {
         const s = _appState();
+        const pdf = !!o?.pdf;
+        if (s?.extractionMode === 'materiali-chat' && !o?.chiedi) {
+            return await _salvaDoveVive() ? (_syn?.data.branchLabel || _doc?.title || null) : null;
+        }
         const vaultPath = (_origine() && _origine().vaultPath) || (s && s.activeVaultPath);
         const puoScrivere = !!(window.electronAPI && window.electronAPI.saveVaultFile && vaultPath);
         if (!puoScrivere) {
+            if (pdf) {
+                toast(t('de_pdf_vault_required', 'Per salvare il PDF apri un progetto con una cartella.'), 'info');
+                return false;
+            }
             // Senza cartella (o fuori dall'app desktop) il file non si può
             // scrivere, ma il documento sì: quello va salvato comunque.
             toast(window.electronAPI && window.electronAPI.saveVaultFile
@@ -1925,7 +2228,7 @@
            scritto nel campo; lasciato com'è è il file del materiale, e si riscrive senza «c'è già» */
         const prima = _cloneCorrente();
         const chiedi = !!(o && o.chiedi) || !prima;
-        const scelto = chiedi ? await _chiediNomeFile(esistenti, prima) : '';
+        const scelto = chiedi ? await _chiediNomeFile(esistenti, prima, pdf) : '';
         if (scelto === null) return null;                    // annullato: niente stampa
         const suo = !!prima && chiedi && scelto === prima;
         if (chiedi) {
@@ -1936,8 +2239,11 @@
         }
         if (!await _salvaDoveVive()) return null;            // ha rinunciato: niente stampa
 
-        const payload = await _payloadFile(vaultPath, _componiNome(scelto, chiedi));
+        let payload;
+        try { payload = await _payloadFile(vaultPath, _nomeUscita(scelto, chiedi, pdf), pdf); }
+        catch (e) { toast(t('de_pdf_ko', 'Impossibile creare il PDF.') + ' ' + e.message, 'error'); return false; }
         if (!payload) return false;
+        if (pdf && !payload.base64) { toast(t('de_pdf_ko', 'Impossibile creare il PDF.'), 'error'); return false; }
 
         // La collisione si controlla sul nome VERO (l'estensione può essere
         // cambiata costruendo il payload).
@@ -1949,6 +2255,11 @@
             payload.relPath = 'Materiale Studio/' + deciso;
         }
 
+        const sorgenteSintesi = pdf && _kind === 'synthesis' && _origine();
+        if (sorgenteSintesi && _dirty) {
+            await _saveSynthesisFile();
+            if (_dirty) return false;
+        }
         try {
             const out = await window.electronAPI.saveVaultFile({
                 vaultPath: payload.vaultPath, relPath: payload.relPath,
@@ -1981,8 +2292,9 @@
         try {
             if (window.MappAIVaults) window.MappAIVaults.segnala('file-scritto', { vaultPath: vaultPath, relPath: payload.relPath });
         } catch (e) { /* canale assente: la scrittura è comunque avvenuta */ }
-        _ultimoScritto = payload.relPath;
-        _dirty = false; _paintDirty();
+        _ultimoScritto = sorgenteSintesi ? sorgenteSintesi.relPath : payload.relPath;
+        if (!pdf) _dirty = false;
+        _paintDirty();
         toast(t('de_print_saved', '✓ {n} salvato in Materiale Studio').replace('{n}', nomeVero) +
             (audioPerso ? ' — ' + t('de_print_audio', 'il testo è cambiato: la voce naturale va rigenerata') : ''), 'success');
         /* Ritorna il NOME con cui il file è stato scritto, non `true`: chi
@@ -2001,8 +2313,12 @@
         const set = DE().applyToSet(_srcSet || { id: _doc.id, title: _doc.title }, _doc);
         /* `font` viaggia col documento fino alla RESA: il foglio stampato e il
            PDF escono nel carattere scelto qui, non in quello dell'app. */
-        const opts = { includeAnswers: includeAnswers !== false, includeBar: includeBar !== false,
+        const conSoluzioni = includeAnswers !== false && (_kind !== 'quiz' ||
+            (!set.stampaNascondiSoluzioni && !DE().isPoll(_doc.items)));
+        const opts = { includeAnswers: conSoluzioni, includeBar: includeBar !== false,
                        font: _fontCorrente() };
+        const s = _appState();
+        if (s?.extractionMode === 'materiali-chat') Object.assign(opts, { mapName: s.rootNodeLabel, classe: s.vaultClasse, materia: s.vaultMateria });
         return (_kind === 'flashcards')
             ? window.buildFlashcardSetHtml(set, opts)
             : window.buildQuizSetHtml(set, opts);
@@ -2029,18 +2345,21 @@
     /* I problemi del documento, chiesti una volta sola e nel posto giusto.
        ⚠️ Un documento MAI salvato non si contesta: appena creato è vuoto per
        definizione, e la domanda avrebbe una risposta sola. */
-    async function _problemiAccettati() {
+    async function _problemiAccettati(pdf) {
         let problemi = [];
         try {
-            if (_kind === 'openq') problemi = DE().validateOpenDoc(_doc) || [];
+            if (_kind === 'openq') problemi = DE().validateOpenDoc(_doc, { senzaMappa: _appState()?.extractionMode === 'materiali-chat' }) || [];
             else if (_doc) problemi = DE().validateDoc(_doc) || [];
         } catch (e) { problemi = []; }
         if (!problemi.length) return true;
+        const domanda = pdf === 'scarica' ? t('de_download_anyway', 'Scaricare comunque il PDF?') :
+            pdf ? t('de_pdf_anyway', 'Salvare comunque il PDF?') : t('de_print_anyway', 'Stampare comunque?');
         return await _chiedi(
             t('de_problems', 'Il documento ha dei problemi:') + '\n\n' +
             problemi.slice(0, 6).map(p => '• ' + p.msg).join('\n') +
-            (problemi.length > 6 ? '\n…' : '') + '\n\n' + t('de_print_anyway', 'Stampare comunque?'),
-            t('de_print_anyway_ok', 'Stampa comunque'));
+            (problemi.length > 6 ? '\n…' : '') + '\n\n' + domanda,
+            pdf === 'scarica' ? t('pdf_scarica', 'Scarica') : pdf ? t('de_nome_ok', 'Salva') : t('de_print_anyway_ok', 'Stampa comunque'),
+            { iconaConferma: pdf === 'scarica' ? 'file-down' : pdf ? 'save' : 'printer', soloIcona: !pdf });
     }
 
     /* `nome` = come si chiama il file appena scritto in `Materiale Studio/`.
@@ -2066,11 +2385,9 @@
         if (_kind === 'openq') return openOpenqModal();
         // La catena ha una resa sola: il documento vero, con modalità esercizio
         // e stampa dentro. Aprirlo archivia anche la versione mostrata.
-        if (_kind === 'causal') return CCU().openDoc(_ccChains());
+        if (_kind === 'causal') return CCU().openDoc(_ccChains(), { autoPrint: true, font: _fontCorrente() });
         if (_kind === 'synthesis') {
-            const data = Object.assign({}, _syn.data, { editedBlocks: _syn.blocks });
-            const html = window.MappAIBranchSynthesis.buildPrintHtml(data);
-            return _openPrintable(html);
+            return _openPrintable(_synFoglio().text);
         }
         if (_kind === 'flashcards') return openFlashModal(nome);
         openAnswersModal();
@@ -2094,27 +2411,29 @@
         const c = DH.contestoAttivo();
         if (!c.classe && !c.materia) return '';
         return '<div class="mm-dh__r">' +
-            (c.classe ? '<span class="mm-dh__c mm-dh__c--cls">' + DH.esc(c.classe) + '</span>' : '') +
+            (c.classe ? '<span class="mm-dh__c mm-dh__c--cls">' + DH.esc(DH.nomeClasse?.(c.classe) ?? c.classe) + '</span>' : '') +
             (c.materia ? '<span class="mm-dh__c mm-dh__c--mat">' + DH.esc(c.materia) + '</span>' : '') +
             '</div>';
     }
 
     function _openPrintable(html) {
         if (window.MappAIStudyExport && window.MappAIStudyExport.openPrintable) {
-            return window.MappAIStudyExport.openPrintable(html, {});
+            return window.MappAIStudyExport.openPrintable(html, { autoPrint: true });
         }
         const w = window.open('', '_blank');
         if (!w) { toast(t('de_popup', 'Popup bloccato'), 'warning'); return; }
         w.document.write(html); w.document.close();
+        w.focus(); w.print();
     }
 
     // Modale «con o senza soluzioni» (stesso pattern usato da INSEGNA).
     function openAnswersModal() {
+        if (_doc?.stampaNascondiSoluzioni || (_doc && DE().isPoll(_doc.items))) return _openPrintable(_quizHtml(false));
         _modal(t('de_print_quiz', 'Stampa il quiz'), t('de_print_quiz_sub', 'Il foglio soluzioni va in una pagina a parte, in coda.'),
             '<label class="de-radio"><input type="radio" name="de-ans" value="1" checked><span><b>' +
             esc(t('de_with_answers', 'Con soluzioni')) + '</b><small>' + esc(t('de_with_answers_d', 'Copia del docente: domande + foglio soluzioni.')) + '</small></span></label>' +
             '<label class="de-radio"><input type="radio" name="de-ans" value="0"><span><b>' +
-            esc(t('de_no_answers', 'Senza soluzioni')) + '</b><small>' + esc(t('de_no_answers_d', 'Copia per gli allievi: solo le domande.')) + '</small></span></label>',
+            esc(t('de_no_answers', 'Senza soluzioni')) + '</b><small>' + esc(t('de_no_answers_d', 'Copia per gli allievi. Seleziona Ometti alternative per nasconderle.')) + '</small></span></label>',
             function (root) {
                 const withAns = root.querySelector('input[name="de-ans"]:checked').value === '1';
                 _openPrintable(_quizHtml(withAns));
@@ -2138,7 +2457,7 @@
 
     // Modale foglio flashcard: formato + fronte/retro.
     /* Le opzioni del foglio flashcard: le stesse per la stampante e per «PDF» (0128, allargamento 12) */
-    function _flashOpzioni(nome) {
+    function _flashOpzioni(nome, destinazione = { stampa: true }) {
         const s = _appState();
         return {
             items: _doc.items,
@@ -2146,13 +2465,23 @@
             mapName: (s && s.rootNodeLabel) || '',
             fmt: _flashFmt,
             backside: _flashBack,
+            /* 0133: la forma vince sul fronte e retro (il foglio non fa la pagina del retro) */
+            forma: _flashA6 ? ((window.MappAIPrintLayout && window.MappAIPrintLayout.FORMA_A6) || 'piega-a6') : null,
             lato: _flashLato,
             /* il carattere del documento (allargamento 14): senza, il foglio usciva nel carattere dell'app */
             font: _fontCorrente(),
-            fileName: nome || null
+            fileName: nome || null,
+            ...destinazione
         };
     }
     function openFlashModal(nome) {
+        /* 0133: «A6 piegata» non ha una pagina del retro, un lato di ribaltamento né un foglio di prova: la finestra dice
+           la forma e stampa */
+        if (_flashA6) {
+            _modal(t('de_flash_sheet', 'Foglio flashcard'), t('de_flash_a6_sub', 'A4 verticale, a una faccia, 2 carte per foglio: si taglia attorno alla coppia e si piega in mezzo, con la stampa fuori.'),
+                '', async function () { await window.printFlashcardSheet(_flashOpzioni(nome)); });
+            return;
+        }
         // Un solo formato: 2×2 verticale (4 carte da 95×133 mm su A4 in piedi).
         // Niente scelta da fare — il foglio è quello, e le soglie di caratteri
         // mostrate nell'editor valgono per quel formato.
@@ -2167,23 +2496,24 @@
             esc(t('de_flip_long', 'Lato lungo')) + '</b><small>' + esc(t('de_flip_long_d', 'Il foglio si gira come un libro: è il modo più comune.')) + '</small></span></label>' +
             '<label class="de-radio"><input type="radio" name="de-lato" value="corto"' + (_flashLato === 'corto' ? ' checked' : '') + '><span><b>' +
             esc(t('de_flip_short', 'Lato corto')) + '</b><small>' + esc(t('de_flip_short_d', 'Il foglio si gira come un blocco, dall\'alto in basso.')) + '</small></span></label>' +
-            '<button type="button" class="pm-btn-cancel" id="de-prova">' + esc(t('de_test_sheet', 'Stampa il foglio di prova')) + '</button>' +
+            '<button type="button" class="pm-btn-cancel" id="de-prova" title="' + esc(t('de_test_sheet', 'Stampa il foglio di prova')) +
+                '" aria-label="' + esc(t('de_test_sheet', 'Stampa il foglio di prova')) + '"><i data-lucide="printer" aria-hidden="true" class="w-4 h-4"></i></button>' +
             '<small class="block">' + esc(t('de_test_sheet_d', 'Due pagine con numeri e croci: stampate fronte e retro e guardate in controluce, dicono se il lato è giusto e di quanti millimetri si sposta la stampante.')) + '</small>',
             async function (root) {
                 const prima = _flashBack;
                 _flashBack = !!root.querySelector('#de-back').checked;
-                try { localStorage.setItem('mappai_flash_facce', _flashBack ? '2' : '1'); } catch (e) { }
+                try { localStorage.setItem('mappai_flash_facce', _facceVal()); } catch (e) { }
                 if (prima !== _flashBack) _tipoMazzoCambiato();
                 const l = root.querySelector('input[name="de-lato"]:checked');
                 _flashLato = (l && l.value === 'corto') ? 'corto' : 'lungo';
                 await window.printFlashcardSheet(_flashOpzioni(nome));
-            }, t('de_pdf', 'PDF'));
+            });
         const m = document.getElementById('de-modal');
         const prova = m && m.querySelector('#de-prova');
         if (prova && typeof window.printFlashcardTestSheet === 'function') {
             prova.onclick = function () {
                 const l = m.querySelector('input[name="de-lato"]:checked');
-                window.printFlashcardTestSheet({ fmt: _flashFmt, lato: (l && l.value === 'corto') ? 'corto' : 'lungo' });
+                window.printFlashcardTestSheet({ fmt: _flashFmt, lato: (l && l.value === 'corto') ? 'corto' : 'lungo', stampa: true });
             };
         }
     }
@@ -2475,9 +2805,7 @@
     }
 
     // ── modale generico (stile .pm-* dell'app) ──────────────────────────────
-    /* 0128, allargamento 11 (Giacomo, 27/10: «il bottone con l'icona della stampante e il testo Continua può essere
-       modificato con icona + PDF»): `okTesto` dà il nome al bottone che conclude; senza, «Continua» come prima */
-    function _modal(title, sub, bodyHtml, onOk, okTesto) {
+    function _modal(title, sub, bodyHtml, onOk) {
         const old = document.getElementById('de-modal'); if (old) old.remove();
         const m = document.createElement('div');
         m.id = 'de-modal';
@@ -2510,7 +2838,8 @@
             '<div class="pm-section space-y-2">' + bodyHtml + '</div>' +
             '<div class="flex gap-3">' +
             '<button type="button" class="pm-btn-cancel" id="de-modal-x">' + esc(t('de_cancel', 'Annulla')) + '</button>' +
-            '<button type="button" class="pm-btn-primary" id="de-modal-ok"><i data-lucide="printer" class="w-4 h-4"></i>' + esc(okTesto || t('de_ok', 'Continua')) + '</button>' +
+            '<button type="button" class="pm-btn-primary" id="de-modal-ok" title="' + esc(t('de_print', 'Stampa')) +
+                '" aria-label="' + esc(t('de_print', 'Stampa')) + '"><i data-lucide="printer" class="w-4 h-4" aria-hidden="true"></i></button>' +
             '</div></div>';
         document.body.appendChild(m);
         if (window.safeCreateIcons) window.safeCreateIcons({ root: m });
@@ -2529,6 +2858,7 @@
     function render() {
         const host = _host();
         if (!host) return;
+        host._deCloseBanco?.();
         _injectStyles();
         /* ⚠️ NELLA CONSOLE LA LISTA NON SI DISEGNA MAI (9/8). L'elenco dei
            documenti è la colonna: la lista dell'editor nell'area sarebbe un
@@ -2555,6 +2885,8 @@
         _mountTts(host);
         _paintDirty();
         _paintZoom();
+        if (_kind === 'nodesheet') _aggiornaLimitiNodi(host);
+        if (_kind === 'flashcards') _aggiornaAvvisoFlash(host);
         const dopo = scorso && host.querySelector('.de-sheet-wrap');
         if (dopo) dopo.scrollTop = scorso;
     }
@@ -2667,7 +2999,7 @@
     // ── foglio quiz/flashcard editabile ─────────────────────────────────────
     function _docHtml() {
         const sheet = (_kind === 'synthesis') ? _synthSheet()
-            : (_kind === 'nodesheet') ? _nodeSheet()
+            : (_kind === 'nodesheet') ? _conMetricheNodi(_nodeSheet)
             : (_kind === 'causal') ? _causalSheet()
             : (_kind === 'openq') ? _openqSheet() : _quizSheet();
         /* L'anteprima mostra il carattere del documento, non quello dell'app:
@@ -2678,7 +3010,10 @@
         const fdoc = (_fc && window.MappAIFontCore)
             ? ' de-fontdoc" style="--doc-font:' + window.MappAIFontCore.stackDi(_fc) + '"'
             : '"';
-        return '<div class="de-doc">' + _docBar() + '<div class="de-sheet-wrap' + fdoc + '>' + sheet + '</div></div>';
+        const wrap = '<div class="de-sheet-wrap' + fdoc + '>' + sheet + '</div>';
+        if (_chatRef()) return '<div class="de-doc de-chat-doc">' + _docBar() + '<div class="de-chat-layout">' +
+            wrap + '<div id="de-banco-slot" hidden></div></div></div>';
+        return '<div class="de-doc">' + _docBar() + wrap + '</div>';
     }
 
     /* Chi ospita l'editor in questo momento: la console di ELABORA o il
@@ -2690,14 +3025,29 @@
         } catch (e) { return false; }
     }
 
+    function _nelLaboratorio() { return document.documentElement?.hasAttribute?.('data-editor-materiali-lab'); }
+
+    function _barraMateriali() {
+        return _nelLaboratorio() || (_inConsole() && document.documentElement.classList.contains('mn-bento-app'));
+    }
+
     function _docBar() {
+        const isQuiz = _kind === 'quiz';
         const isSyn = _kind === 'synthesis';
         const isNs = _kind === 'nodesheet';
         const isCc = _kind === 'causal';
+        const tipografiaInBarra = _barraMateriali() || isQuiz || _kind === 'openq' || isCc || isNs;
         const title = isSyn ? (_syn.data.branchLabel || t('de_synth', 'Sintesi'))
             : isNs ? t('de_ns', 'Foglio dei nodi')
             : isCc ? t('cc_doc_title', 'Catena dei perché')
             : (_doc.title || (_kind === 'openq' ? t('de_oq', 'Domande aperte') : t('de_quiz', 'Quiz')));
+        const font = _fontBar();
+        const passi = tipografiaInBarra ? (isNs ? _passiNodi() : _bloccoTesto()) : '';
+        const tipografia = passi ? '<div class="de-bar-tipografia">' + font +
+            '<div class="de-bar-passi">' + passi + '</div></div>' : font;
+        const stile = isSyn ? _styleBar() : '';
+        const sezioni = _sezioniBar();
+        const spazio = '<div class="de-spacer"></div>';
         return '<div class="de-bar">' +
             /* «‹ Documenti» solo FUORI dalla console (Giacomo, 8/8 notte): là
                l'elenco dei documenti è la COLONNA — sempre a schermo, con la voce
@@ -2717,10 +3067,7 @@
                `_paintDirty` regge l'assenza del pallino. */
             (_inConsole() ? '' :
                 '<div class="de-bar-t">' + esc(title) + '<span class="de-dirty" id="de-dirty">•</span></div>') +
-            (isSyn ? _styleBar() : '') +
-            '<div class="de-spacer"></div>' +
-            _sezioniBar() +
-            _fontBar() +
+            (tipografiaInBarra ? tipografia + spazio + stile + sezioni : stile + spazio + sezioni + tipografia) +
             _zoomBar() +
             /* il bottone che DISFA dice il suo tasto, «⌘Z» o «Ctrl+Z» (09/10/26, packet 0087 lotto 8,
                MappAIScorciatoia in mappai-undo.js); la frase resta nel titolo e nell'aria-label */
@@ -2743,10 +3090,9 @@
                   esc(t('de_voce', 'Voce') + ' — ' + t('de_voce_tip', 'Registra la lettura ad alta voce con la voce naturale di Google: resta dentro l\'HTML e nel PDF. Utile agli allievi dislessici.')) +
                   '" aria-label="' + esc(t('de_voce', 'Voce')) + '"><i data-lucide="headphones" class="w-4 h-4"></i></button>'
                 : '') +
-            ((isSyn || isCc)
+            (isSyn
                 ? '<button type="button" class="de-btn" onclick="MappAIDocEditor.exportHtml()" title="' +
-                  esc(isCc ? t('de_cc_html_tip', 'Scarica la pagina HTML: dentro c\'è anche la modalità esercizio')
-                           : t('de_html_tip', 'Scarica la pagina HTML: conserva il lettore audio')) +
+                  esc(t('de_html_tip', 'Scarica la pagina HTML: conserva il lettore audio')) +
                   '" aria-label="HTML"><i data-lucide="file-code-2" class="w-4 h-4"></i></button>'
                 : '') +
             /* «Nel vault» NON c'è più (Giacomo, 9/8): faceva la stessa cosa di
@@ -2763,9 +3109,8 @@
                Sta separato dal salvataggio perché su un documento a cui si
                lavora per giorni ogni salvataggio avrebbe pubblicato un PDF
                transitorio, già visibile alla classe. */
-            '<button type="button" class="de-btn" onclick="MappAIDocEditor.creaPdf()" title="' +
-            esc(t('de_pdf_tip', 'Scrive il PDF nella cartella della mappa: da lì compare fra i materiali di INSEGNA')) +
-            '">' + esc(t('de_pdf', 'PDF')) + '</button>' +
+            '<button type="button" class="de-btn" data-menu-pdf aria-haspopup="menu" aria-expanded="false" onclick="MappAINomePdf.apri(this, modo => modo === \'salva\' ? MappAIDocEditor.creaPdf() : MappAIDocEditor.scaricaPdf())">' +
+            (window.MappAINomePdf?.contenuto() || 'PDF') + '</button>' +
             /* Il bottone conclusivo è l'uscita (vedi `esci()`): tutte e due le
                facce nel markup, `_paintDirty()` accende quella giusta senza
                ridisegnare la barra. */
@@ -2804,7 +3149,8 @@
                 esc(f.etichetta) + '</option>';
         });
         return '<select class="de-ns-sel de-font" onchange="MappAIDocEditor.setFont(this.value)" title="' +
-            esc(t('de_font_tip', 'Il carattere di QUESTO documento. A differenza della dimensione dell’anteprima, finisce anche nel foglio stampato e nel PDF.')) +
+            esc(_nelLaboratorio() ? (scelto ? C.font(scelto).etichetta : dellApp + ' · ' + t('de_font_app_breve', 'app')) :
+                t('de_font_tip', 'Il carattere di QUESTO documento. A differenza della dimensione dell’anteprima, finisce anche nel foglio stampato e nel PDF.')) +
             '" aria-label="' + esc(t('de_font_lbl', 'Carattere del documento')) + '">' + o + '</select>';
     }
 
@@ -2860,20 +3206,29 @@
         return '<details class="de-sez"' + (on < tot ? ' data-spente="1"' : '') + '>' +
             '<summary title="' + esc(t('de_sez_tip', 'Che cosa entra nel foglio oltre al testo: la catena dei perché e le note delle fonti.')) + '">' +
             esc(t('de_sez', 'Sezioni')) + ' <b>' + on + '/' + tot + '</b></summary>' +
-            '<div class="de-sez-p">' + dentro + '</div></details>';
+            '<div class="mm-pdf-menu de-sez-p">' + dentro + '</div></details>';
+    }
+
+    function aggiornaZoom(lbl, z) {
+        if (!lbl) return;
+        const valore = Math.round(z * 100) + '%';
+        lbl.textContent = valore;
+        lbl.setAttribute('aria-label', valore + ' · ' + (lbl.title || t('de_zoom_reset', 'Torna alla dimensione normale')));
+        const box = lbl.closest('.de-zoom');
+        box?.classList.toggle('changed', z !== 1);
+        const frecce = box?.querySelectorAll('.de-misura-frecce .de-zbtn');
+        if (frecce?.length === 2) {
+            frecce[0].disabled = DE().stepZoom(z, 1) === z;
+            frecce[1].disabled = DE().stepZoom(z, -1) === z;
+        }
     }
 
     function _zoomBar() {
-        const z = _zoom();
-        const tip = esc(t('de_zoom_tip', 'Quanto è grande il foglio a schermo. Non cambia nulla di quello che esce dalla stampante.'));
-        return '<div class="de-zoom' + (z !== 1 ? ' changed' : '') + '" title="' + tip + '">' +
-            '<button type="button" class="de-zbtn" onclick="MappAIDocEditor.zoomStep(-1)" aria-label="' +
-            esc(t('de_zoom_out', 'Rimpicciolisci l\'anteprima')) + '">−</button>' +
-            '<button type="button" class="de-zlbl" id="de-zoom-lbl" onclick="MappAIDocEditor.zoomReset()" title="' +
-            esc(t('de_zoom_reset', 'Torna alla dimensione normale')) + '">' + Math.round(z * 100) + '%</button>' +
-            '<button type="button" class="de-zbtn" onclick="MappAIDocEditor.zoomStep(1)" aria-label="' +
-            esc(t('de_zoom_in', 'Ingrandisci l\'anteprima')) + '">+</button>' +
-            '</div>';
+        return comandoMisura({classe:'de-zoom', icona:'zoom-in', etichetta:'Zoom',
+            meno:t('de_zoom_out', 'Rimpicciolisci l’anteprima'), piu:t('de_zoom_in', 'Ingrandisci l’anteprima'),
+            reset:t('de_zoom_reset', 'Torna alla dimensione normale'),
+            azione:d => d ? ' onclick="MappAIDocEditor.zoomStep(' + d + ')"'
+                : ' id="de-zoom-lbl" onclick="if (!event.detail) MappAIDocEditor.zoomReset()" ondblclick="MappAIDocEditor.zoomReset()"'});
     }
 
     // Barra stile (solo sintesi): niente dimensioni — le decide il tipo di campo.
@@ -2918,7 +3273,7 @@
         if (pulita) pulita.style.display = _dirty ? 'none' : 'inline-flex';
         if (sporca) sporca.style.display = _dirty ? 'inline-flex' : 'none';
         ex.setAttribute('title', _dirty
-            ? t('de_exit_save_tip2', 'Salva il documento e torna indietro. Il PDF per INSEGNA lo fa «Crea PDF»')
+            ? t('de_exit_save_tip2', 'Salva il documento e torna indietro. «PDF › Salva» mette una copia in INSEGNA.')
             : t('de_exit_tip', 'Torna indietro: non c\'è niente da salvare'));
     }
 
@@ -2933,6 +3288,77 @@
        Un passo − / + accanto alla regola scritta: il corpo sta nei core della stampa (flashcard: PL.setCorpo;
        schede: NS.setCorpi), quindi soglie, anteprima e PDF lo seguono insieme. «di serie» lo toglie. */
     function _senzaTagli() { const PL = window.MappAIPrintLayout; return !!(PL && PL.senzaTagliAttivo && PL.senzaTagliAttivo()); }
+    function comandoMisura(o) {
+        function freccia(dir, icon, label) {
+            return '<button type="button" class="de-zbtn"' + o.azione(dir) + ' aria-label="' + esc(label) +
+                '"><i data-lucide="' + icon + '" aria-hidden="true"></i></button>';
+        }
+        return '<span class="de-misura ' + esc(o.classe) + '" role="group"' + (o.attr || '') +
+            ' aria-label="' + esc(o.etichetta) + '" title="' + esc(o.tip || o.etichetta) + '"><i data-lucide="' + esc(o.icona) +
+            '" aria-hidden="true"></i><button type="button" class="de-zlbl"' + o.azione(0) +
+            ' title="' + esc(o.reset) + '"' + (o.nomeReset ? ' aria-label="' + esc(o.nomeReset) + '"' : '') +
+            '>' + esc(o.valore ?? '') + '</button><span class="de-misura-frecce">' +
+            freccia(1, 'chevron-up', o.piu) + freccia(-1, 'chevron-down', o.meno) + '</span></span>';
+    }
+
+    // La tipografia di correzione vive nella superficie e non entra nei dati del materiale.
+    function montaTipografiaCorrezione(barra, superficie, stato = {}) {
+        const fontCore = window.MappAIFontCore, fontApp = window.MappAIFont;
+        if (!barra || !superficie || !fontCore || !fontApp) return;
+        _injectStyles();
+        const doc = barra.ownerDocument, gruppo = doc.createElement('div'), font = doc.createElement('select');
+        const attivo = fontApp.attivo();
+        gruppo.className = 'de-bar-tipografia de-tipografia-correzione';
+        font.className = 'de-ns-sel de-font';
+        font.setAttribute('aria-label', t('de_font_lbl', 'Carattere del documento'));
+        font.add(new doc.defaultView.Option(fontCore.font(attivo).etichetta + ' · ' + t('de_font_app_breve', 'app'), ''));
+        fontCore.elenco().forEach(f => font.add(new doc.defaultView.Option(f.etichetta, f.id)));
+        font.value = stato.font || '';
+        const misure = [
+            {campo:'corpo', base:12, min:8, max:20, passo:1, unita:' pt', icona:'a-large-small',
+                etichetta:t('de_passo_corpo', 'Dimensione del testo'), meno:t('de_corpo_meno', 'Più piccolo'), piu:t('de_corpo_piu', 'Più grande')},
+            {campo:'interlinea', base:1.6, min:1.2, max:2, passo:.1, unita:'', icona:'list-chevrons-up-down',
+                etichetta:t('de_interlinea', 'Interlinea'), meno:t('de_interl_meno', 'Più stretta'), piu:t('de_interl_piu', 'Più larga')}
+        ];
+        gruppo.innerHTML = '<div class="de-bar-passi">' + misure.map(misura => comandoMisura({
+            ...misura, classe:'de-passo de-passo-testo', reset:t('de_passo_serie', 'Torna al valore di serie'),
+            azione:d => ' data-passo-correzione="' + d + '"'
+        })).join('') + '</div>';
+        const passi = Array.from(gruppo.querySelectorAll('.de-passo'));
+        gruppo.prepend(font);
+        barra.prepend(gruppo);
+        superficie.classList.add('de-correzione');
+        menuDaSelect(font);
+
+        function aggiornaFont() {
+            stato.font = font.value;
+            superficie.style.setProperty('--de-correzione-font', fontCore.stackDi(stato.font || attivo));
+        }
+        font.addEventListener('change', aggiornaFont);
+        aggiornaFont();
+        misure.forEach(({campo, base, min, max, passo, unita}, i) => {
+            const controllo = passi[i], valore = controllo.querySelector('.de-zlbl');
+            const meno = controllo.querySelector('[data-passo-correzione="-1"]');
+            const piu = controllo.querySelector('[data-passo-correzione="1"]');
+            function aggiorna(v) {
+                stato[campo] = v;
+                superficie.style.setProperty('--de-correzione-' + campo, v + unita.trim());
+                valore.textContent = v.toLocaleString(doc.documentElement.lang || 'it') + unita;
+                valore.setAttribute('aria-label', valore.textContent + ' · ' + valore.title);
+                meno.disabled = v <= min;
+                piu.disabled = v >= max;
+                controllo.classList.toggle('changed', v !== base);
+            }
+            function cambia(d) {
+                const prossimo = Math.round((stato[campo] + d * passo) * 10) / 10;
+                aggiorna(Math.min(max, Math.max(min, prossimo)));
+            }
+            meno.addEventListener('click', () => cambia(-1));
+            piu.addEventListener('click', () => cambia(1));
+            valore.addEventListener('click', () => aggiorna(base));
+            aggiorna(stato[campo] ?? base);
+        });
+    }
     /* IL PASSO CON L'ICONA (0128, allargamento 7; Giacomo, 27/10: «Ingrandisci la dimensione dei bottoni dei settings
        dimensione e interlinea per allinearlo al resto dei bottoni dei settings. Al posto del titolo dell'opzione usa due icone
        del set lucide»). La cornice del − 100% + della barra (il valore in mezzo torna a quello di serie), alta come gli altri
@@ -2941,17 +3367,14 @@
         o = o || {};
         const off = !chiamata;
         const v = o.interl ? String(Math.round(Number(valore) * 100) / 100).replace('.', ',') : String(valore).replace('.', ',') + ' pt';
-        const b = function (d, segno, lbl) {
-            return '<button type="button" class="de-zbtn"' + (off ? ' disabled' : ' onclick="' + chiamata.replace('#', d) + '"') +
-                ' aria-label="' + esc(lbl) + '">' + segno + '</button>';
-        };
-        return '<span class="de-passo' + (o.cambiato ? ' changed' : '') + (off ? ' off' : '') + '" role="group" aria-label="' + esc(aria) +
-            '" title="' + esc(o.tip || aria) + '"><i data-lucide="' + icona + '" aria-hidden="true"></i>' +
-            b('-1', '−', o.interl ? t('de_interl_meno', 'Più stretta') : t('de_corpo_meno', 'Più piccolo')) +
-            '<button type="button" class="de-zlbl"' + (off ? ' disabled' : ' onclick="' + chiamata.replace('#', '0') + '"') +
-            ' title="' + esc(t('de_passo_serie', 'Torna al valore di serie')) + '">' + esc(v) + '</button>' +
-            b('1', '+', o.interl ? t('de_interl_piu', 'Più larga') : t('de_corpo_piu', 'Più grande')) +
-            '</span>';
+        const reset = t('de_passo_serie', 'Torna al valore di serie');
+        const nomeReset = o.interl ? v + ' · ' + reset : '';
+        const classe = 'de-passo de-passo-testo' + (o.cambiato ? ' changed' : '') + (off ? ' off' : '');
+        return comandoMisura({classe,
+            icona, etichetta:aria, tip:o.tip, valore:v, reset, nomeReset,
+            meno:o.interl ? t('de_interl_meno', 'Più stretta') : t('de_corpo_meno', 'Più piccolo'),
+            piu:o.interl ? t('de_interl_piu', 'Più larga') : t('de_corpo_piu', 'Più grande'),
+            azione:d => off ? ' disabled' : ' onclick="' + chiamata.replace('#', d) + '"'});
     }
     /* IL BLOCCO DELLE IMPOSTAZIONI (0128, allargamento 9; Giacomo, 27/10: «organizza meglio gli elementi per la gestione delle
        impostazioni di dimensione e interlinea affinche il loro blocco sia simile in tutti gli editor, e, come ti ho già chiesto
@@ -2962,7 +3385,7 @@
        l'avviso, se c'è. */
     function _impostazioni(o) {
         return '<div class="de-ns-ctrl de-set">' + (o.righe || '') +
-            (o.testo ? '<div class="de-ns-ctrl-row de-set-testo">' + o.testo + '</div>' : '') +
+            (o.testo && !_barraMateriali() ? '<div class="de-ns-ctrl-row de-set-testo">' + o.testo + '</div>' : '') +
             ((o.vincoli || o.avviso)
                 ? '<div class="de-set-info' + (o.avviso ? ' warn' : '') + '">' + esc(o.vincoli || '') +
                   (o.avviso ? (o.vincoli ? ' ' : '') + '<b>' + esc(o.avviso) + '</b>' : '') + '</div>'
@@ -2971,6 +3394,11 @@
     }
     /* La riga del testo per i materiali che non sono il foglio dei nodi (quello ha la dimensione che segue il tipo di card):
        le flashcard dal loro core (PL.setCorpo / PL.setInterlinea), gli altri dalla scelta per materiale (PL.setTipografia). */
+    function _tipografiaEditor() {
+        const T = window.MappAIPrintLayout?.tipografia?.(_kind);
+        return T && _kind === 'synthesis' && !T.scelto.corpo ? {...T, corpo: 12} : T;
+    }
+
     function _bloccoTesto() {
         const PL = window.MappAIPrintLayout;
         if (!PL) return '';
@@ -2980,22 +3408,42 @@
             return _passoIcona('a-large-small', t('de_passo_corpo', 'Dimensione del testo'), g.q, 'MappAIDocEditor.corpoFlash(#)', { cambiato: PL.corpo() != null }) +
                 _passoIcona('list-chevrons-up-down', t('de_interlinea', 'Interlinea'), g.lineH, 'MappAIDocEditor.interlineaFlash(#)', { interl: true, cambiato: PL.interlinea() != null });
         }
-        const T = PL.tipografia ? PL.tipografia(_kind) : null;
+        const T = _tipografiaEditor();
         if (!T) return '';
-        return _passoIcona('a-large-small', t('de_passo_corpo', 'Dimensione del testo'), T.corpo, 'MappAIDocEditor.tipoDoc(\'corpo\', #)', { cambiato: T.scelto.corpo }) +
-            _passoIcona('list-chevrons-up-down', t('de_interlinea', 'Interlinea'), T.interlinea, 'MappAIDocEditor.tipoDoc(\'interlinea\', #)', { interl: true, cambiato: T.scelto.interlinea });
+        const tip = _kind === 'quiz' ? _notaStampa() : '';
+        return _passoIcona('a-large-small', t('de_passo_corpo', 'Dimensione del testo'), T.corpo, 'MappAIDocEditor.tipoDoc(\'corpo\', #)', { cambiato: T.scelto.corpo, tip }) +
+            _passoIcona('list-chevrons-up-down', t('de_interlinea', 'Interlinea'), T.interlinea, 'MappAIDocEditor.tipoDoc(\'interlinea\', #)', { interl: true, cambiato: T.scelto.interlinea, tip });
+    }
+    function _campoTipografiaNodi(tipoComune, counts) {
+        return tipoComune === 'card' ? 'desc' : tipoComune === 'keywords' ? 'kw' : tipoComune ? null :
+            (counts.card || counts.keywords) ? (counts.card >= counts.keywords ? 'desc' : 'kw') : null;
+    }
+    function _passiNodi() {
+        const NSC = NS();
+        const canContent = NSC.allowsContent(_sheet.fmt);
+        const motivoFormato = t('de_ns_only_title', 'Con il formato 3 × 4 nella card entra solo il titolo.');
+        const counts = NSC.countsByLayout(_sheet.cards), g = _nsPx(_sheet.fmt).g;
+        const tipoComune = ['title', 'summary', 'keywords', 'card'].find(v => counts[v] === _sheet.cards.length);
+        const campo = canContent ? _campoTipografiaNodi(tipoComune, counts) : null;
+        const scelti = NSC.corpi?.()[_sheet.fmt] || {};
+        return (NSC.setCorpi ? _passoIcona('a-large-small',
+            campo === 'kw' ? t('de_passo_corpo_kw', 'Dimensione delle parole chiave') : t('de_passo_corpo_desc', 'Dimensione delle descrizioni'),
+            campo === 'kw' ? g.kwPt : g.descPt, campo ? 'MappAIDocEditor.corpoNodi(\'' + campo + '\', #)' : '',
+            { cambiato: !!(campo && scelti[campo]), tip: !canContent ? motivoFormato :
+                campo ? '' : t('de_passo_niente', 'NIENTE e SPAZIO VUOTO non hanno testo da regolare') }) : '') +
+            (NSC.setInterlinea ? _passoIcona('list-chevrons-up-down', t('de_interlinea_desc', 'Interlinea delle descrizioni'),
+                NSC.interlinea() || NSC.DESC_LINE_K, campo === 'desc' ? 'MappAIDocEditor.interlineaNodi(#)' : '',
+                { interl: true, cambiato: canContent && NSC.interlinea() != null, tip: !canContent ? motivoFormato :
+                    campo === 'desc' ? '' : t('de_passo_solo_desc', 'L\'interlinea vale per le descrizioni') }) : '');
     }
     /* quiz, domande aperte, sintesi, catena (allargamento 7): la scelta nel core della stampa, che i quattro fogli leggono */
     function tipoDoc(campo, d) {
         const PL = window.MappAIPrintLayout;
-        const T = (PL && PL.tipografia) ? PL.tipografia(_kind) : null;
+        const T = _tipografiaEditor();
         if (!T) return;
         if (d === 0) PL.setTipografia(_kind, campo, null);
         else PL.setTipografia(_kind, campo, campo === 'corpo' ? T.corpo + d : Math.round((T.interlinea + d / 10) * 10) / 10);
         render();
-    }
-    function _overTesto(nums) {
-        return nums.length ? t('de_set_over', 'Fuori soglia: {n}.').replace('{n}', nums.slice(0, 12).map(function (i) { return '#' + (i + 1); }).join(', ') + (nums.length > 12 ? '…' : '')) : '';
     }
     function _notaStampa() { return t('de_set_stampa', 'Dimensione e interlinea valgono per la stampa e il PDF.'); }
     function corpoFlash(d) {
@@ -3027,7 +3475,7 @@
     }
     function interlineaNodi(d) {
         const N = NS();
-        if (!N || !N.setInterlinea) return;
+        if (!N || !N.setInterlinea || !_sheet || !N.allowsContent(_sheet.fmt)) return;
         if (d === 0) N.setInterlinea(null); else N.setInterlinea((N.interlinea() || N.DESC_LINE_K) + d / 10);
         render();
     }
@@ -3050,6 +3498,7 @@
                alla soglia esce al corpo scelto (11, 13, 15, 16 pt) e oltre rimpicciolisce */
             let rifinito = true;
             try { rifinito = localStorage.getItem('mappai_fronte_retro_rifinito') !== '0'; } catch (e) { }
+            if (_flashA6) rifinito = true;   // 0133: «A6 piegata» non ha un retro di prima, come nel foglio
             const m = rifinito ? (G.safe || 0) : 0;
             const Gs = Object.assign({}, G, { cardW: G.cardW - 2 * m, cardH: G.cardH - 2 * m });
             const fronte = PL.charLimits(Gs, head, { split: 100 }), retro = PL.charLimits(Gs, head, { split: 0 });
@@ -3084,11 +3533,43 @@
         const c = _countOf(i);
         el.textContent = c.q + '/' + L.question + ' · ' + c.a + '/' + L.answer;
         el.setAttribute('title', t('de_count_tip', 'Caratteri della domanda e della risposta rispetto al massimo che entra nella carta stampata'));
-        /* il rosso dal calcolo del foglio (allargamento 19); tutti i contatori, perché la piega del pieghevole è del mazzo */
-        const colpa = _colpevoli(_flashFit());
-        host.querySelectorAll('.de-count[data-count]').forEach(function (e) {
-            e.className = 'de-count' + (colpa.indexOf(Number(e.getAttribute('data-count'))) >= 0 ? ' over' : '');
-        });
+    }
+
+    function _testoAvvisoFlash(limiti) {
+        const gruppi = new Map();
+        const numeri = new Intl.NumberFormat(document.documentElement.lang || 'it', { maximumFractionDigits: 2 });
+        for (const {i, campo, esito, corpo} of limiti) {
+            const testo = esito === 'riduzione'
+                ? t('de_fc_ridotta', 'Il testo entra intero nel PDF. Corpo della domanda: {pt} pt.').replace('{pt}', numeri.format(corpo))
+                : esito === 'omessa' ? t('de_fc_spiegazione_omessa', 'La spiegazione non entra ed è omessa nel PDF.')
+                : campo === 'question' ? t('de_fc_domanda_tagliata', 'La domanda viene troncata nel PDF a {pt} pt.').replace('{pt}', numeri.format(corpo))
+                : campo === 'answer' ? t('de_fc_risposta_tagliata', 'La risposta viene troncata nel PDF a {pt} pt.').replace('{pt}', numeri.format(corpo))
+                : t('de_fc_spiegazione_tagliata', 'La spiegazione viene troncata nel PDF a {pt} pt.').replace('{pt}', numeri.format(corpo));
+            if (!gruppi.has(testo)) gruppi.set(testo, []);
+            gruppi.get(testo).push(i);
+        }
+        return Array.from(gruppi, ([testo, indici]) => indici.map(i => '#' + (i + 1)).join(', ') + ' · ' + testo).join('\n');
+    }
+
+    let _flashAvvisoTimer, _flashAvvisoVersione = 0;
+    function _aggiornaAvvisoFlash(host) {
+        const avviso = host.querySelector('[data-flash-avviso]');
+        if (!avviso || typeof window.printFlashcardSheet !== 'function') return;
+        clearTimeout(_flashAvvisoTimer);
+        const versione = ++_flashAvvisoVersione;
+        _flashAvvisoTimer = setTimeout(async () => {
+            if (!avviso.isConnected) return;
+            try {
+                const {limiti = []} = await window.printFlashcardSheet(_flashOpzioni(null, {soloAnalisi: true}));
+                if (versione !== _flashAvvisoVersione || !avviso.isConnected) return;
+                const testo = _testoAvvisoFlash(limiti);
+                if (avviso.textContent !== testo) avviso.textContent = testo;
+                const oltre = new Set(limiti.map(l => l.i));
+                host.querySelectorAll('.de-count[data-count]').forEach(el => el.classList.toggle('over', oltre.has(Number(el.dataset.count))));
+            } catch (e) {
+                console.warn('[DocEditor] Misura delle Flashcard:', e);
+            }
+        }, 140);
     }
 
     // Il foglio: stessa gerarchia del PDF (header card, domanda, opzioni A/B/C).
@@ -3150,8 +3631,8 @@
                 esc(t('de_q_n', 'Domanda') + ' ' + (i + 1)) + '"' +
                 ' data-i="' + i + '" data-f="question" data-ph="' + esc(t('de_ph_q', 'Scrivi qui la domanda…')) + '">' + esc(it.question) + '</div>' +
                 '<div class="de-oq-meta">' +
-                '<span class="de-lbl">' + esc(t('de_oq_aree', 'Aree')) + '</span>' +
-                '<span class="de-areas">' + (chips || '<span class="de-oq-noaree">' + esc(t('de_oq_noaree', 'La mappa non dichiara macro-aree.')) + '</span>') + '</span>' +
+                (s?.extractionMode === 'materiali-chat' ? '' : '<span class="de-lbl">' + esc(t('de_oq_aree', 'Aree')) + '</span>' +
+                '<span class="de-areas">' + (chips || '<span class="de-oq-noaree">' + esc(t('de_oq_noaree', 'La mappa non dichiara macro-aree.')) + '</span>') + '</span>') +
                 '<span class="de-lbl de-oq-lbl-righe">' + esc(t('de_oq_righe', 'Righe')) + '</span>' +
                 '<input type="number" class="de-lines" min="' + DE().OPEN_LINES_MIN + '" max="' + DE().OPEN_LINES_MAX + '"' +
                 ' value="' + (it.lines || 4) + '" data-i="' + i + '" data-oq="lines"' +
@@ -3165,16 +3646,15 @@
         }).join('');
 
         const TO = (window.MappAIPrintLayout && window.MappAIPrintLayout.tipografia) ? window.MappAIPrintLayout.tipografia('openq') : null;
-        return '<div class="de-sheet quiz"' + (TO ? ' style="--de-tk:' + TO.k + ';--de-tlk:' + TO.lk + '"' : '') + '>' +
+        return '<div class="de-sheet quiz de-sheet-aperte"' + (TO ? ' style="--de-tk:' + TO.k + ';--de-tlk:' + TO.lk + '"' : '') + '>' +
             '<div class="de-sheet-head">' +
             '<div class="de-sheet-title" contenteditable="true" data-f="title" data-ph="' + esc(t('de_ph_title', 'Titolo del documento')) + '">' + esc(_doc.title) + '</div>' +
             '<div class="de-sheet-sub">' + esc((s && s.rootNodeLabel) || '') + ' · ' + esc(t('de_oq', 'Domande aperte')) + '</div>' +
+            _bancoChatButton() +
             _deChip() +
             '<div class="de-badge">' + _doc.items.length + ' ' + esc(t('de_questions', 'domande')) + '</div>' +
             '</div>' +
-            _impostazioni({ testo: _bloccoTesto(), vincoli: t('de_set_oq', 'Le tracce si stampano solo nella tua copia, in coda; le righe sono lo spazio per rispondere.') + ' ' + _notaStampa() }) +
-            items +
-            '<button type="button" class="de-addq" onclick="MappAIDocEditor.addQuestion()">+ ' + esc(t('de_add_q', 'domanda')) + '</button>' +
+            '<div class="de-items">' + items + '</div>' + _aggiungiDomanda(false) +
             '</div>';
     }
 
@@ -3190,13 +3670,15 @@
     function _flashFit() {
         const PL = window.MappAIPrintLayout, QP = window.MappAIQuizPrint;
         if (!PL || !PL.fitFlash || !_doc) return null;
-        const G = PL.flashGeom();
-        const head = (QP && QP.cardHeader) ? QP.cardHeader({ title: _doc.title || (_srcSet && _srcSet.title) || '' }, {}) : { root: '', theme: '' };
+        const opts = _flashOpzioni(null);
+        const G = PL.flashGeom(opts.fmt, undefined, window.MappAIFont?.metriche?.(opts.font));
+        const head = (QP && QP.cardHeader) ? QP.cardHeader({ title: opts.title }, {rootLabel: opts.mapName}) : { root: '', theme: '' };
         const pre = String((G.labels && G.labels.themePrefix) || '');
         const righeTesta = [String(head.root || ''), head.theme ? (pre ? pre + ' ' + head.theme : head.theme) : ''];
-        const senzaTagli = !!(PL.senzaTagliAttivo && PL.senzaTagliAttivo());
+        const senzaTagli = _senzaTagli();
         let rifinito = true;
         try { rifinito = localStorage.getItem('mappai_fronte_retro_rifinito') !== '0'; } catch (e) { }
+        if (_flashA6) rifinito = true;   // 0133: «A6 piegata» non ha un retro di prima, come nel foglio
         const due = !!_flashBack, SAFE = (due && rifinito) ? (G.safe || 0) : 0;
         const carte = _doc.items.map(function (it) {
             const ex = String(it.explanation || '');
@@ -3206,7 +3688,7 @@
         let fit = null;
         try {
             fit = PL.fitFlash(carte, G, { lines: righeTesta },
-                { policy: 'uniform', withExpl: true, duplex: due, retro: (due && rifinito) ? { safe: SAFE } : null, senzaTagli: senzaTagli });
+                { policy: 'uniform', withExpl: true, duplex: due, retro: (due && rifinito) ? { safe: SAFE, allineaTestata: true } : null, senzaTagli: senzaTagli });
         } catch (e) { fit = null; }
         return { PL: PL, G: G, righeTesta: righeTesta, rifinito: rifinito, due: due, SAFE: SAFE, fit: fit };
     }
@@ -3223,7 +3705,6 @@
         const F = _flashFit();
         if (!F) return '';
         const PL = F.PL, G = F.G, righeTesta = F.righeTesta, rifinito = F.rifinito, due = F.due, SAFE = F.SAFE, fit = F.fit;
-        const colpa = _colpevoli(F);
         const W = G.cardW, MM = PL.PT2MM;
         const c = function (mm) { return (mm / W * 100).toFixed(3) + 'cqw'; };
         const corpo = function (i) {
@@ -3235,7 +3716,7 @@
         };
         const testata = function (rientro) {
             const r = 'font-size:' + c(G.head * MM) + ';line-height:' + G.headLineH + ';';
-            return '<div class="de-fc-head" style="margin-bottom:' + c(G.card.headGap) + (rientro ? ';padding:0 ' + c(rientro) : '') + '">' +
+            return '<div class="de-fc-head" style="margin-bottom:' + c(G.card.headGap) + (rientro ? ';padding:' + c(rientro) + ' ' + c(rientro) + ' 0' : '') + '">' +
                 (righeTesta[0] ? '<div class="de-fc-root" style="' + r + 'color:' + G.colors.accent + '">' + esc(righeTesta[0]) + '</div>' : '') +
                 (righeTesta[1] ? '<div class="de-fc-theme" style="' + r + 'color:' + G.colors.muted + '">' + esc(righeTesta[1]) + '</div>' : '') + '</div>';
         };
@@ -3255,10 +3736,9 @@
         };
         const testaCarta = function (it, i) {
             const q = DE().plainText(it.question || '').length, a = DE().plainText(it.answer || '').length;
-            const over = LIM && colpa.indexOf(i) >= 0;
             return '<div class="de-item-h">' +
                 '<span class="de-qn">' + esc(t('de_card_n', 'Carta')) + ' ' + (i + 1) + '</span>' +
-                (LIM ? '<span class="de-count' + (over ? ' over' : '') + '" data-count="' + i + '" title="' +
+                (LIM ? '<span class="de-count" data-count="' + i + '" title="' +
                     esc(t('de_count_tip', 'Caratteri della domanda e della risposta rispetto al massimo che entra nella carta stampata')) + '">' +
                     q + '/' + LIM.question + ' · ' + a + '/' + LIM.answer + '</span>' : '') +
                 '<span class="de-item-tools">' +
@@ -3269,8 +3749,14 @@
                 '</span></div>';
         };
         /* la carta è il contenitore dei cqw: bordo e fondo stanno nella scatola di dentro, misurati sulla carta */
-        const carta = function (dentro, fondo) {
-            return '<div class="de-fc-carta" style="aspect-ratio:' + W + ' / ' + G.cardH + '"><div class="de-fc-corpo" style="' + bordo +
+        /* «A6 piegata» (0133): le due metà unite, il taglio solo sul bordo esterno della coppia e, fra le due, la piega */
+        const r = c(G.card.radius), piega = 'max(1px,' + c(PL.A6_PIEGA ? PL.A6_PIEGA.width : G.fold.width) + ') dashed ' + (PL.A6_PIEGA ? PL.A6_PIEGA.color : G.fold.color);
+        const bordoA6 = {
+            q: bordo + 'border-right:' + piega + ';border-radius:' + r + ' 0 0 ' + r + ';',
+            a: bordo + 'border-left-color:transparent;border-radius:0 ' + r + ' ' + r + ' 0;'
+        };
+        const carta = function (dentro, fondo, lato) {
+            return '<div class="de-fc-carta" style="aspect-ratio:' + W + ' / ' + G.cardH + '"><div class="de-fc-corpo" style="' + ((_flashA6 && lato) ? bordoA6[lato] : bordo) +
                 (fondo ? 'background:' + fondo + ';' : '') + '">' + dentro + '</div></div>';
         };
         const pad = function (top, extra) { return 'padding:' + c(top + extra) + ' ' + c(G.card.padX + extra) + ' ' + c(G.card.padBottom + extra) + ';'; };
@@ -3286,18 +3772,52 @@
             }
             return '<div class="de-fc-riga">' + testaCarta(it, i) +
                 '<div class="de-fc-coppia">' +
-                carta('<div class="de-fc-fronte de-fc-intera" style="' + pad(G.card.padTop, 0) + '">' + testata(0) + domanda(it, i, pc) + '</div>') +
+                carta('<div class="de-fc-fronte de-fc-intera" style="' + pad(G.card.padTop, 0) + '">' + testata(SAFE) + domanda(it, i, pc) + '</div>', '', 'q') +
                 carta('<div class="de-fc-retro de-fc-intera" style="' + pad(G.card.padTop, SAFE) + '">' +
-                    (rifinito ? testata(0) : '') + '<div class="de-fc-abox">' + risposta(it, i, pc) + '</div></div>', G.colors.back) +
+                    (rifinito ? testata(0) : '') + '<div class="de-fc-abox">' + risposta(it, i, pc) + '</div></div>', G.colors.back, 'a') +
                 '</div></div>';
         }).join('');
     }
-    /* 1 faccia (pieghevole) / 2 facce (fronte/retro) */
+    /* 1 faccia (pieghevole) / 2 facce (fronte/retro) / 'a6' (A6 piegata, 0133) */
     function setFacce(n) {
-        _flashBack = (n === 2);
-        try { localStorage.setItem('mappai_flash_facce', _flashBack ? '2' : '1'); } catch (e) { }
+        _flashBack = (n === 2 || n === 'a6');
+        _flashA6 = (n === 'a6');
+        try { localStorage.setItem('mappai_flash_facce', _facceVal()); } catch (e) { }
         _tipoMazzoCambiato();
         render();
+    }
+
+    function _aggiungiDomanda(isFlash) {
+        return '<button type="button" class="de-add" onclick="MappAIDocEditor.addQuestion()"><i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i> ' +
+            esc(isFlash ? t('de_add_card', 'Aggiungi una carta') : t('de_add_q', 'Aggiungi una domanda')) + '</button>';
+    }
+
+    function _descrizioneSoluzioniStampa(isPoll) {
+        return isPoll ? t('de_stampa_sondaggio_tip', 'Il sondaggio raccoglie preferenze. La chiave delle soluzioni si applica ai quiz.')
+            : t('de_stampa_soluzioni_tip', 'Seleziona per nascondere la chiave delle soluzioni in coda.');
+    }
+
+    function _aggiornaSoluzioniStampa(host) {
+        const controllo = host?.querySelector('[data-stampa-quiz="stampaNascondiSoluzioni"]');
+        if (!controllo) return;
+        const isPoll = DE().isPoll(_doc.items);
+        const descrizione = _descrizioneSoluzioniStampa(isPoll);
+        controllo.checked = isPoll || _doc.stampaNascondiSoluzioni !== false;
+        controllo.disabled = isPoll;
+        controllo.setAttribute('aria-description', descrizione);
+        controllo.parentElement.title = descrizione;
+    }
+
+    function _spunteStampaQuiz(isPoll) {
+        const spunta = (campo, nome, descrizione, disattiva = false) =>
+            '<label class="de-ns-check" title="' + esc(descrizione) + '"><input type="checkbox" data-stampa-quiz="' + campo +
+            '" aria-description="' + esc(descrizione) + '" onchange="MappAIDocEditor.setOpzioneStampaQuiz(this.dataset.stampaQuiz,this.checked)"' +
+            (disattiva || _doc[campo] !== false ? ' checked' : '') + (disattiva ? ' disabled' : '') + '> ' + esc(nome) + '</label>';
+        return '<div class="de-quiz-stampa" role="group" aria-labelledby="de-stampa-quiz-label">' +
+            '<span id="de-stampa-quiz-label" class="de-ns-lbl de-quiz-stampa-label">' + esc(t('de_print', 'Stampa')) + '</span>' +
+            spunta('stampaNascondiSoluzioni', t('de_stampa_soluzioni', 'Ometti soluzioni'), _descrizioneSoluzioniStampa(isPoll), isPoll) +
+            spunta('stampaNascondiRisposte', t('de_stampa_risposte', 'Ometti alternative'),
+                t('de_stampa_risposte_tip', 'Seleziona per nascondere le alternative sotto le domande.')) + '</div>';
     }
 
     function _quizSheet() {
@@ -3305,10 +3825,36 @@
         const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
         const isFlash = _kind === 'flashcards';
         const LIM = isFlash ? _flashLimits() : null;
+        const isPoll = !isFlash && DE().isPoll(_doc.items);
+        const conteggio = _doc.items.length;
+        const unita = isFlash ? t('de_cards', 'carte')
+            : isPoll && conteggio === 1 ? t('de_question', 'domanda') : t('de_questions', 'domande');
+        const facce = isFlash ? '<div class="de-sheet-settings de-ns-ctrl-row"><span class="de-ns-lbl">' +
+            esc(t('de_facce', 'Facce')) + '</span>' +
+            _menuScelta('de-fc-facce', t('de_facce', 'Facce'), [
+                ['1', t('de_facce_1', '1 faccia'), false, t('de_facce_1d', 'pieghevole')],
+                ['2', t('de_facce_2', '2 facce'), false, t('de_facce_2d', 'fronte e retro')],
+                ['a6', t('de_facce_3', 'A6 piegata'), false, t('de_facce_3d', 'domanda e risposta affiancate')]
+            ], String(_facceVal())) + '</div>' : '';
+        const mostraCartoncini = window.apriRaccoltaMateriale || _doc.items.some(DE().opzioniCartoncini);
+        const comandi = isFlash ? '' : '<div class="de-quiz-comandi">' +
+            (mostraCartoncini ? '<div class="de-cartoncini de-toolbar-controls"><label class="de-ns-check">' +
+                '<input type="checkbox" data-cartoncini-attivi onchange="MappAIDocEditor.setCartonciniAttivi(this.checked)"' +
+                (_doc.cartonciniAttivi !== false ? ' checked' : '') + '> ' + esc(t('de_cartoncini_materiale', 'Per cartoncini')) + '</label>' +
+                (window.apriRaccoltaMateriale ? '<button type="button" class="de-btn" data-apri-raccolta onclick="MappAIDocEditor.apriRaccolta()"' +
+                    (_doc.cartonciniAttivi === false ? ' hidden' : '') + '>' + esc(t('de_apri_raccolta', 'Apri raccolta risposte')) + '</button>' : '') + '</div>' : '') +
+            _spunteStampaQuiz(isPoll) + '</div>';
         /* quiz (allargamento 10: «i campi delle domande e delle risposte devono adattarsi alla dimensione del font»): il corpo
            e l'interlinea scelti scalano i campi; gli stili restano quelli di sempre */
         const TQ = (!isFlash && window.MappAIPrintLayout && window.MappAIPrintLayout.tipografia) ? window.MappAIPrintLayout.tipografia('quiz') : null;
         const items = isFlash ? _flashPreview(LIM) : _doc.items.map(function (it, i) {
+            const modo = DE().modalitaCartoncini(it);
+            const selettore = DE().opzioniCartoncini(it) ? (_nelLaboratorio() ? '' : '<label class="de-lbl">' + esc(t('qc_modalita', 'Modalità con cartoncini')) +
+                ' <select class="de-ns-sel" data-modo-cartoncini="' + i + '" onchange="MappAIDocEditor.setModalitaCartoncini(' + i + ',this.value)">' +
+                '<option value="quiz"' + (modo === 'quiz' ? ' selected' : '') + '>' + esc(t('qc_quiz', 'Quiz a risposta singola')) + '</option>' +
+                '<option value="sondaggio"' + (modo === 'sondaggio' ? ' selected' : '') + '>' + esc(t('qc_sondaggio', 'Sondaggio a scelta multipla')) + '</option></select></label>') +
+                '<span role="status" data-soluzione-cartoncini="' + i + '"' + (modo === 'quiz' && it.correctIndex < 0 ? '' : ' hidden') +
+                '> ' + esc(t('qc_indica_soluzione', 'Seleziona la lettera della risposta corretta.')) + '</span>' : '';
             const opts = (it.options || []).map(function (o, oi) {
                 const isCorrect = it.correctIndex === oi;
                 // La risposta corretta non è segnalata SOLO dal colore: la lettera
@@ -3317,11 +3863,11 @@
                     '<button type="button" class="de-letter" role="radio" aria-checked="' + (isCorrect ? 'true' : 'false') + '"' +
                     ' onclick="MappAIDocEditor.setCorrect(' + i + ',' + oi + ')" title="' +
                     esc(isCorrect ? t('de_is_correct', 'Risposta corretta') : t('de_mark_correct', 'Segna come risposta corretta')) + '">' +
-                    (isCorrect ? '✓' : letters[oi]) + '</button>' +
+                    (isCorrect ? '✓' : '') + (!isCorrect || _chatRef() ? letters[oi] : '') + '</button>' +
                     '<div class="de-opt-txt" contenteditable="true" role="textbox" aria-label="' +
                     esc(t('de_a11y_opt', 'Opzione') + ' ' + letters[oi] + ' — ' + t('de_q_n', 'Domanda') + ' ' + (i + 1)) + '"' +
                     ' data-i="' + i + '" data-f="option:' + oi + '" data-ph="' + esc(t('de_ph_opt', 'Testo dell\'opzione…')) + '">' + esc(o) + '</div>' +
-                    '<button type="button" class="de-x" onclick="MappAIDocEditor.delOption(' + i + ',' + oi + ')" title="' + esc(t('de_del_opt', 'Elimina opzione')) + '">×</button>' +
+                    (it.options.length <= 2 || (_chatRef() && _srcSet?.qr) ? '' : '<button type="button" class="de-x" onclick="MappAIDocEditor.delOption(' + i + ',' + oi + ')" title="' + esc(t('de_del_opt', 'Elimina opzione')) + '">×</button>') +
                     '</div>';
             }).join('');
             return '<div class="de-item">' +
@@ -3350,42 +3896,32 @@
                     '<div class="de-a" contenteditable="true" role="textbox" aria-label="' + esc(t('de_back_side', 'Retro') + ' — ' + t('de_card_n', 'Carta') + ' ' + (i + 1)) + '"' +
                     ' data-i="' + i + '" data-f="answer" data-ph="' + esc(t('de_ph_a', 'Risposta sul retro…')) + '">' + esc(it.answer) + '</div></div>'
                     : '<div class="de-opts">' + opts +
-                    '<button type="button" class="de-addopt" onclick="MappAIDocEditor.addOption(' + i + ')">+ ' + esc(t('de_add_opt', 'opzione')) + '</button></div>') +
+                    (it.options.length >= (_chatRef() ? 4 : 6) ? '' : '<button type="button" class="de-addopt" onclick="MappAIDocEditor.addOption(' + i + ')">+ ' + esc(t('de_add_opt', 'opzione')) + '</button>') + '</div>' + selettore) +
                 '<div class="de-expl-row"><span class="de-lbl">' + esc(t('de_expl', 'Spiegazione')) + '</span>' +
                 '<div class="de-expl" contenteditable="true" role="textbox" aria-label="' + esc(t('de_expl', 'Spiegazione') + ' — ' + (i + 1)) + '"' +
                 ' data-i="' + i + '" data-f="explanation" data-ph="' + esc(t('de_ph_e', 'Perché la risposta è questa (compare solo nelle soluzioni)…')) + '">' + esc(it.explanation) + '</div></div>' +
                 '</div>';
         }).join('');
 
-        return '<div class="de-sheet' + (isFlash ? ' flash' : ' quiz') + '"' + (TQ ? ' style="--de-tk:' + TQ.k + ';--de-tlk:' + TQ.lk + '"' : '') + '>' +
+        return '<div class="de-sheet' + (isFlash ? ' flash' + (_flashA6 ? ' a6' : '') : ' quiz' + (isPoll ? ' sondaggio' : '')) +
+            '"' + (TQ ? ' style="--de-tk:' + TQ.k + ';--de-tlk:' + TQ.lk + '"' : '') + '>' +
             '<div class="de-sheet-head">' +
-            '<div class="de-sheet-title" contenteditable="true" data-f="title" data-ph="' + esc(t('de_ph_title', 'Titolo del documento')) + '">' + esc(_doc.title) + '</div>' +
-            '<div class="de-sheet-sub">' + esc((s && s.rootNodeLabel) || '') + ' · ' + esc(isFlash ? t('de_flash', 'Flashcard') : t('de_quiz', 'Quiz')) + '</div>' +
+            (isFlash ? '' : '<div class="de-sheet-title" contenteditable="true" data-f="title" data-ph="' +
+                esc(t('de_ph_title', 'Titolo del documento')) + '">' + esc(_doc.title) + '</div>') +
+            '<div class="de-sheet-sub' + (isFlash ? '' : ' de-quiz-sub') + '">' + esc((s && s.rootNodeLabel) || '') +
+            (isPoll ? '' : ' · ' + esc(isFlash ? t('de_flash', 'Flashcard') : t('de_quiz', 'Quiz'))) + '</div>' +
+            _bancoChatButton() +
             (isFlash ? '' : _deChip()) +
-            '<div class="de-badge">' + _doc.items.length + ' ' + esc(isFlash ? t('de_cards', 'carte') : t('de_questions', 'domande')) + '</div>' +
+            '<div class="de-badge">' + conteggio + ' ' + esc(unita) + '</div>' + facce +
             '</div>' +
-            /* allargamento 9: il blocco delle impostazioni, con la regola corta sotto i passi */
-            _impostazioni({
-                righe: isFlash ? '<div class="de-ns-ctrl-row"><span class="de-ns-lbl">' + esc(t('de_facce', 'Facce')) + '</span>' +
-                    '<button type="button" class="de-ns-fmt' + (_flashBack ? '' : ' active') + '" onclick="MappAIDocEditor.setFacce(1)">' +
-                    esc(t('de_facce_1', '1 faccia')) + '<small>' + esc(t('de_facce_1d', 'pieghevole')) + '</small></button>' +
-                    '<button type="button" class="de-ns-fmt' + (_flashBack ? ' active' : '') + '" onclick="MappAIDocEditor.setFacce(2)">' +
-                    esc(t('de_facce_2', '2 facce')) + '<small>' + esc(t('de_facce_2d', 'fronte e retro')) + '</small></button></div>' : '',
-                testo: _bloccoTesto(),
-                vincoli: LIM
-                    ? (_senzaTagli()
-                        ? t('de_set_flash2', 'Per carta: domanda ~{q} caratteri, risposta ~{a}. Più lunga: esce più piccola; generata in automatico, non si stampa.')
-                        : t('de_set_flash', 'Per carta: domanda ~{q} caratteri, risposta ~{a}. Le più lunghe generate in automatico non si stampano.'))
-                        .replace('{q}', LIM.question).replace('{a}', LIM.answer)
-                    : _notaStampa(),
-                avviso: LIM ? _overTesto(_overCards().map(function (o) { return o.i; })) : ''
-            }) +
-            '<div class="de-sec-title">' + esc(isFlash ? t('de_cards_c', 'Carte') : t('de_questions_c', 'Domande')) + '</div>' +
+            comandi +
+            (isFlash ? (_barraMateriali() ? '' : _impostazioni({testo: _bloccoTesto()})) +
+                '<div class="de-warn de-flash-avviso" data-flash-avviso role="status" aria-atomic="true"></div>' : '') +
+            (_barraMateriali() ? '' : '<div class="de-sec-title">' + esc(isFlash ? t('de_cards_c', 'Carte') : t('de_questions_c', 'Domande')) + '</div>') +
             // Le carte/domande stanno in una griglia: a schermo largo vanno su due
             // colonne (solo la PREVIEW — la stampa resta a una colonna come prima).
             (isFlash ? '<div class="de-fc ' + (_flashBack ? 'due' : 'una') + '">' + items + '</div>' : '<div class="de-items">' + items + '</div>') +
-            '<button type="button" class="de-add" onclick="MappAIDocEditor.addQuestion()"><i data-lucide="plus" class="w-4 h-4"></i> ' +
-            esc(isFlash ? t('de_add_card', 'Aggiungi una carta') : t('de_add_q', 'Aggiungi una domanda')) + '</button>' +
+            _aggiungiDomanda(isFlash) +
             '</div>';
     }
 
@@ -3415,25 +3951,106 @@
         const c = _sheet.cards[i]; if (!c) return '';
         const L = NS().charLimits(_sheet.fmt, c.layout, c.label);
         let s = c.label.length + '/' + L.title;
-        if (c.layout === 'keywords') s += ' · ' + c.keywords.length + '/' + L.keywords + ' ' + t('de_ns_kw_short', 'parole');
+        if (c.layout === 'keywords') s += ' · ' + NS().filledKeywords(c.keywords).length + '/' + L.keywords + ' ' + t('de_ns_kw_short', 'parole');
         if (c.layout === 'card') s += ' · ' + c.desc.length + '/' + L.desc;
         return s;
     }
-    function _nsOver(i) {
-        const c = _sheet.cards[i];
-        return c ? NS().overFields(c, _sheet.fmt).length > 0 : false;
+    function _conMetricheNodi(calcola) {
+        const N = NS(), metriche = window.MappAIFont?.metriche?.(_fontCorrente());
+        if (!metriche || !N?.fontMetrics || !N.setFontMetrics) return calcola();
+        const prima = N.fontMetrics();
+        N.setFontMetrics(metriche);
+        try { return calcola(); }
+        finally { N.setFontMetrics(prima); }
     }
+
     /** Aggiorna badge e bordo di UNA card senza ri-renderizzare (il cursore resta dov'è). */
     function _paintNsCount(i) {
         const host = _host(); if (!host) return;
         const el = host.querySelector('.de-count[data-nscount="' + i + '"]');
-        const card = host.querySelector('.de-ns-card[data-card="' + i + '"]');
-        const over = _nsOver(i);
-        if (el) {
-            el.textContent = _nsCountText(i);
-            el.className = 'de-count' + (over ? ' over' : '');
+        if (el) el.textContent = _conMetricheNodi(() => _nsCountText(i));
+        _aggiornaLimitiNodi(host);
+    }
+
+    async function _analisiNodi(opts) {
+        if (window.jspdf?.jsPDF && typeof window.printAllNodeLabels === 'function') {
+            try {
+                const esito = await window.printAllNodeLabels({...opts, soloAnalisi: true});
+                if (Array.isArray(esito?.limiti)) return esito.limiti;
+            } catch (e) { console.warn('[DocEditor] Misura del Foglio dei nodi:', e); }
         }
-        if (card) card.classList.toggle('over', over);
+        return _conMetricheNodi(() => NS().overCards(opts.cards, opts.fmt).flatMap(({i, fields}) =>
+            fields.map(f => ({i, campo: {title: 'titolo', desc: 'descrizione', keywords: 'parole'}[f], esito: 'stima'}))));
+    }
+
+    function _testoLimitiNodi(limiti) {
+        const gruppi = new Map();
+        for (const {i, campo, esito, corpo} of limiti) {
+            let testo;
+            if (esito === 'stima') {
+                testo = {
+                    titolo: t('de_ns_avv_stima_titolo', 'Stima: titolo oltre la soglia della card. Accorcialo.'),
+                    descrizione: t('de_ns_avv_stima_desc', 'Stima: descrizione oltre la soglia della card. Accorciala o scegli card più grandi.'),
+                    parole: t('de_ns_avv_stima_kw', 'Stima: parole chiave oltre la soglia della card. Riducile o accorciale.')
+                }[campo];
+            } else if (campo === 'titolo') {
+                testo = esito === 'fuori'
+                    ? t('de_ns_avv_titolo_fuori', 'Il titolo può uscire dai bordi della card nel PDF. Accorcialo o scegli card più grandi.')
+                    : t('de_ns_avv_titolo_righe', 'Nel PDF restano le prime tre righe del titolo. Accorcialo.');
+            } else if (campo === 'descrizione') {
+                testo = esito === 'riduzione'
+                    ? t('de_ns_avv_desc_ridotta', 'La descrizione entra nel PDF a {pt} pt. Accorciala per mantenere il corpo scelto.')
+                    : corpo != null
+                        ? t('de_ns_avv_desc_ridotta_taglio', 'La descrizione viene ridotta a {pt} pt e troncata con puntini nel PDF. Accorciala o scegli card più grandi.')
+                        : t('de_ns_avv_desc_taglio', 'La descrizione viene troncata con puntini nel PDF. Accorciala o scegli card più grandi.');
+            } else {
+                testo = esito === 'riduzione'
+                    ? t('de_ns_avv_kw_ridotte', 'Le parole chiave entrano nel PDF a {pt} pt. Accorciale o riducine il numero per mantenere il corpo scelto.')
+                    : corpo != null
+                        ? t('de_ns_avv_kw_ridotte_omesse', 'Le parole chiave vengono ridotte a {pt} pt e le righe che non entrano sono omesse nel PDF. Accorciale o riducine il numero.')
+                        : t('de_ns_avv_kw_omesse', 'Le righe di parole chiave che non entrano sono omesse nel PDF. Accorciale o riducine il numero.');
+            }
+            if (corpo != null) testo = testo.replace('{pt}', new Intl.NumberFormat(document.documentElement.lang || 'it').format(corpo));
+            if (!gruppi.has(testo)) gruppi.set(testo, []);
+            gruppi.get(testo).push(i);
+        }
+        return Array.from(gruppi, ([testo, indici]) => indici.slice(0, 12).map(i => '#' + (i + 1)).join(', ') +
+            (indici.length > 12 ? '…' : '') + ' · ' + testo).join('\n');
+    }
+
+    let _nsLimitiTimer, _nsLimitiVersione = 0;
+    function _aggiornaLimitiNodi(host) {
+        const avviso = host.querySelector('[data-ns-avviso]');
+        if (!avviso) return;
+        clearTimeout(_nsLimitiTimer);
+        const versione = ++_nsLimitiVersione;
+        _nsLimitiTimer = setTimeout(async () => {
+            if (!avviso.isConnected) return;
+            const limiti = await _analisiNodi(_nsPrintOpts());
+            if (versione !== _nsLimitiVersione || !avviso.isConnected) return;
+            const testo = _testoLimitiNodi(limiti);
+            if (avviso.textContent !== testo) avviso.textContent = testo;
+            const oltre = new Set(limiti.map(l => l.i));
+            host.querySelectorAll('.de-ns-card').forEach(card => {
+                const over = oltre.has(Number(card.dataset.card));
+                card.classList.toggle('over', over);
+                card.querySelector('.de-count')?.classList.toggle('over', over);
+            });
+        }, 140);
+    }
+
+    function _menuScelta(id, nome, opzioni, scelto, valoreMisto, suggerimento) {
+        const etichetta = opzioni.find(([valore]) => valore === scelto)?.[1] ?? valoreMisto;
+        return '<button type="button" id="' + id + '" class="de-ns-fmt de-ns-menu-btn"' +
+            ' popovertarget="' + id + '-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="' + id + '-menu' +
+            '" aria-label="' + esc(nome + ' · ' + etichetta) + '" title="' + esc(suggerimento || etichetta) +
+            '"><span>' + esc(etichetta) + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+            '<div id="' + id + '-menu" class="mm-pdf-menu de-ns-menu-scelta" popover role="menu" aria-label="' + esc(nome) + '">' +
+            opzioni.map(([valore, testo, disattiva, dettaglio]) => '<button type="button" role="menuitemradio" tabindex="-1" data-valore="' +
+                esc(valore) + '" aria-checked="' + (valore === scelto) + '"' + (disattiva ? ' disabled' : '') + '>' + esc(testo) +
+                (dettaglio ? '<small>' + esc(dettaglio) + '</small>' : '') + '</button>').join('') +
+            '</div>';
     }
 
     function _nodeSheet() {
@@ -3443,91 +4060,46 @@
         const g = P.g;
         const canContent = NSC.allowsContent(_sheet.fmt);
         const counts = NSC.countsByLayout(_sheet.cards);
-        const over = NSC.overCards(_sheet.cards, _sheet.fmt);
         const maxLv = _maxLevel();
 
         // Selettore di profondità: le stesse scelte del modale storico.
-        let depthOpts = '<option value="all"' + (_sheet.depth === 'all' ? ' selected' : '') + '>' +
-            esc(t('de_ns_depth_all', 'Tutti i livelli')) + '</option>';
+        const tuttiLivelli = t('de_ns_depth_all', 'Tutti i livelli');
+        const depthOpts = [['all', tuttiLivelli]];
         for (let lv = 1; lv <= maxLv; lv++) {
-            depthOpts += '<option value="' + lv + '"' + (String(_sheet.depth) === String(lv) ? ' selected' : '') + '>' +
-                esc(t('de_ns_depth_upto', 'Fino al livello') + ' ' + lv) + '</option>';
+            depthOpts.push([String(lv), t('de_ns_depth_upto', 'Fino al livello') + ' ' + lv]);
         }
 
-        const fmtBtn = (v, label, sub) =>
-            '<button type="button" class="de-ns-fmt' + (_sheet.fmt === v ? ' active' : '') + '" onclick="MappAIDocEditor.nsSetFmt(\'' + v + '\')">' +
-            esc(label) + '<small>' + esc(sub) + '</small></button>';
-
-        /* IL TIPO DI CARD (0128, allargamento 6; Giacomo, 27/10: «modifica il testo 'A tutte le card' in 'Tipo di card:
-           TITOLO + [menu a tendina per opzioni]', i nomi delle opzioni sono 'SPAZIO VUOTO', 'PAROLE CHIAVE' e
-           'DESCRIZIONI'»; e «NIENTE» in cima, che rimette tutte le card al solo titolo). Il menu mostra il tipo
-           comune; con card di tipi diversi, «—». Col 3 × 4 resta solo NIENTE. */
-        const tipi = [['title', t('de_ns_o_title', 'NIENTE')], ['summary', t('de_ns_o_summary', 'SPAZIO VUOTO')],
-            ['keywords', t('de_ns_o_keywords', 'PAROLE CHIAVE')], ['card', t('de_ns_o_card', 'DESCRIZIONI')]];
+        const formati = [
+            ['3x4', '3 × 4', false, t('de_ns_fmt_12', '12 etichette per foglio')],
+            ['2x2', '2 × 2', false, t('de_ns_fmt_4', '4 etichette per foglio')],
+            ['2x1', '2 × 1', false, t('de_ns_fmt_2', '2 etichette per foglio')]
+        ];
+        const tipi = [['title', t('de_ns_o_title', 'Titolo')], ['summary', t('de_ns_o_summary', 'Spazio e linee')],
+            ['keywords', t('de_ns_o_keywords', 'Parole chiave')], ['card', t('de_ns_o_card', 'Descrizioni')]];
         const tipoComune = tipi.map(function (o) { return o[0]; }).filter(function (v) { return counts[v] === _sheet.cards.length; })[0] || '';
-        const tipoSel = '<select class="de-ns-sel" aria-label="' + esc(t('de_ns_tipo', 'Tipo di card')) + '" onchange="MappAIDocEditor.nsSetAll(this.value)"' +
-            (!canContent ? ' title="' + esc(t('de_ns_only_title', 'Con il formato 3 × 4 nella card entra solo il titolo.')) + '"' : '') + '>' +
-            (tipoComune ? '' : '<option value="" selected disabled hidden>' + esc(t('de_ns_o_misto', '—')) + '</option>') +
-            tipi.map(function (o) {
-                return '<option value="' + o[0] + '"' + (o[0] === tipoComune ? ' selected' : '') +
-                    (!canContent && o[0] !== 'title' ? ' disabled' : '') + '>' + esc(o[1]) + '</option>';
-            }).join('') + '</select>';
-
-        /* LA DIMENSIONE E L'INTERLINEA NEL RIQUADRO (0128, allargamento 7; Giacomo, 27/10: «Riorganizza le opzioni per la
-           dimensione dei caratteri e dell'interlinea in modo da farle stare nel riquadro principale»; «Fondi l'opzione per la
-           dimensione delle desc e delle keyword in modo che sia unica voce e che sia attiva sulla modalità applicata alla
-           selezione fatta nel menu a tendina»). Il passo della dimensione regola le descrizioni con DESCRIZIONI e le parole
-           chiave con PAROLE CHIAVE; con card di tipi diversi, quelle delle più numerose fra le due; NIENTE e SPAZIO VUOTO non
-           hanno testo da regolare. L'interlinea vale per le descrizioni (le parole chiave stanno una per riga). */
-        const campo = !canContent ? null
-            : tipoComune === 'card' ? 'desc' : tipoComune === 'keywords' ? 'kw'
-            : tipoComune ? null
-            : (counts.card || counts.keywords) ? (counts.card >= counts.keywords ? 'desc' : 'kw') : null;
-        const scelti = (NSC.corpi ? NSC.corpi()[_sheet.fmt] : null) || {};
-        const passi = (canContent && NSC.setCorpi
-            ? _passoIcona('a-large-small',
-                campo === 'kw' ? t('de_passo_corpo_kw', 'Dimensione delle parole chiave') : t('de_passo_corpo_desc', 'Dimensione delle descrizioni'),
-                campo === 'kw' ? g.kwPt : g.descPt,
-                campo ? 'MappAIDocEditor.corpoNodi(\'' + campo + '\', #)' : '',
-                { cambiato: !!(campo && scelti[campo]), tip: campo ? '' : t('de_passo_niente', 'NIENTE e SPAZIO VUOTO non hanno testo da regolare') })
-            : '') +
-            (canContent && NSC.setInterlinea
-                ? _passoIcona('list-chevrons-up-down', t('de_interlinea_desc', 'Interlinea delle descrizioni'),
-                    NSC.interlinea() || NSC.DESC_LINE_K,
-                    campo === 'desc' ? 'MappAIDocEditor.interlineaNodi(#)' : '',
-                    { interl: true, cambiato: NSC.interlinea() != null, tip: campo === 'desc' ? '' : t('de_passo_solo_desc', 'L\'interlinea vale per le descrizioni') })
-                : '');
+        const tipoSel = _menuScelta('de-ns-scelta-tipo', t('de_ns_tipo', 'Tipo di card'),
+            tipi.map(([valore, label]) => [valore, label, !canContent && valore !== 'title']),
+            tipoComune, t('de_ns_o_misto', '—'), !canContent ? t('de_ns_only_title', 'Con il formato 3 × 4 nella card entra solo il titolo.') : '');
+        const generaParole = canContent && tipoComune === 'keywords'
+            ? '<button type="button" class="de-ns-ai" onclick="MappAIDocEditor.nsKeywordsAI()" title="' +
+                esc(t('de_ns_ai_tip', 'Riempie le card «parole chiave» ancora vuote. Se le hanno già — le mette la mappa da sé — chiede se riscriverle con l\'AI, che ne ricava i concetti dalla descrizione.')) +
+                '"><i data-lucide="sparkles" aria-hidden="true"></i>' + esc(t('de_ns_ai', 'Genera parole chiave')) + '</button>'
+            : '';
 
         const ctrl =
-            '<div class="de-ns-ctrl-row">' +
-            '<span class="de-ns-lbl">' + esc(t('de_ns_fmt', 'Formato')) + '</span>' +
-            /* 0128, allargamento 6 (Giacomo, 27/10): «dal bottone 3x4 elimina il testo 'solo titolo'» */
-            fmtBtn('3x4', '3 × 4', t('de_ns_fmt_12', '12 per foglio')) +
-            fmtBtn('2x2', '2 × 2', t('de_ns_fmt_4', '4 per foglio')) +
-            fmtBtn('2x1', '2 × 1', t('de_ns_fmt_2', '2 per foglio')) +
-            '<span class="de-spacer"></span>' +
-            '<span class="de-ns-lbl">' + esc(t('de_ns_depth', 'Profondità')) + '</span>' +
-            '<select class="de-ns-sel" onchange="MappAIDocEditor.nsSetDepth(this.value)">' + depthOpts + '</select>' +
+            '<div class="de-sheet-settings de-ns-ctrl-row">' +
+            '<div class="de-ns-formati"><span class="de-ns-lbl">' + esc(t('de_ns_fmt', 'Formato')) + '</span>' +
+            _menuScelta('de-ns-scelta-formato', t('de_ns_fmt', 'Formato'), formati, _sheet.fmt) + '</div>' + tipoSel + generaParole +
+            _menuScelta('de-ns-scelta-profondita', t('de_ns_depth', 'Profondità'), depthOpts, String(_sheet.depth), tuttiLivelli) +
             '<label class="de-ns-check"><input type="checkbox"' + (_sheet.bg === 'grid' ? ' checked' : '') +
             ' onchange="MappAIDocEditor.nsSetBg(this.checked?\'grid\':\'none\')"> ' + esc(t('de_ns_grid', 'Quadretti 5 mm')) + '</label>' +
-            '</div>' +
-            '<div class="de-ns-ctrl-row">' +
-            '<span class="de-ns-lbl">' + esc(t('de_ns_tipo', 'Tipo di card')) + '</span>' +
-            '<span class="de-ns-tipo">' + esc(t('de_ns_tipo_titolo', 'TITOLO +')) + '</span>' + tipoSel +
-            '<span class="de-spacer"></span>' +
-            '<button type="button" class="de-ns-ai" onclick="MappAIDocEditor.nsKeywordsAI()" title="' +
-            esc(t('de_ns_ai_tip', 'Riempie le card «parole chiave» ancora vuote. Se le hanno già — le mette la mappa da sé — chiede se riscriverle con l\'AI, che ne ricava i concetti dalla descrizione.')) + '">' +
-            '<i data-lucide="sparkles" class="w-3.5 h-3.5"></i> ' + esc(t('de_ns_ai', 'Parole chiave con AI')) + '</button>' +
             '</div>';
 
         const cards = _sheet.cards.map(function (c, i) {
-            const L = NSC.charLimits(_sheet.fmt, c.layout, c.label);
-            const isOver = NSC.overFields(c, _sheet.fmt).length > 0;
-
             let body = '';
             if (c.layout === 'keywords') {
                 const kws = c.keywords.map(function (k, ki) {
-                    return '<div class="de-ns-kw' + (k.length > L.keyword ? ' over' : '') + '">' +
+                    return '<div class="de-ns-kw">' +
                         '<div class="de-ns-kw-t" contenteditable="true" role="textbox" aria-label="' +
                         esc(t('de_ns_a11y_kw', 'Parola chiave') + ' ' + (ki + 1) + ' — ' + t('de_ns_a11y_card', 'Card') + ' ' + (i + 1)) + '"' +
                         ' data-i="' + i + '" data-ns="kw:' + ki + '" data-ph="' + esc(t('de_ns_ph_kw', 'parola chiave…')) + '"' +
@@ -3560,24 +4132,23 @@
             // Menu «+»: dà alla card un contenuto sotto il titolo (o glielo toglie).
             const menu = (_nsMenu === i)
                 ? '<div class="de-ns-menu">' +
-                ['summary', 'keywords', 'card'].map(function (lay) {
-                    const lbl = { summary: t('de_ns_l_summary', 'Titolo + spazio'), keywords: t('de_ns_l_keywords', 'Titolo + parole chiave'), card: t('de_ns_l_card', 'Titolo + descrizione') }[lay];
-                    const sub = { summary: t('de_ns_l_summary_d', 'righe vuote da riempire a mano'), keywords: t('de_ns_l_keywords_d', 'fino a 7 parole, una per riga'), card: t('de_ns_l_card_d', 'il testo della scheda, giustificato') }[lay];
-                    return '<button type="button" class="de-ns-mi' + (c.layout === lay ? ' active' : '') + '" onclick="MappAIDocEditor.nsSetLayout(' + i + ',\'' + lay + '\')">' +
+                tipi.filter(([lay]) => lay !== 'title' || c.layout !== 'title').map(function ([lay, lbl]) {
+                    const sub = { title: t('de_ns_l_title_d', 'il titolo torna al centro della card'),
+                        summary: t('de_ns_l_summary_d', 'righe vuote da riempire a mano'),
+                        keywords: t('de_ns_l_keywords_d', 'fino a 7 parole, una per riga'),
+                        card: t('de_ns_l_card_d', 'il testo della scheda, allineato a sinistra') }[lay];
+                    return '<button type="button" class="de-ns-mi' + (c.layout === lay ? ' active' : '') +
+                        (lay === 'title' ? ' de-ns-mi-off' : '') + '" onclick="MappAIDocEditor.nsSetLayout(' + i + ',\'' + lay + '\')">' +
                         '<b>' + esc(lbl) + '</b><small>' + esc(sub) + '</small></button>';
                 }).join('') +
-                (c.layout !== 'title'
-                    ? '<button type="button" class="de-ns-mi de-ns-mi-off" onclick="MappAIDocEditor.nsSetLayout(' + i + ',\'title\')">' +
-                    '<b>' + esc(t('de_ns_l_title', 'Solo titolo')) + '</b><small>' + esc(t('de_ns_l_title_d', 'il titolo torna al centro della card')) + '</small></button>'
-                    : '') +
                 '</div>'
                 : '';
 
-            return '<div class="de-ns-card lay-' + c.layout + (isOver ? ' over' : '') + '" data-card="' + i + '">' +
+            return '<div class="de-ns-card lay-' + c.layout + '" data-card="' + i + '">' +
                 '<div class="de-ns-head">' +
                 '<span class="de-ns-n">#' + (i + 1) + '</span>' +
-                '<span class="de-count' + (isOver ? ' over' : '') + '" data-nscount="' + i + '" title="' +
-                esc(t('de_ns_count_tip', 'Caratteri scritti rispetto a quelli che entrano davvero nella card stampata')) + '">' +
+                '<span class="de-count" data-nscount="' + i + '" title="' +
+                esc(t('de_ns_count_tip', 'Conteggi indicativi al corpo scelto. L’avviso usa l’impaginazione del PDF.')) + '">' +
                 esc(_nsCountText(i)) + '</span>' +
                 '<span class="de-ns-tools">' +
                 '<button type="button" class="de-t" onclick="MappAIDocEditor.nsMove(' + i + ',-1)" title="' + esc(t('de_up', 'Sposta su')) + '"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>' +
@@ -3607,36 +4178,14 @@
         }).join('');
 
         const nPages = NSC.pages(_sheet.cards.length, _sheet.fmt);
-        const limNote = (function () {
-            /* 0128, allargamento 7 (Giacomo, 27/10: «Accorcia il testo della descrizione dei limiti tipografici determinati
-               dalla dimensione e dall'interlinea scelte»): solo quel che vale per il tipo di card del passo */
-            const lay = campo === 'desc' ? 'card' : campo === 'kw' ? 'keywords' : (canContent && tipoComune === 'summary' ? 'summary' : 'title');
-            const L = NSC.charLimits(_sheet.fmt, lay, '');
-            const frase = lay === 'card' ? t('de_ns_lim_card', 'Per card: titolo ~{t} caratteri, descrizione ~{d}.')
-                : lay === 'keywords' ? t('de_ns_lim_kw', 'Per card: titolo ~{t} caratteri, {k} parole chiave da ~{kc}.')
-                : t('de_ns_lim_title', 'Per card: titolo ~{t} caratteri.');
-            return frase.replace('{t}', L.title).replace('{d}', L.desc).replace('{k}', L.keywords).replace('{kc}', L.keyword || 0) + ' ' +
-                (_senzaTagli() ? t('de_ns_lim_oltre2', 'Più lunga: badge ambra, esce più piccola.') : t('de_ns_lim_oltre', 'Più lunga: badge ambra, esce tagliata.'));
-        })();
-
-        // La classe del formato serve al CSS: i fogli a poche card per pagina
-        // (2 × 2, 2 × 1) hanno un tetto di larghezza più basso, altrimenti a
-        // schermo intero due card sole diventano enormi.
         return '<div class="de-sheet ns fmt-' + esc(_sheet.fmt) + '">' +
             '<div class="de-sheet-head">' +
-            '<div class="de-sheet-title">' + esc(t('de_ns', 'Foglio dei nodi')) + '</div>' +
             '<div class="de-sheet-sub">' + esc((s && s.rootNodeLabel) || '') + ' · ' +
             esc(t('de_ns_sub', 'A4 orizzontale, card da ritagliare')) + '</div>' +
             '<div class="de-badge">' + _sheet.cards.length + ' ' + esc(t('de_ns_cards', 'card')) + ' · ' +
             nPages + ' ' + esc(nPages === 1 ? t('de_ns_page', 'pagina') : t('de_ns_pages', 'pagine')) + '</div>' +
-            '<div class="de-ns-mix">' +
-            esc(t('de_ns_l_title', 'Solo titolo')) + ' ' + counts.title + ' · ' +
-            esc(t('de_ns_l_summary', 'Titolo + spazio')) + ' ' + counts.summary + ' · ' +
-            esc(t('de_ns_l_keywords', 'Titolo + parole chiave')) + ' ' + counts.keywords + ' · ' +
-            esc(t('de_ns_l_card', 'Titolo + descrizione')) + ' ' + counts.card +
-            '</div>' +
-            '</div>' +
-            _impostazioni({ righe: ctrl, testo: passi, vincoli: limNote, avviso: _overTesto(over.map(function (o) { return o.i; })) }) +
+            ctrl + '</div>' +
+            '<div class="de-warn de-ns-avviso" data-ns-avviso role="status" aria-atomic="true"></div>' +
             '<div class="de-ns-grid" style="grid-template-columns:repeat(' + g.cols + ',1fr)">' + cards + '</div>' +
             ((_sheet.excluded && _sheet.excluded.length)
                 ? '<button type="button" class="de-add" onclick="MappAIDocEditor.nsRestoreAll()"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> ' +
@@ -3695,9 +4244,9 @@
                             ' aria-pressed="' + (r.family === f ? 'true' : 'false') + '"' +
                             ' onclick="MappAIDocEditor.ccFamily(' + si + ',' + ri + ',\'' + f + '\')"></button>';
                     }).join('') + '</span>' +
-                    '<span class="de-cc-tools">' +
                     '<button type="button" class="de-t de-cc-type" onclick="MappAIDocEditor.ccType(' + si + ',' + ri + ')" title="' +
                     esc(r.type === 'contrast' ? t('de_cc_to_cause', 'Trasformalo in causa → effetto') : t('de_cc_to_contrast', 'Trasformalo in contrasto ↔')) + '">' + arr + '</button>' +
+                    '<span class="de-cc-tools">' +
                     '<button type="button" class="de-t" onclick="MappAIDocEditor.ccMove(' + si + ',' + ri + ',-1)" title="' + esc(t('de_up', 'Sposta su')) + '"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>' +
                     '<button type="button" class="de-t" onclick="MappAIDocEditor.ccMove(' + si + ',' + ri + ',1)" title="' + esc(t('de_down', 'Sposta giù')) + '"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>' +
                     '<button type="button" class="de-t" onclick="MappAIDocEditor.ccAdd(' + si + ',' + ri + ')" title="' + esc(t('de_cc_add_here', 'Aggiungi un nesso qui sotto')) + '"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>' +
@@ -3714,7 +4263,9 @@
         }).join('');
 
         const n = CC().countRows(_cc);
-        return '<div class="de-sheet causal">' +
+        const tipo = window.MappAIPrintLayout?.tipografia?.('causal');
+        return '<div class="de-sheet causal" style="--de-cc-corpo:' + (tipo?.corpo ?? 12) + 'pt;--de-cc-interlinea:' +
+            (tipo?.interlinea ?? 1.7) + '">' +
             '<div class="de-sheet-head">' +
             '<div class="de-sheet-title">' + esc(t('cc_doc_title', 'Catena dei perché')) + '</div>' +
             '<div class="de-sheet-sub">' + esc(CCU().mapName()) + ' · ' +
@@ -3722,7 +4273,6 @@
             '<div class="de-badge">' + n + ' ' + esc(n === 1 ? t('de_cc_nexus', 'nesso') : t('de_cc_nexi', 'nessi')) + '</div>' +
             '<div class="de-cc-legend">' + legend + '</div>' +
             '</div>' +
-            _impostazioni({ testo: _bloccoTesto(), vincoli: t('de_set_cc', 'Nessi presi alla lettera: sistema i lati, cambia il connettivo, togli o aggiungi.') + ' ' + _notaStampa() }) +
             secs +
             '<div class="de-note">' + esc(t('de_cc_foot', 'La versione rivista vale per il documento stampabile, per le pagine in coda al foglio dei nodi e per il vault. La mappa non viene toccata.')) + '</div>' +
             '</div>';
@@ -3755,7 +4305,6 @@
                 // `data-ap-skip`: il lettore ad alta voce salta il materiale
                 // generato, qui come nel documento stampabile.
                 return '<div class="de-block de-b-raw">' +
-                    '<span class="de-b-tag de-b-tag-off">' + esc(t('de_tag_raw', 'Generato')) + '</span>' +
                     '<div class="de-b-locked" data-ap-skip>' + b.html + '</div>' +
                     '</div>';
             }
@@ -3765,19 +4314,14 @@
             // il foglio in un fiato, etichette comprese.
             const et = (b.tag === 'li') ? 'p' : b.tag;
             return '<div class="de-block de-b-' + b.tag + '">' +
-                // L'etichetta È il selettore del tipo: cliccandola si passa da
-                // TESTO a TITOLO, ELENCO, NOTA… Prima il tipo si poteva solo
-                // leggere e il «+» aggiungeva sempre e solo un paragrafo: metà
-                // dei tipi (nota compresa) era irraggiungibile dall'editor.
-                '<button type="button" class="de-b-tag' + (_bMenu === i ? ' active' : '') + '"' +
-                ' onclick="MappAIDocEditor.blockMenu(' + i + ')" aria-expanded="' + (_bMenu === i ? 'true' : 'false') +
-                '" title="' + esc(t('de_tag_tip', 'Cambia il tipo di questo blocco')) + '">' +
-                esc(TAGS[b.tag] || b.tag) + '</button>' +
                 (_bMenu === i ? tagMenu(i, 'set', b.tag) : '') +
                 (_bMenu === -100 - i ? tagMenu(i, 'add', null) : '') +
                 '<' + et + ' class="de-b-txt" contenteditable="true" role="textbox" aria-label="' + esc((TAGS[b.tag] || b.tag) + ' ' + (i + 1)) + '"' +
                 ' data-b="' + i + '" data-ph="' + esc(t('de_ph_b', 'Scrivi…')) + '">' + b.html + '</' + et + '>' +
                 '<span class="de-b-tools">' +
+                '<button type="button" class="de-t' + (_bMenu === i ? ' de-t-on' : '') + '" onclick="MappAIDocEditor.blockMenu(' + i +
+                ')" aria-expanded="' + (_bMenu === i) + '" aria-label="' + esc(t('de_tag_tip', 'Cambia il tipo di questo blocco')) +
+                '" title="' + esc(t('de_tag_tip', 'Cambia il tipo di questo blocco')) + '"><i data-lucide="list-tree" aria-hidden="true"></i></button>' +
                 '<button type="button" class="de-t" onclick="MappAIDocEditor.moveBlock(' + i + ',-1)" title="' + esc(t('de_up', 'Sposta su')) + '"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>' +
                 '<button type="button" class="de-t" onclick="MappAIDocEditor.moveBlock(' + i + ',1)" title="' + esc(t('de_down', 'Sposta giù')) + '"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>' +
                 '<button type="button" class="de-t' + (_bMenu === -100 - i ? ' de-t-on' : '') + '" onclick="MappAIDocEditor.blockAddMenu(' + i + ')" title="' + esc(t('de_add_b_tip', 'Aggiungi un blocco qui sotto: scegli il tipo')) + '"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>' +
@@ -3785,10 +4329,14 @@
                 '</span></div>';
         }).join('');
         const stale = DE().audioStale(_syn.base, _syn.blocks);
-        return '<div class="de-sheet synth">' +
+        const tipo = _tipografiaEditor();
+        return '<div class="de-sheet synth" style="--de-synth-corpo:' + (tipo?.corpo ?? 12) + 'pt;--de-synth-interlinea:' +
+            (tipo?.interlinea ?? 1.7) + '">' +
             '<div class="de-sheet-head">' +
-            '<div class="de-sheet-title">' + esc(_syn.data.branchLabel || t('de_synth', 'Sintesi')) + '</div>' +
+            '<div class="de-sheet-title"' + (_chatRef() ? ' contenteditable="true" data-chat-syn-title role="textbox" aria-label="' +
+                esc(t('rv_label', 'Titolo')) + '"' : '') + '>' + esc(_syn.data.branchLabel || t('de_synth', 'Sintesi')) + '</div>' +
             '<div class="de-sheet-sub">' + esc(_syn.data.mapName || '') + ' · ' + esc(t('de_synth', 'Sintesi')) + '</div>' +
+            _bancoChatButton() +
             _deChip() +
             // Lettura ad alta voce del testo IN EDITING: il chip legge i blocchi
             // qui sotto, non una copia. L'evidenziazione usa la CSS Custom
@@ -3824,10 +4372,146 @@
     }
 
     // ── binding ─────────────────────────────────────────────────────────────
+    function _legaMenuScelta(trigger, menu, applica) {
+        const doc = trigger.ownerDocument;
+        const vociAttive = () => Array.from(menu.querySelectorAll('button:not(:disabled)'));
+        let ingresso;
+        trigger.addEventListener('keydown', e => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            e.preventDefault();
+            const voci = vociAttive();
+            ingresso = e.key === 'ArrowUp' ? voci.at(-1) : voci[0];
+            if (menu.matches(':popover-open')) { ingresso?.focus(); ingresso = null; }
+            else trigger.click();
+        });
+        menu.addEventListener('beforetoggle', e => {
+            trigger.setAttribute('aria-expanded', String(e.newState === 'open'));
+        });
+        menu.addEventListener('toggle', e => {
+            if (e.newState !== 'open') return;
+            if (!menu.contains(doc.activeElement)) {
+                (ingresso || menu.querySelector('[aria-checked="true"]:enabled') || vociAttive()[0])?.focus();
+            }
+            ingresso = null;
+        });
+        menu.addEventListener('keydown', e => {
+            if (e.key === 'Escape' || e.key === 'Tab') {
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); }
+                menu.hidePopover();
+                trigger.focus({preventScroll: true});
+                return;
+            }
+            const voci = vociAttive(), i = voci.indexOf(doc.activeElement);
+            const prossima = { Home: voci[0], End: voci.at(-1),
+                ArrowDown: voci[(i + 1) % voci.length], ArrowUp: voci[(i - 1 + voci.length) % voci.length] };
+            if (!Object.hasOwn(prossima, e.key) || !prossima[e.key]) return;
+            e.preventDefault();
+            prossima[e.key].focus();
+        });
+        menu.addEventListener('click', e => {
+            const voce = e.target.closest('[data-valore]');
+            if (!voce || voce.disabled || trigger.disabled) return;
+            menu.hidePopover();
+            trigger.focus({preventScroll: true});
+            if (voce.getAttribute('aria-checked') !== 'true') applica(voce.dataset.valore);
+            if (!trigger.isConnected) doc.getElementById(trigger.id)?.focus({preventScroll: true});
+        });
+    }
+
+    // Il select conserva il valore e gli eventi di cambio usati da salvataggio, cronologia e stampa.
+    let prossimaScelta = 0;
+    function menuDaSelect(select, {id = 'de-font-menu-' + ++prossimaScelta, sede = select?.parentElement, descrivi, misura} = {}) {
+        if (!select) return;
+        const doc = select.ownerDocument;
+        const nascosto = select.hidden;
+        const nome = select.getAttribute('aria-label') || select.labels?.[0]?.textContent.trim() || '';
+        const voci = () => Array.from(select.options, o => descrivi
+            ? [o.value, ...descrivi(o), o.disabled] : [o.value, o.textContent, o.dataset.descrizione, o.disabled]);
+        const pezzo = doc.createElement('template');
+        function prepara() {
+            pezzo.innerHTML = _menuScelta(id, nome, voci().map(([valore, et, dettaglio, disattiva]) => [valore, et, disattiva, dettaglio]),
+                select.value, select.selectedOptions[0]?.textContent || nome);
+        }
+        prepara();
+        const [trigger, menu] = pezzo.content.children;
+        select.hidden = true;
+        select.after(trigger);
+        sede.append(menu);
+        function aggiorna() {
+            const scelta = select.selectedOptions[0];
+            const [etichetta, dettaglio] = scelta && descrivi ? descrivi(scelta) : [scelta?.textContent || nome];
+            trigger.firstElementChild.textContent = etichetta;
+            if (dettaglio) {
+                const tariffa = doc.createElement('small'); tariffa.textContent = dettaglio;
+                trigger.firstElementChild.append(' ', tariffa);
+            }
+            trigger.title = dettaglio ? etichetta + ' · ' + dettaglio : etichetta;
+            trigger.setAttribute('aria-label', nome + ' · ' + trigger.title);
+            trigger.disabled = select.disabled;
+            menu.querySelectorAll('[data-valore]').forEach(voce => {
+                voce.setAttribute('aria-checked', String(voce.dataset.valore === select.value));
+            });
+            if (trigger.disabled && menu.matches(':popover-open')) menu.hidePopover();
+        }
+        select.addEventListener('change', aggiorna);
+        _legaMenuScelta(trigger, menu, value => {
+            select.value = value;
+            select.dispatchEvent(new doc.defaultView.Event('change', {bubbles: true}));
+        });
+        aggiorna();
+        const dimensiona = () => { if (trigger.isConnected) misura?.(trigger, voci()); };
+        let osserva;
+        if (descrivi && doc.defaultView?.MutationObserver) {
+            osserva = new doc.defaultView.MutationObserver(() => {
+                const fuoco = menu.contains(doc.activeElement);
+                prepara();
+                menu.replaceChildren(...pezzo.content.lastElementChild.children);
+                aggiorna(); dimensiona();
+                if (fuoco && menu.matches(':popover-open')) (menu.querySelector('[aria-checked="true"]:enabled') || menu.querySelector('button:enabled'))?.focus();
+            });
+            osserva.observe(select, { childList: true, subtree: true, attributes: true, characterData: true });
+        }
+        if (misura) { dimensiona(); doc.fonts?.ready.then(dimensiona); }
+        return { trigger, aggiorna, stacca() {
+            osserva?.disconnect(); select.removeEventListener('change', aggiorna);
+            trigger.remove(); menu.remove(); select.hidden = nascosto;
+        } };
+    }
+
+    function _bindMenuFoglio(host) {
+        const applica = {
+            'de-ns-scelta-tipo': nsSetAll,
+            'de-ns-scelta-profondita': nsSetDepth,
+            'de-ns-scelta-formato': nsSetFmt,
+            'de-fc-facce': valore => setFacce(valore === 'a6' ? valore : Number(valore))
+        };
+        Object.entries(applica).forEach(([id, scegli]) => {
+            const trigger = host.querySelector('#' + id);
+            if (!trigger) return;
+            const menu = host.querySelector('#' + trigger.getAttribute('popovertarget'));
+            // Il menu vive fuori dal foglio per conservare la scala dei comandi anche con lo zoom delle card.
+            trigger.closest('.de-doc').append(menu);
+            _legaMenuScelta(trigger, menu, scegli);
+        });
+    }
+
     function _bind(host) {
+        // Quiz, aperte, carte a una/due facce e sintesi condividono i campi
+        // dell'editor. L'ID segue il campo anche quando cambia il suo ordine.
+        if (host.querySelector('#de-banco-slot')) {
+            const items = _syn?.blocks || _doc.items;
+            host.querySelectorAll('.de-sheet [data-f="question"],.de-sheet [data-b]').forEach(field => {
+                const row = field.closest('.de-item,.de-fc-cella,.de-fc-riga,.de-block');
+                const id = items[field.dataset.b ?? field.dataset.i]?.chatItemId;
+                if (row && id) row.dataset.deChatId = id;
+            });
+        }
         // Il picker colore è DENTRO l'HTML rigenerato: va riagganciato a ogni render.
         const col = host.querySelector('#de-color');
         if (col) col.addEventListener('change', function () { applyColor(col.value); });
+        const font = host.querySelector('.de-bar select.de-font');
+        if (font) menuDaSelect(font, {id: _kind === 'nodesheet' ? 'de-ns-scelta-font' : 'de-doc-font'});
+        if (_kind === 'nodesheet' || _kind === 'flashcards') _bindMenuFoglio(host);
 
         // Gli altri listener stanno sull'HOST, che `host.innerHTML = …` NON distrugge:
         // senza questa guardia ogni render ne aggiungerebbe una copia (un incolla
@@ -3836,12 +4520,51 @@
         // ELABORA ricrea #elab-doc-host a ogni suo render.
         if (host._deBound) return;
         host._deBound = true;
+        host.addEventListener('focusout', function (e) {
+            if (e.target.matches?.(_chatField)) _chatBookmark(host, e.target);
+        });
+        host.addEventListener('pointerdown', function (e) {
+            if (!e.target.closest?.('[data-banco-chat]')) return;
+            const field = document.activeElement;
+            if (field?.matches(_chatField)) _chatBookmark(host, field);
+            // Il click sul comando deve conservare anche una selezione all'indietro.
+            if (e.button === 0) e.preventDefault();
+        });
+        host.addEventListener('click', function (e) {
+            const btn = e.target.closest?.('[data-banco-chat]');
+            if (btn) {
+                if (_bancoSession) {
+                    if (btn.hasAttribute('aria-busy')) _bancoSession.cancel();
+                    else window.MappAIReview.closeChatMaterial();
+                    return;
+                }
+                const active = document.activeElement;
+                if (active?.matches(_chatField)) _chatBookmark(host, active);
+                const last = host._deChatBookmark;
+                const mark = last?.doc === (_syn || _doc) && (_syn?.blocks || _doc?.items || []).some(i => i.chatItemId === last.rowId) ? last : null;
+                openChatBanco(_chatRef(), mark?.rowId, mark).catch(err => toast(err.message, 'error'));
+            } else {
+                const row = e.target.closest?.('[data-de-chat-id]');
+                if (row && row.dataset.deChatId !== host._deChatBookmark?.rowId) {
+                    const field = row.querySelector(_chatField);
+                    if (field) _chatBookmark(host, field);
+                }
+                if (e.target.closest?.('.de-sheet-wrap button,.de-bar button,.de-bar select')) _leaveChatBanco();
+            }
+        }, true);
+        host.addEventListener('beforeinput', e => {
+            if (e.target.closest?.('.de-sheet-wrap')) _leaveChatBanco();
+        });
 
         // testo: si scrive nel modello mentre si digita, senza ri-renderizzare
         // (un re-render sposterebbe il cursore).
         host.addEventListener('input', function (e) {
             const el = e.target;
             if (!el || !el.hasAttribute) return;
+            if (_bancoSession && el.closest('.de-sheet-wrap')) _leaveChatBanco();
+            if (el.hasAttribute('data-chat-syn-title') && _syn) {
+                _syn.data.branchLabel = el.innerText.trim(); _dirty = true; _paintDirty(); return;
+            }
             if (el.hasAttribute('data-b')) {
                 _commitBlock(parseInt(el.getAttribute('data-b'), 10), el.innerHTML);
                 // Il testo sotto la lettura è cambiato: via i chunk (e stop, se
@@ -3867,7 +4590,10 @@
             _commitField(i, f, el.innerText.replace(/\n+/g, ' '));
             // il contatore caratteri segue la digitazione (senza re-render)
             if (f === 'question' || f === 'answer') _paintCount(i);
-            if (_kind === 'flashcards' && el.closest && el.closest('.de-fc')) _fcSporco = true;
+            if (_kind === 'flashcards' && el.closest?.('.de-fc')) {
+                _fcSporco = true;
+                _aggiornaAvvisoFlash(host);
+            }
         });
 
         /* 0128, allargamento 10: lasciando un campo di una carta cambiata, l'anteprima ricalcola i corpi come il foglio
@@ -3880,6 +4606,7 @@
             const dove = (rel && rel.getAttribute && rel.closest && rel.closest('.de-fc') && rel.hasAttribute('data-f'))
                 ? [rel.getAttribute('data-i'), rel.getAttribute('data-f')] : null;
             setTimeout(function () {
+                if (_bancoSession) return;
                 render();
                 if (!dove) return;
                 const h = _host();
@@ -3974,7 +4701,63 @@ ${_deCornice()}
 .de-empty-row { padding:14px 16px; font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); color:var(--mm-testo-3, #64748b); font-style:italic; }
 
 .de-doc { display:flex; flex-direction:column; height:100%; }
+.de-chat-doc { container:chat-editor / inline-size; min-width:0; }
+.de-chat-layout { display:flex; flex:1 1 0; min-height:0; min-width:0; }
+.de-chat-layout .de-sheet-wrap { min-width:0; }
+.de-chat-doc .de-sheet-head { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:12px; align-items:center; }
+.de-chat-doc .de-sheet-head > * { grid-column:1; justify-self:center; max-width:100%; }
+.de-chat-doc .de-sheet-head .de-sheet-title { min-width:0; overflow-wrap:anywhere; }
+.de-chat-doc .de-sheet-head .de-banco-trigger { grid-column:2; grid-row:1 / 3; }
+.de-banco-trigger[aria-expanded=true] { background:var(--mm-accent-soft,#eef2ff); color:var(--mm-accent,#4f46e5); }
+.de-chat-layout.de-banco-open { display:grid; grid-template-columns:minmax(0,1fr) clamp(19rem,34%,27rem); }
+#de-banco-slot { min-height:0; min-width:0; background:var(--mm-fondo,#fff); border-inline-start:1px solid var(--mm-bordo,#cbd5e1); overflow:auto; overscroll-behavior:contain; }
+.de-banco-panel { height:100%; min-height:0; display:flex; flex-direction:column; color:var(--mm-testo,#404040); font-size:var(--mm-fs-label,14px); line-height:1.55; overflow-wrap:anywhere; }
+.de-banco-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border-bottom:1px solid var(--mm-bordo,#cbd5e1); background:var(--mm-fondo,#fff); }
+.de-banco-head h2 { margin:0; font-size:var(--mm-fs-titolo,20px); font-weight:800; line-height:1.25; }
+.de-banco-head { flex:0 0 auto; }
+.de-banco-body { flex:1 1 auto; overflow:auto; overscroll-behavior:contain; padding:16px; }
+.de-banco-panel p, .de-banco-panel h3, .de-banco-panel figure { margin:0 0 10px; }
+.de-banco-panel h3 { font-size:var(--mm-fs-label,15px); font-weight:800; line-height:1.45; }
+.de-banco-origin, .de-banco-proof figcaption { font-size:var(--mm-ctl-fs,12px); color:var(--mm-testo-2,#475569); }
+.de-banco-nav { width:100%; max-width:100%; min-height:var(--mm-ctl-h,40px); margin-bottom:12px; padding:6px 9px; border:1px solid var(--mm-bordo,#cbd5e1); border-radius:var(--mm-r-btn,10px); font:inherit; color:inherit; background:var(--mm-fondo-sez,#f8fafc); }
+.de-banco-issue { padding-block:10px; }
+.de-banco-proof { padding:9px 12px; border-inline-start:3px solid var(--mm-accent,#4f46e5); background:var(--mm-fondo-sez,#f8fafc); }
+.de-banco-proof blockquote { margin:0 0 5px; white-space:pre-wrap; }
+.de-banco-actions { display:flex; flex-wrap:wrap; gap:var(--mm-btn-gap,8px); margin-block:12px; }
+.de-banco-actions .de-btn, .de-banco-head .de-btn { white-space:normal; line-height:1.25; }
+.de-banco-details { border-top:1px solid var(--mm-bordo,#cbd5e1); padding:8px 0; }
+.de-banco-details summary { cursor:pointer; color:var(--mm-testo-2,#475569); font-weight:700; }
+.de-banco-item-preview { display:none; }
+.de-banco-details[open] > summary { margin-bottom:8px; }
+.de-banco-source-text { max-height:18rem; overflow:auto; white-space:pre-wrap; padding:8px; background:var(--mm-fondo-sez,#f8fafc); }
+.de-banco-trigger:focus-visible, .de-banco-panel :focus-visible { outline:2px solid var(--mm-focus,#ea580c); outline-offset:2px; }
+.de-chat-doc .de-banco-active { box-shadow:inset 3px 0 var(--mm-accent,#4f46e5); }
+@container chat-editor (max-width:52rem) {
+    .de-chat-layout.de-banco-open { display:block; }
+    .de-chat-layout.de-banco-open .de-sheet-wrap { display:none; }
+    #de-banco-slot { height:100%; border-inline-start:0; }
+    .de-banco-item-preview { display:block; }
+}
 .de-bar { display:flex; align-items:center; gap:var(--mm-btn-gap, 8px); padding:8px 14px; background:#fff; border-bottom:1px solid var(--mm-bordo, #cbd5e1); flex:0 0 auto; flex-wrap:wrap; }
+.de-bar-tipografia, .de-bar-passi { display:flex; flex-wrap:wrap; align-items:center; gap:var(--mm-btn-gap, 8px); max-inline-size:100%; }
+.de-bar-tipografia > :is(.de-font, .de-ns-menu-btn) { flex:1 1 100px; min-inline-size:0; }
+.de-bar-passi { flex:none; }
+.de-tipografia-correzione, .de-tipografia-correzione .de-bar-passi { gap:var(--mm-toolbar-gap-affini, 7px); }
+.de-tipografia-correzione .de-bar-passi { flex:0 1 auto; }
+:is(.de-bar, .elab-fonte-comandi):has(> .de-tipografia-correzione) { gap:var(--mm-toolbar-gap-gruppi, 12px); }
+.de-correzione :is(.lettura-source-leggi,.lettura-source-campo,.elab-reading p,.elab-fig-tx,.elab-fig-pre,.elab-fig-righe,
+    input[type="text"][data-campo]:not([data-campo="titolo"]),textarea[data-campo]) {
+    font-size:calc(var(--de-correzione-corpo) * var(--lettura-src-zoom, 1));
+    line-height:var(--de-correzione-interlinea);
+}
+.de-correzione :is(.lettura-source-leggi,.lettura-source-campo,.elab-reading p,.elab-fig-tx,.elab-fig-pre,.elab-fig-righe,
+    input[type="text"][data-campo]:not([data-campo="titolo"]),textarea[data-campo]),
+.de-correzione :is(.lettura-source-leggi,.elab-reading p,.elab-fig-pre,.elab-fig-righe) * {
+    font-family:var(--de-correzione-font) !important;
+}
+.de-correzione :is(.lettura-source-testa > b,.elab-fig-h,input[data-campo="titolo"]) {
+    font-size:32px; font-weight:900; overflow-wrap:anywhere;
+}
 /* Dentro la CONSOLE la maniglia della colonna sta nell'angolo in alto a sinistra
    dell'area, proprio alla quota della barra. Misurato: copriva i primi 20px del
    titolo — le lettere «Ca» di «Catena…» — e il clic lì finiva alla maniglia.
@@ -3986,6 +4769,25 @@ ${_deCornice()}
    ⚠️ Niente apici inversi in questo commento: è dentro un template literal e
    il primo che capita chiude la stringa (quarta volta nel progetto). */
 .mm-console__area .de-bar { padding-left: calc(var(--mnc-man-size, 34px) + 12px); }
+html.mn-bento-app .mm-box--piena .mm-console__area .de-bar { padding-inline-start: 14px; }
+html.mn-bento-app #ec-file > .de-bar { gap: var(--mm-toolbar-gap-affini, 7px); }
+html.mn-bento-app #ec-file > .de-bar > [data-menu-pdf] { padding-inline: 10px; }
+html.mn-bento-app #elab-doc-host :is(.de-bar-tipografia, .de-bar-passi) {
+    gap: var(--mm-toolbar-gap-affini, 7px);
+}
+html.mn-bento-app #elab-doc-host .de-bar:has(> :is(.de-bar-tipografia, .de-zoom)) {
+    gap: var(--mm-toolbar-gap-gruppi, 12px);
+}
+html.mn-bento-app #elab-doc-host .de-zoom > .de-zlbl { padding-inline-start: 7px; }
+html.mn-bento-app #elab-doc-host .de-sheet-title { font-size: 32px; overflow-wrap: anywhere; }
+html.mn-bento-app #elab-doc-host .de-sheet-sub { font-size: calc(20px / var(--de-k, 1)); overflow-wrap: anywhere; }
+/* Come nel laboratorio, titolo sulla prima riga e dati del documento affiancati.
+   Le schede della chat conservano la colonna dedicata al Banco. */
+html.mn-bento-app #elab-doc-host .de-sheet-head:not(.de-chat-doc *) {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px;
+}
+html.mn-bento-app #elab-doc-host .de-sheet-head:not(.de-chat-doc *) .de-sheet-title { flex-basis:100%; }
+html.mn-bento-app #elab-doc-host .de-sheet-head:not(.de-chat-doc *) :is(.de-sheet-sub,.de-badge,.mm-dh__r) { margin:0; }
 /* Il titolo cede per primo: con i controlli a 40 la barra della sintesi (stile + Voce + HTML) a 1880 mandava
    «Esci» a capo. In una barra che va a capo il capo si decide PRIMA della compressione, quindi il titolo
    deve pesare poco nel conto della riga: base flessibile 0 (conta i suoi 120px minimi), poi cresce fino al
@@ -4014,47 +4816,77 @@ ${_deCornice()}
    ⚠️ Niente apici inversi qui dentro: questo CSS vive in un template literal. */
 .de-btn .de-exit-clean, .de-btn .de-exit-dirty { display:inline-flex; align-items:center; gap:6px; }
 .de-btn .de-exit-dirty { display:none; }
-/* Il gruppo stile e lo zoom sono CONTROLLI della barra (10a): alti --mm-ctl-h, raggio --mm-r-btn, fondo di
-   sezione col bordo; i tasti dentro stanno a 32 con lo stesso raggio e il corpo dei bottoni. */
-.de-style { display:inline-flex; align-items:center; gap:4px; height:var(--mm-ctl-h, 40px); padding:0 4px; background:var(--mm-fondo-sez, #f8fafc); border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); border-radius:var(--mm-r-btn, 10px); }
+/* Il fondo di sezione raggruppa i comandi di formattazione. */
+.de-style { display:inline-flex; align-items:center; gap:4px; height:var(--mm-ctl-h, 40px); padding:0 4px; background:var(--mm-toolbar-fondo, #f1f4f8); border:0; border-radius:var(--mm-r-btn, 10px); }
 .de-sbtn { width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border:0; background:transparent; color:var(--mm-testo-2, #475569); border-radius:var(--mm-r-btn, 10px); cursor:pointer; font-size:var(--mm-ctl-fs, 12px); font-weight:700; }
 .de-sbtn:hover { background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
 .de-sep { width:1px; height:var(--mm-icona, 20px); background:var(--mm-bordo, #cbd5e1); margin:0 3px; }
 .de-color { width:32px; height:32px; padding:0; border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); border-radius:var(--mm-r-btn, 10px); background:none; cursor:pointer; }
 .de-slots { display:inline-flex; gap:3px; }
 .de-slot { width:16px; height:16px; border-radius:4px; border:1px solid rgba(15,23,42,.18); cursor:pointer; padding:0; }
-.de-slot:hover { transform:scale(1.15); }
 
 /* Dimensione dell'anteprima: − 100% + . Sta a destra, staccata dalle azioni del
    documento (salva/stampa): non è una modifica al documento, è come lo si guarda. */
-.de-zoom { display:inline-flex; align-items:center; gap:2px; height:var(--mm-ctl-h, 40px); padding:0 4px; margin-right:0;
-           background:var(--mm-fondo-sez, #f8fafc); border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); border-radius:var(--mm-r-btn, 10px); }
-.de-zoom.changed { border-color:#a5b4fc; background:var(--mm-accent-soft, #eef2ff); }
-/* il bottone doppio annulla/rifai (12/10, lotto 10-editor): stessa cornice dello zoom, due icone 20 */
-.de-undo { display:inline-flex; align-items:center; gap:2px; height:var(--mm-ctl-h, 40px); padding:0 4px;
-           background:var(--mm-fondo-sez, #f8fafc); border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); border-radius:var(--mm-r-btn, 10px); }
+.de-zoom, .de-undo { display:inline-flex; align-items:center; gap:2px; height:var(--mm-ctl-h, 40px); padding:0 5px; margin-right:0;
+           background:var(--mm-toolbar-fondo, #f1f4f8); border:0; border-radius:var(--mm-r-btn, 10px); }
 .de-undo .de-zbtn svg { width:var(--mm-icona, 20px); height:var(--mm-icona, 20px); }
+.de-zbtn, .de-zlbl { border:0; background:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-testo-2, #475569); border-radius:var(--mm-r-btn, 10px); cursor:pointer; }
 .de-zbtn { width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center;
-           border:0; background:transparent; color:var(--mm-testo-2, #475569); border-radius:var(--mm-r-btn, 10px); cursor:pointer;
            font-size:var(--mm-ctl-fs, 12px); font-weight:700; line-height:1; }
-.de-zbtn:hover { background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
-.de-zlbl { min-width:44px; border:0; background:transparent; color:var(--mm-testo-3, #64748b); cursor:pointer;
-           font-size:var(--mm-ctl-fs, 12px); font-weight:700; }
+.de-zlbl { min-width:44px; font-size:var(--mm-ctl-fs, 12px); font-weight:700; }
+.de-zbtn:hover:enabled, .de-zlbl:hover:enabled { background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
 .de-zoom.changed .de-zlbl { color:var(--mm-accent, #4f46e5); }
 .de-zbtn:focus-visible, .de-zlbl:focus-visible { outline:2px solid var(--mm-focus, #ea580c); outline-offset:2px; }
+.de-misura { display:inline-flex; flex:none; align-items:center; gap:3px; color:var(--mm-testo-2,#475569); }
+.de-misura:not(.de-passo-testo) { padding-inline:9px 5px; }
+.de-misura:is(.de-zoom,.de-passo) > svg { inline-size:calc(17px / var(--de-k, 1)); block-size:calc(17px / var(--de-k, 1)); margin:0; flex:none; }
+.de-misura > .de-zlbl { box-sizing:border-box; flex:none; inline-size:calc(52px / var(--de-k, 1)); min-inline-size:0;
+    padding-inline:0; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.de-zoom:not(.de-misura) > .de-zlbl { flex:none; inline-size:52px; font-variant-numeric:tabular-nums; }
+.de-misura-frecce button:disabled { opacity:.45; cursor:default; }
+.de-misura-frecce { display:grid; }
+.de-misura .de-misura-frecce .de-zbtn { position:relative; inline-size:calc(26px / var(--de-k, 1)); block-size:calc(20px / var(--de-k, 1)); }
+.de-misura-frecce svg { position:absolute; inline-size:calc(13px / var(--de-k, 1)); block-size:calc(13px / var(--de-k, 1)); pointer-events:none; }
+/* Il 30% si applica al vuoto fra i tratti anche nei pannelli con pulsanti più alti. */
+.de-misura-frecce .de-zbtn:first-child svg { inset-block-start:calc(65% - 7.15px / var(--de-k, 1)); }
+.de-misura-frecce .de-zbtn:last-child svg { inset-block-end:calc(65% - 7.15px / var(--de-k, 1)); }
+/* Comandi della toolbar. Le classi degli stessi controlli nel corpo del foglio
+   mantengono la resa dei campi e dei riquadri in cui vivono. */
+:is(.de-bar,.de-toolbar-controls) :is(.de-btn:not(.de-primary), .de-sbtn, .de-zbtn, .de-zlbl, .de-sez > summary) {
+    border-width:0; padding-inline:0; justify-content:center;
+    background:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-testo-2, #475569);
+}
+.de-bar .de-btn[data-menu-pdf] { padding-block:7px; padding-inline:11px 5px; gap:7px 5px; }
+:is(.de-bar,.de-toolbar-controls) :is(.de-btn:not(.de-primary), .de-sez > summary) { min-inline-size:var(--mm-ctl-h, 40px); }
+:is(.de-bar,.de-toolbar-controls) :is(.de-btn:not(.de-primary), .de-sbtn, .de-zbtn, .de-zlbl, .de-sez > summary):hover:not(:disabled) {
+    background:var(--mm-toolbar-hover-fondo, #4f46e5); color:var(--mm-toolbar-hover-testo, #fff);
+    border:0; box-shadow:none;
+}
+:is(.de-bar,.de-toolbar-controls) :is(.de-btn:not(.de-primary), .de-sbtn)[aria-pressed="true"] {
+    background:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-accent, #4f46e5);
+    text-decoration:underline; text-underline-offset:.2em;
+}
+:is(.de-bar,.de-toolbar-controls) :is(.de-btn:not(.de-primary), .de-sbtn, .de-zbtn, .de-zlbl):active:enabled {
+    background:#e0e7ff; color:var(--mm-accent, #4f46e5);
+}
+:is(.de-bar,.de-toolbar-controls) :is(.de-btn:not(.de-primary), .de-sbtn, .de-zbtn, .de-zlbl, .de-sez > summary):focus-visible {
+    outline:2px solid var(--mm-focus, #ea580c); outline-offset:2px;
+}
+.de-bar .de-btn.de-btn--rosso:is(:hover:enabled, :focus-visible) { background:var(--mm-danger-soft, #fee2e2); color:var(--mm-danger, #dc2626); }
+.de-bar .de-zoom.changed .de-zlbl { color:var(--mm-accent, #4f46e5); }
 /* 0128, allargamento 7: il passo della dimensione e dell'interlinea nel riquadro del foglio, con la cornice dello zoom e
    alto come i comandi del riquadro (che stanno nel foglio ingrandito: le misure si dividono per --de-k) */
 .de-passo { --de-k:calc(var(--de-zoom, 1) * var(--de-user, 1)); display:inline-flex; align-items:center; gap:calc(2px / var(--de-k));
-            height:calc(var(--mm-ctl-h, 40px) / var(--de-k)); padding:0 calc(4px / var(--de-k)); color:var(--mm-testo-2, #475569);
-            background:var(--mm-fondo-sez, #f8fafc); border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); border-radius:calc(var(--mm-r-btn, 10px) / var(--de-k)); }
+            height:calc(var(--mm-ctl-h, 40px) / var(--de-k)); padding:0 calc(5px / var(--de-k)); color:var(--mm-testo-2, #475569);
+            background:var(--mm-toolbar-fondo, #f1f4f8); border:0; border-radius:calc(var(--mm-r-btn, 10px) / var(--de-k)); }
+.de-passo-testo { padding-inline:calc(10px / var(--de-k)); justify-content:center; }
+.de-misura.de-passo-testo { padding-inline:calc(12px / var(--de-k)) calc(8px / var(--de-k)); }
 .de-passo > svg { width:calc(var(--mm-icona, 20px) / var(--de-k)); height:calc(var(--mm-icona, 20px) / var(--de-k)); margin:0 calc(4px / var(--de-k)); flex:none; }
 .de-passo .de-zbtn { width:calc(32px / var(--de-k)); height:calc(32px / var(--de-k)); font-size:calc(var(--mm-ctl-fs, 12px) / var(--de-k)); border-radius:calc(var(--mm-r-btn, 10px) / var(--de-k)); }
 .de-passo .de-zlbl { min-width:calc(44px / var(--de-k)); font-size:calc(var(--mm-ctl-fs, 12px) / var(--de-k)); white-space:nowrap; }
-.de-passo.changed { border-color:#a5b4fc; background:var(--mm-accent-soft, #eef2ff); }
 .de-passo.changed .de-zlbl { color:var(--mm-accent, #4f46e5); }
 .de-passo.off { opacity:.45; }
 .de-passo.off button { cursor:not-allowed; }
-.de-passo.off .de-zbtn:hover { background:transparent; color:inherit; }
 /* 0128, allargamento 9: il blocco delle impostazioni — la riga corta dei vincoli e degli avvisi, sotto i passi */
 .de-set-info { font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); line-height:1.5; color:var(--mm-testo-2, #475569); margin-top:9px; padding-top:9px; border-top:1px solid #f1f5f9; }
 .de-set-info.warn b { color:#7c2d12; }
@@ -4112,7 +4944,18 @@ ${_deCornice()}
 .de-sheet.flash .de-sheet-head { border-bottom-color:var(--mm-genere-flash, #059669); }
 .de-sheet-title { font-size:var(--de-fs-titolo, var(--mm-fs-titolo, 20px)); font-weight:900; color:var(--mm-testo, #404040); outline:none; }
 .de-sheet-sub { font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); color:#64748b; margin-top:4px; }
+.de-quiz-sub { font-size:calc(20px / var(--de-k, 1)); }
+.de-cartoncini [data-apri-raccolta][hidden] { display:none; }
+.de-cartoncini.de-toolbar-controls [data-apri-raccolta] { padding-inline:12px; }
 .de-badge { display:inline-block; margin-top:8px; background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); border-radius:999px; padding:2px 12px; font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); font-weight:bold; }
+.de-sheet.quiz .mm-dh__c { font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); }
+@media screen { .de-sheet .mm-dh__r .mm-dh__c--mat { font-size:calc(var(--mm-fs-testo,16px) / var(--de-k,1)); } }
+.de-quiz-comandi, .de-quiz-comandi > div { display:flex; flex-wrap:wrap; align-items:center; gap:var(--mm-btn-gap,8px); }
+.de-quiz-comandi { column-gap:var(--mm-gap,12px); margin-block-end:12px; }
+.de-quiz-comandi .de-ns-check { min-height:calc(var(--mm-ctl-h,40px) / var(--de-k,1)); }
+.de-quiz-comandi .de-ns-check, .de-quiz-comandi .de-ns-check:has(input:enabled):hover { background-color:transparent; }
+.de-quiz-stampa .de-quiz-stampa-label { text-transform:none; letter-spacing:normal; }
+.de-quiz-stampa .de-ns-check:has(input:disabled) { color:var(--mm-testo-3,#64748b); cursor:default; }
 .de-sheet.flash .de-badge { background:var(--mm-genere-flash-soft, #dcfce7); color:var(--mm-genere-flash, #059669); }
 .de-sec-title { font-size:var(--de-fs-parte, var(--mm-fs-testo, 16px)); font-weight:900; color:var(--mm-genere-quiz, #4f46e5); margin:20px 0 14px; padding-bottom:5px; border-bottom:2px solid var(--mm-bordo, #cbd5e1); }
 .de-sheet.flash .de-sec-title { color:var(--mm-genere-flash, #059669); }
@@ -4127,6 +4970,7 @@ ${_deCornice()}
 .de-fc.una { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:18px 10px; align-items:start; }
 .de-fc.due { display:flex; flex-direction:column; gap:22px; }
 .de-fc-coppia { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; align-items:start; }
+.de-sheet.a6 .de-fc-coppia { gap:0; }
 .de-fc-carta { container-type:inline-size; display:grid; }
 .de-fc-corpo { box-sizing:border-box; background:#fff; display:flex; flex-direction:column; overflow:clip; min-width:0; }
 .de-fc-fronte, .de-fc-retro { box-sizing:border-box; display:flex; flex-direction:column; }
@@ -4166,16 +5010,17 @@ ${_deCornice()}
    «stessa dimensione di bottone e icone dei bottoni della top bar»). Il foglio è ingrandito dal gradino e dallo
    zoom dell'utente: la misura si DIVIDE per quel fattore, così a schermo il bottone fa 40 e l'icona 20 a ogni
    gradino (nel foglio dei nodi, che non ha zoom, 40 e 20 pieni). */
-.de-t { --de-k:calc(var(--de-zoom, 1) * var(--de-user, 1)); width:calc(var(--mm-ctl-h, 40px) * .75 / var(--de-k)); height:calc(var(--mm-ctl-h, 40px) * .75 / var(--de-k)); display:inline-flex; align-items:center; justify-content:center; border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); background:var(--mm-fondo-sez, #f8fafc); color:var(--mm-testo-2, #475569); border-radius:calc(var(--mm-r-btn, 10px) / var(--de-k)); cursor:pointer; padding:0; }
+.de-t { --de-k:calc(var(--de-zoom, 1) * var(--de-user, 1)); width:calc(var(--mm-ctl-h, 40px) * .75 / var(--de-k)); height:calc(var(--mm-ctl-h, 40px) * .75 / var(--de-k)); display:inline-flex; align-items:center; justify-content:center; border:0; background:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-testo-2, #475569); border-radius:calc(var(--mm-r-btn, 10px) / var(--de-k)); cursor:pointer; padding:0; }
 .de-t svg { width:calc(var(--mm-icona, 20px) * .75 / var(--de-k)); height:calc(var(--mm-icona, 20px) * .75 / var(--de-k)); }
 /* 12/10 (lotto 10-editor): i bottoni sugli item (su/giù, aggiungi, elimina) ridotti del 25 % — 30 e icone 15 a zoom 1 */
-.de-t:hover { background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
-.de-t.de-del:hover { background:#fee2e2; color:#dc2626; border-color:#fecaca; }
+.de-t:hover:enabled { background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
+.de-t.de-del:hover:enabled { background:var(--mm-danger-soft, #fee2e2); color:var(--mm-danger, #dc2626); }
+.de-t:disabled { opacity:.45; cursor:default; }
 .de-q { font-size:calc(15px * var(--de-tk, 1)); font-weight:bold; color:var(--mm-testo, #404040); line-height:calc(1.55 * var(--de-tlk, 1)); margin-bottom:12px; outline:none; border-radius:6px; padding:2px 4px; }
 .de-opts { display:flex; flex-direction:column; gap:8px; }
 .de-opt { display:flex; align-items:flex-start; gap:10px; padding:8px 10px; border-radius:8px; background:#f8fafc; border:1px solid var(--mm-bordo, #cbd5e1); }
 .de-opt.correct { background:#f0fdf4; border-color:#86efac; }
-.de-letter { flex-shrink:0; width:24px; height:24px; border-radius:50%; background:#e2e8f0; color:#475569; font:bold 12px 'Space Mono',monospace; display:flex; align-items:center; justify-content:center; border:0; cursor:pointer; }
+.de-letter { flex-shrink:0; width:24px; height:24px; border-radius:50%; background:var(--mm-toolbar-fondo, #f1f4f8); color:#475569; font:bold 12px 'Space Mono',monospace; display:flex; align-items:center; justify-content:center; border:0; cursor:pointer; }
 .de-opt.correct .de-letter { background:var(--mm-ok, #059669); color:#fff; }
 .de-opt-txt { font-size:calc(13px * var(--de-tk, 1)); color:var(--mm-testo, #404040); line-height:calc(1.5 * var(--de-tlk, 1)); flex:1 1 auto; outline:none; padding:2px 4px; border-radius:5px; }
 .de-x { border:0; background:transparent; color:#64748b; font-size:15px; cursor:pointer; padding:0 4px; line-height:1; }
@@ -4205,7 +5050,7 @@ ${_deCornice()}
 .de-oq-lbl-righe { margin-left:8px; }
 .de-areas { display:inline-flex; gap:6px; flex-wrap:wrap; }
 .de-area { font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); font-weight:700; padding:3px 10px; border-radius:999px;
-  border:1px solid var(--mm-bordo, #cbd5e1); background:#f8fafc; color:#475569; cursor:pointer; }
+  border:1px solid var(--mm-bordo, #cbd5e1); background:var(--mm-toolbar-fondo, #f1f4f8); color:#475569; cursor:pointer; }
 .de-area:hover:not(:disabled) { border-color:#99f6e4; background:#f0fdfa; }
 .de-area.on { background:var(--mm-genere-aree, #0f766e); border-color:var(--mm-genere-aree, #0f766e); color:#fff; }
 /* spenta e non scegliibile: due aree ci sono già. Non si sostituisce a sorpresa. */
@@ -4264,18 +5109,10 @@ ${_deCornice()}
    uno zoom sopra quel calcolo scalerebbe due volte. Quindi le card continuano
    ad ALLARGARSI (è la carta che cresce), e alla scala unica si aggancia la
    sola TESTATA, che era rimasta minuscola accanto a card enormi. */
+/* Un tetto comune conserva la scala delle card verticali del formato 2 × 1. */
+.de-sheet-wrap:has(> .de-sheet.ns) { scrollbar-gutter:stable; }
+.de-sheet.ns { --de-max:1180px; }
 .de-sheet.ns .de-sheet-head { zoom:var(--de-lad); }
-@container (min-width:1120px) { .de-sheet.ns { --de-max:1180px; } }
-@container (min-width:1360px) { .de-sheet.ns { --de-max:1400px; } }
-@container (min-width:1700px) { .de-sheet.ns { --de-max:1660px; } }
-@container (min-width:2300px) { .de-sheet.ns { --de-max:1720px; } }
-/* Tetto per formato: con 2 card per riga oltre ~1400 la singola card diventa
-   sproporzionata rispetto al resto dell'interfaccia. Il 3 × 4 (3 colonne, card
-   piccole) può invece usare tutta la larghezza. */
-.de-sheet.ns.fmt-2x2 { --de-max:1400px; }
-/* 2 × 1: la card è verticale (138 × 180 mm). Tetto ancora più basso, se no una
-   sola card è più alta dello schermo. */
-.de-sheet.ns.fmt-2x1 { --de-max:1180px; }
 
 /* (La scala di Sintesi e Catena vive nel token --de-lad qui sopra: era il loro
    modo di crescere, ed è diventato lo standard di tutti i fogli di testo.) */
@@ -4290,11 +5127,11 @@ ${_deCornice()}
 .de-cc-sec-tag { font-size:var(--de-fs-sez, var(--mm-fs-sez, 12px)); font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--mm-testo-3, #64748b); }
 .de-cc-row { padding:7px 0; border-bottom:1px dashed var(--mm-bordo, #cbd5e1); }
 .de-cc-row:last-of-type { border-bottom:0; }
-.de-cc-line { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; line-height:1.7; font-size:11px; }
-.de-cc-side { flex:1 1 34%; min-width:120px; color:var(--mm-testo, #404040); outline:none; padding:2px 5px; border-radius:6px; }
+.de-cc-line { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; line-height:var(--de-cc-interlinea); font-size:var(--de-cc-corpo); }
+.de-cc-side { flex:1 1 34%; min-width:min(120px, 100%); overflow-wrap:anywhere; color:var(--mm-testo, #404040); outline:none; padding:2px 5px; border-radius:6px; }
 .de-cc-conn { display:inline-flex; align-items:baseline; gap:5px; border:1.5px solid; border-radius:9999px;
-              padding:1px 9px; font-size:11px; font-weight:700; white-space:nowrap; flex:0 0 auto; }
-.de-cc-conn-txt { outline:none; min-width:52px; display:inline-block; }
+              padding:1px 9px; font-size:inherit; font-weight:700; max-inline-size:100%; min-inline-size:0; }
+.de-cc-conn-txt { outline:none; min-width:min(52px, 100%); display:inline-block; overflow-wrap:anywhere; }
 .de-cc-arr { font-weight:700; }
 .de-cc-meta { display:flex; align-items:center; gap:8px; margin-top:3px; flex-wrap:wrap; }
 .de-cc-badge { font-size:var(--de-fs-sez, var(--mm-fs-sez, 12px)); color:var(--mm-testo-3, #64748b); text-transform:uppercase; letter-spacing:.05em; }
@@ -4314,48 +5151,14 @@ ${_deCornice()}
                 border-radius:8px; padding:4px 12px; font:700 11px 'Space Mono',monospace; cursor:pointer; }
 .de-cc-addrow:hover { border-color:#4f46e5; color:#4f46e5; background:#eef2ff; }
 
-/* Sintesi: le dimensioni del testo dipendono dal tipo di blocco, non dall'utente. */
 .de-sheet.synth .de-blocks { background:#fff; border-radius:var(--mm-r-box, 16px); padding:20px 24px; border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); }
-/* align-items:baseline — la targhetta si allinea alla PRIMA RIGA del blocco da
-   sola, qualunque siano i corpi in gioco. Con flex-start servivano quattro
-   scostamenti a mano (uno per tipo di blocco) da ricalibrare a ogni ritocco
-   tipografico: la linea di base non si ricalibra mai. */
 .de-block { position:relative; display:flex; align-items:baseline; gap:10px; padding:3px 0; }
-/* La colonna delle etichette: larga in CARATTERI (12ch ≥ «SOTTOTITOLO», che è
-   la più lunga), non in px — così regge qualunque corpo del testo senza andare
-   a capo e senza spingere la colonna del testo. Allineata a DESTRA, contro il
-   testo: l'occhio scende su un bordo solo. Il -10px la fa sporgere nel margine
-   del foglio: l'etichetta è un'indicazione di servizio, non parte del testo, e
-   la colonna del testo resta dov'era (la larghezza compensa lo spostamento). */
-/* L'etichetta NON è il documento: è la targhetta che dice che cos'è il blocco.
-   Quindi non segue l'ingrandimento del foglio — resta della stessa dimensione a
-   schermo a qualunque zoom, e la sua colonna con lei. Si ottiene dividendo il
-   corpo per lo zoom in vigore (il foglio poi lo rimoltiplica): 9px sullo schermo,
-   sempre. La larghezza, espressa in caratteri (ch), segue il corpo compensato:
-   anche la colonna resta ferma e i due bordi di allineamento non si separano
-   mentre il documento cresce.
-   Il padding-top invece NON si compensa: serve a mettere la targhetta sulla prima
-   riga del testo, e quella riga sta in px del foglio, non dello schermo.
-   (Longhand e non la scorciatoia «font»: con un calc() la barra prima
-   dell'interlinea diventa ambigua e la dichiarazione viene scartata.) */
-.de-b-tag { --de-zsum:calc(var(--de-zoom, 1) * var(--de-user, 1));
-            flex:0 0 15ch; box-sizing:border-box; min-width:0; white-space:nowrap;
-            margin-left:calc(-10px / var(--de-zsum)); padding:0 calc(10px / var(--de-zsum)) 0 0;
-            font-family:'Space Mono',monospace; font-weight:700; line-height:1.2;
-            font-size:calc(var(--mm-fs-sez, 12px) / var(--de-zsum));
-            text-align:right; text-transform:uppercase;
-            letter-spacing:.05em; color:var(--mm-testo-3, #64748b); background:transparent;
-            border:0; border-radius:6px; cursor:pointer; }
-.de-b-tag:hover, .de-b-tag.active { color:#4f46e5; background:#eef2ff; }
-/* Il blocco generato non cambia tipo: la sua etichetta è solo un'etichetta. */
-.de-b-tag-off { cursor:default; pointer-events:none; }
-.de-b-tag:focus-visible { outline:2px solid var(--mm-focus, #ea580c); outline-offset:2px; }
 /* Menu dei tipi di blocco (stessa forma di quello del foglio nodi). */
 .de-b-menu { position:absolute; left:0; top:26px; z-index:6; width:min(250px,90%);
              background:#fff; border:1px solid var(--mm-bordo, #cbd5e1); border-radius:10px;
              box-shadow:0 12px 28px rgba(15,23,42,.16); padding:4px; }
 .de-b-menu .de-ns-mi b { font-size:var(--de-fs-ctl, var(--mm-ctl-fs, 14px)); }
-.de-t.de-t-on { background:#eef2ff; color:#4f46e5; border-color:#a5b4fc; }
+.de-t.de-t-on { background:#eef2ff; color:#4f46e5; }
 /* margin:0 — il campo editabile ora è il tag vero (p/h3/h4/blockquote), che
    porterebbe i margini di default del browser. */
 .de-b-txt { flex:1 1 auto; outline:none; padding:3px 6px; border-radius:6px; min-height:1.2em; margin:0; }
@@ -4378,86 +5181,83 @@ ${_deCornice()}
 .de-tts-row .mai-tts-thumb { width:calc(14px / var(--de-k)); height:calc(14px / var(--de-k)); }
 .de-tts-row .mai-tts-time { font-size:calc(var(--mm-ctl-fs, 12px) / var(--de-k)); min-width:calc(34px / var(--de-k)); }
 .de-tts-row .mai-tts-sec { width:calc(22px / var(--de-k)); height:calc(22px / var(--de-k)); margin-right:calc(8px / var(--de-k)); }
-/* Lo spazio sopra un titolo sta sulla RIGA, non sul testo. Messo sul testo,
-   spingeva giù solo la colonna di destra: l'etichetta restava in cima (è l'altro
-   elemento della riga) e TITOLO/SOTTOTITOLO risultavano più alti del testo che
-   annunciano — 14px e 9px di scarto, misurati. Sulla riga scendono insieme, come
-   già accadeva a TESTO e a GENERATO, che margini sopra non ne hanno. */
 .de-block + .de-b-h3 { margin-top:12px; }
 .de-block + .de-b-h4 { margin-top:8px; }
-.de-b-h3 .de-b-txt { font-size:14px; font-weight:900; color:#4f46e5; margin:0 0 4px; }
-.de-b-h4 .de-b-txt { font-size:12px; font-weight:700; color:var(--mm-testo, #404040); margin:0 0 2px; }
-.de-b-p .de-b-txt { font-size:11px; line-height:1.7; color:var(--mm-testo, #404040); }
-.de-b-li .de-b-txt { font-size:11px; line-height:1.7; color:var(--mm-testo, #404040); margin-left:18px; list-style:disc; }
-.de-b-li .de-b-txt:before { content:'•'; color:var(--mm-testo-3, #64748b); margin-right:7px; }
-.de-b-blockquote .de-b-txt { font-size:11px; line-height:1.7; color:#475569; border-left:3px solid var(--mm-bordo, #cbd5e1); padding-left:10px; font-style:italic; }
+.de-b-txt { font-size:var(--de-synth-corpo, 12pt); line-height:var(--de-synth-interlinea, 1.7); }
+.de-b-h3 .de-b-txt { font-weight:900; color:var(--mm-accent); margin-block-end:4px; }
+.de-b-h4 .de-b-txt { font-weight:700; margin-block-end:2px; }
+.de-b-li .de-b-txt { margin-inline-start:18px; }
+.de-b-li .de-b-txt:before { content:'•'; color:var(--mm-testo-3, #64748b); margin-inline-end:7px; }
+.de-b-blockquote .de-b-txt { color:var(--mm-testo-2, #475569); border-inline-start:3px solid var(--mm-bordo, #cbd5e1); padding-inline-start:10px; font-style:italic; }
 .de-b-txt sup { color:#4f46e5; font-weight:bold; }
 /* blocchi generati (citazioni, catena dei perché): visibili, non editabili */
 .de-b-locked { flex:1 1 auto; font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); line-height:1.6; color:#64748b; background:#f8fafc; border:1px dashed var(--mm-bordo, #cbd5e1); border-radius:8px; padding:8px 10px; max-height:140px; overflow:auto; }
 .de-b-locked * { font-size:inherit !important; color:#64748b !important; }
-/* I quattro comandi del blocco erano in fila in alto a destra, SOPRA il testo:
-   156px stesi sulla prima riga (misurato: sconfinavano di 153px dentro il
-   riquadro). Ora stanno 2×2 in un CORRIDOIO riservato dentro il riquadro, che
-   il testo non usa: non coprono mai una parola.
-   Perché non fuori a destra: restano 72px e i comandi ne vogliono 156 — e a
-   zoom alto lo spazio si riduce ancora, perché il foglio si allarga fino al
-   bordo. Perché non nella colonna dell'etichetta a sinistra: quella resta
-   costante a schermo mentre i bottoni crescono con lo zoom, quindi prima o poi
-   non ci starebbero (provato: 220px contro 88 di colonna).
-   Il corridoio invece è espresso nelle stesse unità dei bottoni: cresce con
-   loro, e la misura non può divergere.
-   ⚠️ Niente apici inversi in questo commento: sta dentro un template literal e
-   lo chiuderebbero (quarta volta in questo progetto). */
-.de-b-txt { padding-right:58px; }
-.de-b-tools { position:absolute; right:2px; top:2px; width:52px;
-    display:grid; grid-template-columns:repeat(2,24px); gap:2px;
-    opacity:0; transition:opacity .12s; }
+/* I comandi occupano spazio proprio nella riga anche quando il foglio cambia zoom. */
+.de-b-txt { min-width:0; overflow-wrap:anywhere; }
+.de-b-tools { --de-k:calc(var(--de-zoom, 1) * var(--de-user, 1)); display:grid;
+    grid-template-columns:repeat(3,max-content); gap:calc(2px / var(--de-k)); flex:none; align-self:flex-start;
+    opacity:.45; transition:opacity .12s; }
+.de-chat-doc .de-b-tools { display:inline-flex; }
+@container (max-width:38rem) {
+    .de-chat-doc .de-b-tools { display:grid; grid-template-columns:repeat(2,max-content); }
+}
 .de-warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:10px; padding:9px 13px; font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); line-height:1.5; margin-bottom:14px; }
 .de-note { font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); color:#64748b; font-style:italic; margin-top:14px; text-align:center; }
 
 /* ── Foglio dei nodi: le card hanno le proporzioni della carta ────────────── */
 .de-sheet.ns .de-sheet-head { border-bottom-color:var(--mm-genere-foglio, #f97316); }
 .de-sheet.ns .de-badge { background:var(--mm-genere-foglio-soft, #fff7ed); color:var(--mm-genere-foglio-testo, #c2410c); }
-.de-ns-mix { font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); color:#64748b; margin-top:7px; }
-.de-ns-ctrl { background:#fff; border:1px solid var(--mm-bordo, #cbd5e1); border-radius:calc(var(--mm-r-box, 16px) - 4px); padding:10px 12px; margin-bottom:14px; }
+.de-ns-ctrl { background:var(--mm-toolbar-fondo, #f1f4f8); border:0; border-radius:calc(var(--mm-r-box, 16px) - 4px); padding:11px 13px; margin-bottom:14px; }
 .de-ns-ctrl-row { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
-.de-ns-ctrl-row + .de-ns-ctrl-row { margin-top:9px; padding-top:9px; border-top:1px solid #f1f5f9; }
+.de-ns-formati { display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-inline-size:0; }
+.de-ns-ctrl-row + .de-ns-ctrl-row { margin-top:9px; }
+.de-sheet-head > .de-sheet-settings { width:100%; margin-top:8px; justify-content:start; }
 .de-ns-lbl { font-size:var(--de-fs-sez, var(--mm-fs-sez, 12px)); font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--mm-testo-3, #64748b); }
 /* I bottoni del pannello del foglio dei nodi: lo standard della barra (10a). Se il pannello sta dentro un foglio
    ingrandito, la misura si divide per il fattore come per .de-t; fuori, il fattore vale 1. */
 .de-ns-fmt, .de-ns-ai { --de-k:calc(var(--de-zoom, 1) * var(--de-user, 1)); min-height:calc(var(--mm-ctl-h, 40px) / var(--de-k)); font-size:calc(var(--mm-ctl-fs, 12px) / var(--de-k)); border-radius:calc(var(--mm-r-btn, 10px) / var(--de-k)); }
-.de-ns-fmt { border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); background:var(--mm-fondo-sez, #f8fafc); color:var(--mm-testo-2, #475569); padding:0 10px; font-weight:800; cursor:pointer; text-align:left; }
+.de-ns-fmt, .de-ns-ai, .de-ns-sel, .de-ns-check { border:0; background-color:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-testo-2, #475569); }
+.de-ns-fmt { padding:0 10px; font-weight:800; cursor:pointer; text-align:left; }
 .de-ns-fmt small { display:block; font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); font-weight:400; color:var(--mm-testo-3, #64748b); margin-top:1px; }
-.de-ns-fmt.active { border-color:var(--mm-genere-foglio, #f97316); background:var(--mm-genere-foglio-soft, #fff7ed); color:var(--mm-genere-foglio-testo, #c2410c); }
-.de-ns-fmt.active small { color:var(--mm-genere-foglio-testo, #c2410c); }
-/* La tendina è il CAMPO del motore (10a; regola dei lotti 2 e 5): neutra senza bordo, al passaggio bianca col bordo. */
-.de-ns-sel { height:var(--mm-ctl-h, 40px); border:var(--mm-bordo-spessore, 1px) solid transparent; border-radius:var(--mm-r-campo, 10px); padding:0 2.25rem 0 12px; font-size:var(--mm-ctl-fs, 12px); font-weight:700; color:var(--mm-testo, #404040); background-color:var(--mm-neutro, #f1f4f8); cursor:pointer; }
-.de-ns-sel:hover { background-color:var(--mm-fondo, #fff); border-color:var(--mm-bordo, #cbd5e1); }
-.de-ns-tipo { font-size:var(--mm-ctl-fs, 12px); font-weight:700; color:var(--mm-testo, #404040); }
+:is(.de-ns-fmt,.de-ns-ai,.de-ns-sel):hover:enabled, .de-ns-check:has(input:enabled):hover { background-color:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
+.de-ns-fmt:is(.active,[aria-pressed="true"]) { background-color:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-genere-foglio-testo, #c2410c); text-decoration:underline; text-underline-offset:.2em; }
+.de-ns-fmt:is(.active,[aria-pressed="true"]) small { color:var(--mm-genere-foglio-testo, #c2410c); }
+:is(.de-ns-fmt,.de-ns-ai,.de-ns-sel):focus-visible, .de-ns-check:has(:focus-visible) { outline:2px solid var(--mm-focus, #ea580c); outline-offset:2px; }
+.de-ns-fmt.de-ns-menu-btn { display:inline-flex; align-items:center; gap:calc(5px / var(--de-k)); padding-inline:calc(8px / var(--de-k));
+                            font-size:calc(var(--mm-fs-testo, 16px) / var(--de-k)); font-weight:400;
+                            box-sizing:border-box; max-inline-size:min(100%, calc(128px / var(--de-k))); }
+.de-ns-menu-btn span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.de-ns-menu-btn svg { flex:none; width:calc(14px / var(--de-k)); height:calc(14px / var(--de-k)); }
+.de-ns-menu-btn[aria-expanded="true"] svg { transform:rotate(180deg); }
+.de-ns-menu-scelta small { display:block; color:var(--mm-testo-2, #475569); font-weight:400; }
+.de-ns-avviso, .de-flash-avviso { white-space:pre-line; }
+.de-ns-avviso:empty, .de-flash-avviso:empty { padding:0; border:0; margin:0; }
+.de-ns-menu-scelta button:disabled { opacity:.45; cursor:default; }
+.de-ns-sel { height:var(--mm-ctl-h, 40px); border-radius:var(--mm-r-campo, 10px); padding:0 2.25rem 0 12px; font-size:var(--mm-ctl-fs, 12px); font-weight:700; cursor:pointer; }
 /* La tendina del carattere larga quanto la voce SCELTA, non quanto la più lunga dell'elenco
    («Atkinson Hyperlegible»): misurato a 1470 nella console (0093, G), 239px → 225 col solo
    nome corto, e «Esci» restava a capo per 27px. */
 .de-font { field-sizing:content; }
 /* Il comando compatto delle sezioni della sintesi: le due spunte nella barra
    la mandavano a capo (misurato: 113px liberi contro 166 richiesti). */
-.de-sez { position:relative; flex:0 0 auto; }
-.de-sez > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; min-height:var(--mm-ctl-h, 40px); border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); background:var(--mm-fondo-sez, #f8fafc);
+.de-sez { anchor-scope:--de-sezioni; position:relative; flex:0 0 auto; }
+.de-sez > summary { anchor-name:--de-sezioni; list-style:none; cursor:pointer; display:inline-flex; align-items:center; min-height:var(--mm-ctl-h, 40px); border:0; background:var(--mm-toolbar-fondo, #f1f4f8);
                     color:var(--mm-testo-2, #475569); border-radius:var(--mm-r-btn, 10px); padding:0 12px; font-size:var(--mm-ctl-fs, 12px); font-weight:700;
                     white-space:nowrap; user-select:none; }
 .de-sez > summary::-webkit-details-marker { display:none; }
 .de-sez > summary:hover { background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
-.de-sez[data-spente] > summary { border-color:#fbbf24; background:#fffbeb; color:#92400e; }
-.de-sez[open] > summary { background:#eef2ff; color:#4338ca; }
-.de-sez-p { position:absolute; top:calc(100% + 6px); right:0; z-index:40; display:flex;
-            flex-direction:column; gap:8px; min-width:210px; padding:10px 12px; background:#fff;
-            border:1px solid var(--mm-bordo, #cbd5e1); border-radius:10px; box-shadow:0 12px 28px rgba(15,23,42,.16); }
-.de-sez-p .de-ns-check { white-space:nowrap; }
-.de-ns-check { display:inline-flex; align-items:center; gap:6px; font-size:var(--de-fs-ctl, var(--mm-ctl-fs, 14px)); font-weight:700; color:#475569; cursor:pointer; }
+.de-bar .de-sez[data-spente] > summary { background:var(--mm-toolbar-fondo, #f1f4f8); }
+.de-sez[data-spente] > summary b { color:#92400e; }
+.de-bar .de-sez[open] > summary { background:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-accent, #4f46e5); text-decoration:underline; text-underline-offset:.2em; }
+.de-sez-p { position-anchor:--de-sezioni; z-index:40; display:flex; flex-direction:column; }
+.de-sez-p .de-ns-check { white-space:normal; }
+.de-ns-check { display:inline-flex; align-items:center; gap:6px; border-radius:var(--mm-r-btn, 10px); padding-inline:6px; font-size:var(--de-fs-ctl, var(--mm-ctl-fs, 14px)); font-weight:700; cursor:pointer; }
+.de-ns-check:has(:checked) { color:var(--mm-accent, #4f46e5); }
 /* la casella come quelle del motore (.mm-opz input), ferma a ogni ingrandimento */
 .de-ns-check input { accent-color:var(--mm-accent, #4f46e5); width:calc(16px / var(--de-k, 1)); height:calc(16px / var(--de-k, 1)); margin:0; }
-.de-ns-ai { display:inline-flex; align-items:center; gap:var(--mm-btn-gap, 8px); border:var(--mm-bordo-spessore, 1px) solid var(--mm-bordo, #cbd5e1); background:var(--mm-fondo-sez, #f8fafc); color:var(--mm-testo-2, #475569); padding:0 12px; font-weight:700; cursor:pointer; }
+.de-ns-ai { display:inline-flex; align-items:center; gap:var(--mm-btn-gap, 8px); padding:0 12px; font-weight:700; cursor:pointer; }
 .de-ns-ai svg { width:calc(var(--mm-icona, 20px) / var(--de-k)); height:calc(var(--mm-icona, 20px) / var(--de-k)); }
-.de-ns-ai:hover { background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5); }
 .de-ns-grid { display:grid; gap:10px; }
 /* La card: proporzioni reali (aspect-ratio dalla geometria del foglio). */
 .de-ns-card { position:relative; background:#fff; border:1px dashed var(--mm-genere-foglio, #f97316); border-radius:calc(var(--mm-r-box, 16px) - 4px); display:flex; flex-direction:column; overflow:hidden; }
@@ -4466,7 +5266,7 @@ ${_deCornice()}
 .de-ns-n { font-size:var(--de-fs-label, var(--mm-fs-label, 13px)); font-weight:800; color:var(--mm-genere-foglio-testo, #c2410c); }
 .de-ns-tools { margin-left:auto; display:inline-flex; gap:2px; opacity:.45; transition:opacity .12s; }
 .de-ns-card:hover .de-ns-tools, .de-ns-card:focus-within .de-ns-tools { opacity:1; }
-.de-ns-plus.active { background:#eef2ff; color:#4f46e5; border-color:#a5b4fc; }
+.de-ns-plus.active { background:#eef2ff; color:#4f46e5; }
 /* box-sizing esplicito: l'aspect-ratio deve valere sul RIQUADRO della card
    (padding compreso), altrimenti le proporzioni a schermo non sono quelle
    della carta. container-type: la card è l'unità di misura di quel che contiene
@@ -4488,7 +5288,6 @@ ${_deCornice()}
 .de-ns-kws { flex:0 1 auto; display:flex; flex-direction:column; gap:2px; margin-top:5px; overflow:auto; }
 .de-ns-kw { display:flex; align-items:center; gap:4px; }
 .de-ns-kw-t { flex:1 1 auto; text-align:center; color:#5a5a5a; outline:none; border-radius:4px; padding:1px 3px; word-break:break-word; }
-.de-ns-kw.over .de-ns-kw-t { background:#ffedd5; color:#7c2d12; }
 .de-ns-addkw { align-self:center; margin-top:3px; border:1px dashed #cbd5e1; background:#fff; color:var(--mm-testo-3, #64748b); border-radius:7px; padding:2px 9px; font:700 10px 'Space Mono',monospace; cursor:pointer; }
 .de-ns-addkw:hover { border-color:#4f46e5; color:#4f46e5; }
 /* 0122, lotto 3 (Giacomo, «E»): a bandiera, niente più giustificazione (su Space Mono allargava gli
@@ -4527,7 +5326,9 @@ ${_deCornice()}
         /* l'editor ha davvero un documento aperto? La console lo chiede dopo un
            tentativo di apertura: se ha rinunciato, torna al suo segnaposto. */
         haDocumento: function () { return _view === 'doc'; },
-        reset: function () { _ultimoScritto = null; _ultimoSet = null; _view = 'list'; _doc = null; _syn = null; _sheet = null; _kind = null; _dirty = false; _nsMenu = -1; _bMenu = -1; },
+        reset: function () { _ultimoScritto = null; _ultimoSet = null; _leaveChatBanco(); _view = 'list'; _doc = null; _syn = null; _sheet = null; _kind = null; _dirty = false; _nsMenu = -1; _bMenu = -1; },
+        openChatBanco, hostBancoChat,
+        comandoMisura, aggiornaZoom, menuDaSelect, montaTipografiaCorrezione,
         hasUnsaved: function () { return _dirty; },
         // «Il documento aperto appartiene alla mappa che è aperta adesso?» — ELABORA
         // lo chiede all'entrata per non mostrare i documenti di un'altra mappa.
@@ -4538,6 +5339,7 @@ ${_deCornice()}
         kind: function () { return (_view === 'doc') ? _kind : null; },
         openSet: openSet, openSynthesis: openSynthesis, backToList: backToList,
         creaPdf: creaPdf,
+        scaricaPdf: scaricaPdf,
         /* Domande aperte: si aprono dalla voce d'ARCHIVIO (il foglio HTML porta
            la sua sorgente incorporata) — non da `studySets`, dove non entrano. */
         openOpenQuestions: openOpenQuestions, oqArea: oqArea, oqLivello: oqLivello,
@@ -4560,7 +5362,8 @@ ${_deCornice()}
         openCausal: openCausal, ccFamily: ccFamily, ccType: ccType,
         ccAdd: ccAdd, ccDel: ccDel, ccMove: ccMove,
         addQuestion: addQuestion, delQuestion: delQuestion, moveQ: moveQ,
-        addOption: addOption, delOption: delOption, setCorrect: setCorrect,
+        addOption: addOption, delOption: delOption, setCorrect: setCorrect, setModalitaCartoncini: setModalitaCartoncini, setCartonciniAttivi, apriRaccolta,
+        setOpzioneStampaQuiz,
         addBlock: addBlock, delBlock: delBlock, moveBlock: moveBlock,
         blockMenu: blockMenu, blockAddMenu: blockAddMenu, setBlockTag: setBlockTag,
         zoomStep: zoomStep, zoomReset: zoomReset, setFont: setFont, mostraSezione: mostraSezione,

@@ -58,7 +58,7 @@ const INFO = { success: true, port: 8767, token: 'T', adminToken: 'A', urls: ['h
 /* il modulo della Timeline, con MappAILive finto: `launchExternal` fa partire subito la sessione «build» */
 function caricaTimeline() {
     const { document, figli } = domFinto();
-    const r = { finestre: [], richieste: [], spento: 0, aperti: [], chiudi: [], risposta: { x: new Promise(() => { }), chiudi: Promise.resolve(false) } };
+    const r = { finestre: [], richieste: [], spento: 0, aperti: [], chiudi: [], conferme: [], risposta: { x: new Promise(() => { }), chiudi: Promise.resolve(false), conferma: true } };
     const w = {
         console: { log() { }, warn() { } },
         document,
@@ -69,7 +69,8 @@ function caricaTimeline() {
             launchExternal(cls, act, q, timer, extra) { extra.onLaunched(INFO); return Promise.resolve(INFO); },
             chiudiPannello(o) { r.chiudi.push(o); return r.risposta.chiudi; }
         },
-        MappAIModal: { open(s) { r.aperti.push(s); return r.risposta.x; } },
+        // 0134 A4: «Chiudi e apri report» passa dalla conferma del quiz; qui risponde di sì (r.risposta.conferma)
+        MappAIModal: { open(s) { r.aperti.push(s); return r.risposta.x; }, conferma(o) { r.conferme.push(o); return Promise.resolve(r.risposta.conferma); } },
         electronAPI: { liveStopSession() { r.spento++; return Promise.resolve({ success: true }); }, liveOpenFolder() { } },
         open(url) { r.finestre.push(url); },
         fetch(url, o) {
@@ -95,6 +96,8 @@ test('0131: «Chiudi e apri report» chiude la sessione, apre il report e NON sp
     T.avvia();
     T.clic('tl-close');
     await attendi();
+    assert.equal(T.r.conferme.length, 1, '0134 A4: prima chiede conferma');
+    assert.equal(T.r.conferme[0].titolo, 'Chiudere la sessione e generare i report?', 'con le parole del quiz');
     assert.ok(T.r.richieste.some(([u, m]) => u === '/api/close' && m === 'POST'), 'la sessione si chiude');
     assert.equal(T.r.finestre.length, 1, 'una finestra del report');
     assert.match(T.r.finestre[0], /\/api\/report\?which=workshop&admin=A$/);
@@ -107,6 +110,17 @@ test('0131: «Chiudi e apri report» chiude la sessione, apre il report e NON sp
     assert.ok(!p.innerHTML.includes('Proietta sulla LIM'), 'via «Proietta sulla LIM»');
     T.clic('tl-report');
     assert.deepEqual(T.r.finestre, [T.r.finestre[0], T.r.finestre[0]], '«Report costruzione» riapre lo stesso indirizzo');
+});
+
+test('0134 A4: con un no alla conferma «Chiudi e apri report» non chiude niente', async () => {
+    const T = caricaTimeline();
+    T.r.risposta.conferma = false;
+    T.avvia();
+    T.clic('tl-close');
+    await attendi();
+    assert.equal(T.r.conferme.length, 1);
+    assert.ok(!T.r.richieste.some(([u]) => u === '/api/close'), 'la sessione resta aperta');
+    assert.equal(T.r.finestre.length, 0, 'nessun report');
 });
 
 test('0131: a sessione chiusa le proposte restano, senza ✓ e ✗', async () => {
@@ -167,7 +181,8 @@ test('0131: MappAITimelineLive.riaggancia apre il pannello nello stato della ses
     const T = caricaTimeline();
     assert.equal(typeof T.w.MappAITimelineLive.riaggancia, 'function');
     T.w.MappAITimelineLive.riaggancia(INFO, 'running');
-    assert.ok(T.pannello().innerHTML.includes('Chiudi e apri report'), 'aperta: «Chiudi e apri report»');
+    // 0134 D19: i bottoni della «Sessione live» del quiz — aperta, «Chiudi sessione» (era «Chiudi e apri report»)
+    assert.ok(T.pannello().innerHTML.includes('Chiudi sessione'), 'aperta: «Chiudi sessione»');
     T.w.MappAITimelineLive.riaggancia(INFO, 'closed');
     await attendi();
     assert.ok(T.pannello().innerHTML.includes('Report costruzione'), 'chiusa: «Report costruzione»');

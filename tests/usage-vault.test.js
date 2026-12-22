@@ -133,7 +133,9 @@ function getAllVaults(base) {
  const ctx=vm.createContext({fs,path,Buffer,console:{log(){},warn(){},error(){}},yaml:require('js-yaml'),
   FilesCore:require('../public/js/mappai-files-core.js'),ipcMain:{handle:(n,fn)=>{handlers[n]=fn;}},
   _contaNodiInCartella:()=>0,mapsBaseDir:()=>path.join(base,'Mappe'),studentsBaseDir:()=>path.join(base,'Allievi')});
- for (const name of ['_vaultWalkMd','_vaultPruneEmptyDirs','walkMappe']) {
+ ctx.mappaiRootDir=()=>base;
+ ctx.filesOrganized=()=>true;
+ for (const name of ['cartellaReale','preparaProgetti','leggiIndiceProgetto','inventarioAnnuale']) {
   const s=source.indexOf('function '+name+'('); assert.ok(s>=0,name);
   vm.runInContext(source.slice(s,source.indexOf('\n}',s)+2),ctx);
  }
@@ -145,17 +147,18 @@ test('0093 D: get-all-vaults porta i giri dei consumi della cartella; con quelli
  const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
  const base=fs.mkdtempSync(path.join(os.tmpdir(),'mappai-0093-'));
  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
- const el=path.join(base,'Mappe','4R','Scienze','Elettricità'), vecchio=path.join(base,'Mappe','4R','Scienze','Vecchio');
+ const el=path.join(base,'Progetti','2026-2027','Elettricità'), vecchio=path.join(base,'Mappe','4R','Scienze','Vecchio');
  fs.mkdirSync(el,{recursive:true}); fs.mkdirSync(vecchio,{recursive:true});
  const riga=(run,phase,pid)=>'    - provider: infomaniak\n      project: Elettricità\n      projectId: "'+pid+'"\n      phase: '+phase+'\n      runId: '+run+'\n';
- fs.writeFileSync(path.join(el,'index.yaml'),'projectId: '+PG+'\nextractionMode: mindmap\nrootNodeLabel: Elettricità\n'+
+ const progetto=require('../public/js/mappai-files-core').datiProgetto({titolo:'Elettricità',anno:'2026/27',materia:'Scienze'});
+ fs.writeFileSync(path.join(el,'index.yaml'),'projectId: '+PG+'\nprogetto: '+JSON.stringify(progetto)+'\nextractionMode: mindmap\nrootNodeLabel: Elettricità\n'+
   'generationUsage:\n  costRecords:\n'+riga(GA,'mappa','')+riga(GA,'mappa','')+riga(GB,'materiali',PG));
  fs.writeFileSync(path.join(vecchio,'index.yaml'),'extractionMode: mindmap\nrootNodeLabel: Vecchio\n');
  const vaults=await getAllVaults(base)();
  const v=vaults.find(x=>x.fullPath===el), w=vaults.find(x=>x.fullPath===vecchio);
  assert.equal(v.projectId,PG);
  assert.deepEqual(Array.from(v.runIds),[GA,GB],'distinti, nell\'ordine del file');
- assert.equal('runIds' in w,false,'senza consumi nessun campo in più');
+ assert.equal(w,undefined,'il vecchio progetto non entra nel conteggio');
  const out=C.vaultProjects(guida(),vaults,[]);
  assert.equal(out.find(x=>x.key==='vault:'+el).records.length,35);
 });

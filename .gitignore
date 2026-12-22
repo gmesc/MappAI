@@ -14,6 +14,7 @@
 !.github/**
 !/package.json
 !/package-lock.json
+!/build/entitlements.mac.plist
 !/.nvmrc
 
 # App (Electron main + server)
@@ -101,6 +102,9 @@ tools/contabilita/*.test.js
 # in una cartella di lavoro, fuori dal repo.
 !tools/filtro-giudice/**
 !tools/misura-affermazioni/**
+# La prova a errori messi apposta (packet 0140, 01/11/26): quanti errori prende il giudice G2.
+# Solo lo strumento: semi, copie dei progetti, giri e rapporto stanno in local-ai-data/, fuori.
+!tools/errori-seminati/**
 # Tre banchi di tools/smoke/ (moduli VERI con un finto window) e il loro LEGGIMI,
 # riparati il 15/9/26. Uno per uno, non la cartella: censimento-maniglia-cdp.js
 # porta un percorso del disco, review-dashboard-preview.js non è stato riletto.
@@ -119,8 +123,44 @@ tools/contabilita/*.test.js
 !docs/HANDOFF.md
 !docs/INTAKE.md
 !docs/TEAM-AI.md
+!docs/quiz-cartoncini-wifi.md
 !docs/tasks/*.md
 !docs/adr/*.md
 !docs/tasks/0025-trasporto-infomaniak-main.diff
 !docs/riconciliazioni/2026-09-25-worktree-codex/RICONCILIAZIONE.md
 !.claude/lavori-aperti.json
+
+# 22/11/2026: la guida dell'architetto torna versionata, su richiesta di Giacomo
+# (era uscita il 06/09/2026 con la whitelist). CLAUDE.md e AGENTS.md restano locali.
+!/GUIDA-ARCHITETTO.md
+
+# 0142: soli Adapter offline e istruzioni; nessun raw o dato privato.
+!tools/prova-per-costruzione/adapters/infomaniak-stream.mjs
+!tools/prova-per-costruzione/adapters/lettore-sse.mjs
+!tools/prova-per-costruzione/adapters/metadati-infomaniak.mjs
+!tools/prova-per-costruzione/adapters/richiesta-uso-infomaniak.mjs
+!tools/prova-per-costruzione/adapters/contratto-giudice.mjs
+!tools/prova-per-costruzione/adapters/schema-json.mjs
+!tools/prova-per-costruzione/adapters/google.mjs
+!tools/prova-per-costruzione/adapters/collegamento-offline.mjs
+!tools/prova-per-costruzione/adapters/replay-offline.mjs
+!tools/prova-per-costruzione/adapters/LEGGIMI.md
+
+# 0145: primo strumento del controllore, soltanto offline.
+!tools/controllore-offline/esegui.mjs
+!tools/controllore-offline/archivio.mjs
+!tools/controllore-offline/LEGGIMI.md
+!tools/grammatica/campione.mjs
+!tools/grammatica/stampa.cjs
+!tools/grammatica/LEGGIMI.md
+# 0151: grammatica, lotto 2A (ADR 0033), banco della proposta di un modello.
+!tools/grammatica/genera.mjs
+!tools/grammatica/confronto.mjs
+!tools/grammatica/prompt-analisi.mjs
+!tools/grammatica/LEGGIMI-generazione.md
+!tools/quiz-cartoncini/mac.cjs
+!tools/quiz-cartoncini/pagina-telefono.py
+!tools/quiz-cartoncini/cartoncini.py
+!output/visualizzazioni/lettere-in-classe.html
+!output/visualizzazioni/risposte-statistiche-cartoncini.html
+!output/visualizzazioni/sondaggi-in-classe.html

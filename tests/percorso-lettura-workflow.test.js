@@ -465,6 +465,24 @@ function readingVaultHarness() {
 const readingVaultOptions = () => ({ projectId: 'proj_1790000000000', title: 'Il racconto', language: 'it', assertCurrent() {} });
 const readingSession = g => JSON.stringify({ state: g.appState, storage: g.StorageManager });
 
+test('ADR 0039, Lettura salva nella classe scelta e propone il profilo solo senza annualità', async () => {
+  const { g, writes } = readingVaultHarness();
+  g.MappAINomeCartellaCore = require('../public/js/mappai-nome-cartella-core');
+  g.electronAPI.filesRootGet = async () => ({ projectsBaseDir: '/R/Progetti', mapsBaseDir: '/R/Progetti' });
+  g.MappAIClasses.getActive = () => ({ id: 'c1', name: '1A', sede: 'Lugano', year: '2025/26' });
+  const primo = await g.createReadingVault(readingVaultOptions());
+  assert.equal(primo.folderPath, '/R/Progetti/2025-2026/Italiano · 1A · Lugano · Il racconto');
+  assert.equal(writes[0].mapData.progetto.destinatario, 'c1');
+  g.MappAIClasses.getActive = () => null;
+  g.MappAITeacherProfile = { data: { anno: '2026/2027' } };
+  g.MappAIModal = { chiedi: async o => { assert.equal(o.valore, '2026-2027'); return '2027/28'; } };
+  const secondo = await g.createReadingVault({ ...readingVaultOptions(), projectId: 'proj_1790000000001' });
+  assert.equal(secondo.folderPath, '/R/Progetti/2027-2028/Italiano · Senza classe · Il racconto');
+  g.MappAIModal.chiedi = async () => null;
+  await assert.rejects(g.createReadingVault({ ...readingVaultOptions(), projectId: 'proj_1790000000002' }), /annullato/);
+  assert.equal(writes.length, 2);
+});
+
 test('vault lettura: creazione con identità completa e metadati, senza adottare la sessione precedente', async () => {
   const h = readingVaultHarness(), before = readingSession(h.g), opts = readingVaultOptions();
   let checks = 0; opts.assertCurrent = () => { checks++; };
@@ -881,6 +899,52 @@ test('runtime: PDF conserva testo completo e pagine; un errore di archiviazione 
   assert.equal(readingSession(failed.g), before); assert.equal(failed.frames.length, 0);
   const created = [...failed.folders.keys()][0];
   assert.equal(failed.saved(created).manifest.reading.originalArchived, false);
+});
+
+// 0137, lotto B1: un PDF arriva diviso nei suoi paragrafi; pdf.js finto con le righe della Volpe (posizione e corpo).
+function pdfDellaVolpe(h, aperture) {
+  const testo = ["IL PESCATORE, LA VOLPE E L'ORSO", 'Un pescatore trovò il modo di prendere una buona cesta di pesce. Fece una', 'buca nel ghiaccio.',
+    '– Buon appetito, comare! – disse l’orso.', 'Attese ancora.'];
+  const larghe = [260, 550, 200, 330, 150], pezzi = testo.map((str, i) => ({ str, transform: [10, 0, 0, 10, 50, 800 - 14 * i], width: larghe[i] - 50, height: 10, hasEOL: true }));
+  const text = testo.join(' ');
+  h.g.appState.sources = [{ id: 'pdf-input', type: 'pdf', name: 'Volpe.pdf', file: new File([Buffer.from('%PDF volpe')], 'Volpe.pdf', { type: 'application/pdf' }) }];
+  h.g.extractPdfPages = async () => ({ text, pages: [{ n: 1, text }] });
+  h.g.MappAIPdfTesto = require('../public/js/mappai-pdf-testo-core.js');
+  h.g.pdfjsLib = { getDocument(opzioni) { aperture.push(opzioni); return { promise: Promise.resolve({ numPages: 1,
+    getPage: async () => ({ getTextContent: async () => ({ items: pezzi }) }) }) }; } };
+  return text;
+}
+
+test('0137 B1: un PDF importato da CREA arriva diviso nei paragrafi, con titolo e battuta; il testo estratto resta la provenienza', async () => {
+  const h = readingRuntimeHarness(), aperture = [], text = pdfDellaVolpe(h, aperture);
+  await h.create();
+  const saved = h.saved(), p = saved.draft.source.paragraphs;
+  assert.deepEqual(p.map(x => x.type), ['heading', 'paragraph', 'dialogue', 'paragraph']);
+  assert.equal(p[1].text, 'Un pescatore trovò il modo di prendere una buona cesta di pesce. Fece una buca nel ghiaccio.');
+  assert.equal(saved.draft.source.provenance.originalText, text, 'La provenienza è il testo di extractPdfPages, come prima.');
+  assert.equal(aperture.length, 1); assert.equal(aperture[0].isEvalSupported, false, 'CVE-2024-4367: anche la rilettura delle righe.');
+  assert.deepEqual(saved.draft.sequence.map(s => s.paragraphId), p.map(x => x.id));
+});
+
+test('0137 B1: con mappai_lettura_ui2 = \'0\', o senza pdf.js, il PDF arriva come oggi (divisione sulle righe vuote)', async () => {
+  const spento = readingRuntimeHarness(), aperture = []; pdfDellaVolpe(spento, aperture); spento.local.set('mappai_lettura_ui2', '0');
+  await spento.create();
+  assert.equal(spento.saved().draft.source.paragraphs.length, 1); assert.equal(aperture.length, 0, 'Interruttore spento: pdf.js non si riapre.');
+  const senza = readingRuntimeHarness(); pdfDellaVolpe(senza, []); senza.g.pdfjsLib = { getDocument() { throw new Error('pdf.js rotto'); } };
+  await senza.create();
+  assert.equal(senza.saved().draft.source.paragraphs.length, 1, 'Un errore di pdf.js non ferma l’importazione.');
+});
+
+test('0137 B1 (decisione di Giacomo, ADR 0011): un progetto di prima col blocco unico si riapre com’è, senza ricomporlo', async () => {
+  const prima = readingRuntimeHarness(); pdfDellaVolpe(prima, []); prima.local.set('mappai_lettura_ui2', '0');
+  await prima.create();
+  const vecchio = prima.saved(), impronta = await require('../public/js/mappai-percorso-lettura-core').sourceFingerprint(vecchio.draft);
+  const dopo = readingRuntimeHarness({ disk: prima.folders }), aperture = []; pdfDellaVolpe(dopo, aperture);
+  await dopo.g.directLoadVault(vecchio.path);
+  const riaperto = dopo.frames.at(-1).draft;
+  assert.equal(riaperto.source.paragraphs.length, 1); assert.equal(aperture.length, 0, 'Riaprire non rilegge il PDF.');
+  assert.equal(await require('../public/js/mappai-percorso-lettura-core').sourceFingerprint(riaperto), impronta);
+  assert.deepEqual(dopo.saved(vecchio.path).draft, vecchio.draft, 'Sul disco non cambia niente.');
 });
 
 function installReadingStorage(h) {
@@ -1904,7 +1968,10 @@ function materialsDom(consoleMode = true) {
   }
   const doc = { createElement: tag => wrap($('<' + tag + '></' + tag + '>')[0]) };
   return { $, host: wrap($('#host')[0]), area: wrap($('.mm-console__area')[0]), focused: () => focused,
-    async fire(root, name, selector) { const event = { target: root.querySelector(selector) }; for (const fn of root.handlers[name] || []) await fn(event); }
+    async fire(root, name, selector, detail = 0) {
+      const event = { type:name, detail, target:root.querySelector(selector) };
+      for (const fn of root.handlers[name] || []) await fn(event);
+    }
   };
 }
 
@@ -1960,7 +2027,10 @@ test('controller editor: uscita comune annulla o salva, campi invalidi impedisco
   global.window = h.g;
   try {
     handle = await G.mountElaboraEditor(dom.host, { onExit() { exits++; } });
-    assert.equal(styles, 1); assert.ok(dom.host.querySelectorAll('.de-bar .de-btn').length >= 10);
+    assert.equal(styles, 1);
+    for (const azione of ['save','exit','undo','print','pdf','html','zoom-minus','zoom-reset','zoom-plus']) {
+      assert.ok(dom.host.querySelector('.de-bar [data-toolbar-action="' + azione + '"]'), azione);
+    }
     assert.equal(dom.host.querySelectorAll('.de-doc > .de-sheet-wrap > .de-sheet.quiz').length, 1);
     assert.equal(handle.hasUnsaved(), false);
     const field = dom.host.querySelector('[data-inline-activity] [data-campo=question]'); field.value = '';
@@ -2049,6 +2119,9 @@ test('formattazione lettura: fonte e testo canonico restano distinti, markup sic
   assert.ok(withoutHints.includes('lettura-teacher-pages')); assert.ok(!withoutHints.includes('Rileggi'));
   const studentOnly = await P.prepareWorkingPrint(draft, { title: 'Bozza privata', language: 'it', includeGuide: false, includeHelp: false }, fonts);
   assert.ok(!studentOnly.includes('lettura-teacher-pages')); assert.ok(!studentOnly.includes('Rileggi'));
+  const questionsOnly = await P.prepareWorkingPrint(draft, { title: 'Bozza privata', language: 'it', mode: 'questions-only', includeGuide: true }, fonts);
+  assert.doesNotMatch(questionsOnly, /<p class="lettura-paragraph"/);
+  assert.match(questionsOnly, /lettura-teacher-pages" style="break-before:page"><h2>/);
 });
 
 test('editor ricco: il salvataggio conserva enfasi, revisiona il materiale e mantiene il contenuto dopo errore', async () => {
@@ -2146,6 +2219,11 @@ test('materiali autonomi in sola lettura: piegatura disponibile, nessun comando 
 async function readingCommonConsoleHarness() {
   const h = await readingExportHarness(); await h.approveMaterials();
   const renders = [], behavior = { duringRender: null };
+  h.g.MappAINomePdf = {
+    ...require('../public/js/mappai-nome-pdf'),
+    scegliParte: async () => '',
+    apri: (_, callback) => callback(behavior.azionePdf || 'salva')
+  };
   h.g.MappAIPercorsoLetturaPrint = { ...h.g.MappAIPercorsoLetturaPrint,
     async prepareWorkingDocument(content, options, fontRuntime) {
       // Il renderer è sostituito; proiezione, guardie e writer del controller sono reali.
@@ -2384,6 +2462,8 @@ function readingConsoleHarness() {
     electronAPI: { vaultMaterialsList: async (...args) => { calls.diskLists.push(args); return { files: [] }; },
       async readVaultFile(req) { calls.reads.push(req); return { ok: true, base64: Buffer.from('<html><head></head><body><p>Il testo della bozza.</p></body></html>').toString('base64') }; } },
     MappAIDocBar: { nascondiInIframe: () => true, stampaIframe() { calls.print++; return true; } },
+    MappAINomePdf: { ...require('../public/js/mappai-nome-pdf'), scegli: async nome => nome,
+      collega(button, callback) { button.addEventListener('click', () => callback(behavior.azionePdf || 'salva')); } },
     MappAITTS: { stop() {}, mountChip() { calls.tts++; return { style: {} }; } },
     MappAILetturaVeloce: { chiudi() {}, daIframe() {} },
     MappAIFontCore: { elenco: () => [{ id: 'space-mono', etichetta: 'Space Mono' }, { id: 'atkinson', etichetta: 'Atkinson' }] },
@@ -2426,11 +2506,27 @@ test('console comune reale: percorso senza nodi, HTML in anteprima, toolbar attr
   assert.ok(h.document.querySelector('iframe')); assert.ok(h.calls.tts > 0);
   assert.equal(h.document.querySelector('.de-bar-t').textContent, h.entry.titolo);
   assert.ok(h.calls.reads.every(r => r.vaultPath === h.state.activeVaultPath && r.relPath === h.entry.relPath));
-  await h.button('Crea PDF'); await h.button('HTML');
+  await h.button('PDF'); await h.button('HTML');
   assert.deepEqual(h.calls.exports, ['pdf', 'html']); assert.equal(h.calls.print, 0);
   await h.changeFont('atkinson');
   assert.deepEqual(h.calls.fonts, ['atkinson']);
   assert.equal(h.document.querySelector('iframe').contentDocument.getElementById('lettura-document-font').textContent, ':root{--doc-font:atkinson;}');
+  await h.close();
+});
+
+test('0137 A3: con l’editor unico «Modifica» della riga e dell’anteprima apre il pannello; l’anteprima non ha più «Crea PDF»', async () => {
+  const h = readingConsoleHarness(); h.g.MappAIPercorsoLettura.editorUnico = () => true;
+  await h.open();
+  await h.action('modifica:' + h.entry.id);
+  assert.deepEqual(h.calls.exports, ['pdf'], 'La riga apre il pannello della scheda.'); assert.equal(h.calls.mounts.length, 0, 'L’editor di prima non si apre.');
+  await h.action('m:' + h.entry.id);
+  const etichette = h.document.querySelectorAll('.de-bar button').map(b => b.textContent);
+  assert.ok(etichette.includes('Modifica')); assert.equal(etichette.includes('PDF'), false, 'Il PDF si crea dal pannello, non dall’anteprima.');
+  // restano la stampante e «HTML» di tutte le anteprime (parte comune della console): stampano o scaricano quello che si legge, senza versioni
+  const html = h.document.querySelectorAll('.de-bar button').find(b => b.textContent === 'HTML');
+  assert.match(String(html.title || html.getAttribute?.('title') || ''), /Scarica il documento/, '«HTML» dell’anteprima è lo scaricamento di sempre, non una versione.');
+  await h.button('Modifica');
+  assert.deepEqual(h.calls.exports, ['pdf', 'pdf']); assert.equal(h.calls.mounts.length, 0);
   await h.close();
 });
 
@@ -2490,7 +2586,7 @@ test('console condivisa 0079: editor analisi conserva buildAnalisiFonteHtml per 
   h.g.electronAPI.htmlToPdf = async r => { converted.push(r); return { ok: true, base64: 'pdf' }; };
   h.g.electronAPI.saveVaultFile = async () => ({ ok: true });
   await h.open(); await h.action('m:an:analisi-1');
-  assert.ok(surface); surface.onPdf(scheda); await h.settle();
+  assert.ok(surface); await surface.onPdf(scheda, 'salva');
   assert.equal(built.length, 1); assert.equal(built[0].data, scheda);
   assert.equal(built[0].opts.mapName, h.state.rootNodeLabel); assert.equal(built[0].opts.includeBar, false);
   assert.equal(converted[0].html, '<html>analisi-1</html>');
@@ -3570,4 +3666,738 @@ test('0094: l\'indice della lettura non si rifiuta per un\'omonima di un\'altra 
       if (!ok) assert.equal(r.error, 'reading_identity_collision');
     }
   }
+});
+
+// ── 0137, lotto A1: l'elenco di ELABORA a interruttore `mappai_lettura_ui2` acceso (di serie) ──
+async function tabelleLettura(G) {
+  let fatto; const pronto = new Promise(resolve => { fatto = resolve; });
+  const piano = x => JSON.parse(JSON.stringify(x));   // dal contesto della prova a oggetti normali
+  const prima = piano(G.elaboraTabelle(fatto)); await pronto;
+  return { prima, dopo: piano(G.elaboraTabelle(() => assert.fail('a dati fermi non si ricalcola'))) };
+}
+const gruppoLettura = (gruppi, id) => gruppi.find(g => g.id === id);
+const azioniDi = riga => riga.celle.find(c => c && c.azioni).azioni.map(a => a.id.split(':')[0]);
+
+test('0137 A1: una riga per scheda col nome breve, guida dentro la scheda, rilette contate dopo il calcolo', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  const { prima, dopo } = await tabelleLettura(G);
+  assert.deepEqual(dopo.map(g => g.id), ['g:lettura-source', 'g:lettura-open', 'g:lettura-mc']);
+  const aperte = gruppoLettura(dopo, 'g:lettura-open'), n = h.ids().filter(id => h.saved().draft.activities.find(a => a.id === id).format === 'open').length;
+  assert.equal(aperte.colonne.length, 4); assert.equal(aperte.righe.length, 1);
+  assert.deepEqual(aperte.righe[0].celle.slice(0, 3), ['Domande aperte', String(n), '0 di ' + n]);
+  assert.deepEqual(azioniDi(aperte.righe[0]), ['modifica', 'clona', 'del'], 'A3: un solo comando per lavorare sulla scheda.');
+  assert.equal(gruppoLettura(prima, 'g:lettura-open').righe[0].celle[2], '…');
+  assert.equal(G.elaboraMaterials().length, 5, 'il catalogo di sotto non cambia: la guida resta un documento');
+  await h.confirmAll();
+  const rilette = await tabelleLettura(G);
+  assert.equal(gruppoLettura(rilette.dopo, 'g:lettura-open').righe[0].celle[2], n + ' di ' + n);
+});
+
+test('0137 A1: con mappai_lettura_ui2 = \'0\' l\'elenco resta quello di prima', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  h.local.set('mappai_lettura_ui2', '0');
+  assert.equal(G.elaboraTabelle(() => assert.fail('spento non calcola')), null);
+  assert.equal(G.elaboraMaterials().length, 5);
+});
+
+test('0137 A1: verifiche consegnate dal disco, PDF mancante riconosciuto con «Riprendi»', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura; await h.confirmAll();
+  const uno = await h.export(), path = h.saved().path;
+  let { dopo } = await tabelleLettura(G);
+  const consegnate = gruppoLettura(dopo, 'g:lettura-consegnate');
+  assert.equal(consegnate.righe.length, 1); assert.equal(consegnate.colonne.length, 4);
+  const [riga] = consegnate.righe;
+  assert.equal(riga.celle[0], 'Verifica fissa — versione 1'); assert.match(riga.celle[1], /^\d\d\/\d\d\/\d{4}$/);
+  assert.equal(riga.celle[2], String(h.ids().length));
+  assert.deepEqual(azioniDi(riga), uno.paths.guidePdf ? ['apri-pdf', 'apri-guida', 'cartella'] : ['apri-pdf', 'cartella']);
+  h.folders.get(path).delete(uno.paths.pdf); await h.export();
+  ({ dopo } = await tabelleLettura(G));
+  const righe = gruppoLettura(dopo, 'g:lettura-consegnate').righe;
+  assert.deepEqual(righe.map(r => r.celle[0].split(' · ')[0]), ['Verifica fissa — versione 2', 'Verifica fissa — versione 1']);
+  assert.match(righe[1].celle[0], /PDF non trovato/); assert.deepEqual(azioniDi(righe[1]), ['riprendi']);
+});
+
+test('0137 A1: «Apri il PDF», «Apri la guida» e «Mostra nel Finder» aprono i file della versione scelta', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura; await h.confirmAll();
+  const uno = await h.export(), v = h.saved().manifest.reading.exports[0].versioneId, path = h.saved().path, aperti = [];
+  h.g.electronAPI.pipelineOpenFile = async r => { aperti.push(['file', r.vaultPath, r.relPath]); return { ok: true }; };
+  h.g.electronAPI.pipelineOpenFolder = async r => { aperti.push(['cartella', r.folderPath]); return { ok: true }; };
+  await G.openDelivered(v, 'pdf'); await G.openDelivered(v, 'cartella');
+  if (uno.paths.guidePdf) await G.openDelivered(v, 'guida');
+  assert.deepEqual(aperti, [['file', path, uno.paths.pdf], ['cartella', path + '/Materiale Studio'],
+    ...(uno.paths.guidePdf ? [['file', path, uno.paths.guidePdf]] : [])]);
+  await assert.rejects(G.openDelivered('versione-che-non-c-e', 'pdf'));
+});
+
+test('0137 A1: eliminare una scheda toglie anche la sua guida; a interruttore spento resta com\'era', async () => {
+  for (const spento of [false, true]) {
+    const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+    if (spento) h.local.set('mappai_lettura_ui2', '0');
+    h.g.electronAPI.deleteVaultFile = async ({ vaultPath, relPath }) => ({ ok: h.folders.get(vaultPath).delete(relPath) });
+    const scheda = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open');
+    await G.deleteElaboraMaterial(scheda.id);
+    const resto = G.elaboraMaterials();
+    assert.equal(resto.some(r => r.id === scheda.id), false);
+    assert.equal(resto.some(r => r.audience === 'teacher' && r.format === 'open'), spento);
+    assert.equal(resto.some(r => r.audience === 'teacher' && r.format === 'mc'), true);
+  }
+});
+
+test('0137 A1: entrando da ELABORA un progetto senza attività mostra l\'elenco; la fonte si apre come prima da tutte le altre strade', async () => {
+  const h = readingRuntimeHarness(); await h.create(); const G = h.g.MappAIPercorsoLettura;
+  let aperta = 0; h.g.MappAIElaboraConsole = { open() { aperta++; } };
+  const frames = h.frames.length;
+  await G.openCurrent({ daElabora: true });
+  assert.equal(aperta, 1); assert.equal(h.frames.length, frames, 'niente schermata della fonte');
+  const gruppi = JSON.parse(JSON.stringify(G.elaboraTabelle(() => {})));
+  const daFare = gruppi.find(g => g.id === 'g:lettura-da-fare');
+  assert.ok(daFare, 'gruppo «Da completare»'); assert.equal(daFare.righe.length, 1);
+  assert.equal(daFare.righe[0].id, 'm:lettura-fonte'); assert.deepEqual(azioniDi(daFare.righe[0]), ['continua']);
+  await G.openCurrent();
+  assert.equal(h.frames.length, frames + 1); assert.equal(aperta, 1);
+  h.local.set('mappai_lettura_ui2', '0');
+  await G.openCurrent({ daElabora: true });
+  assert.equal(h.frames.length, frames + 2); assert.equal(aperta, 1);
+});
+
+test('0137 A1: l\'entrata in ELABORA dice al percorso da dove arriva', () => {
+  const src = fs.readFileSync(require.resolve('../public/js/mappai-elabora.js'), 'utf8');
+  assert.match(src, /reading\.openCurrent\(\{ daElabora: true \}\)/);
+});
+
+test('0137 A1: da ELABORA anche un progetto non ancora caricato (senza attività) mostra l\'elenco', async () => {
+  const h = readingRuntimeHarness(); await h.create(); const saved = h.saved();
+  const r = readingRuntimeHarness({ disk: h.folders }); let aperta = 0;
+  r.g.MappAIElaboraConsole = { open() { aperta++; } };
+  r.g.appState.extractionMode = 'lettura'; r.g.appState.activeVaultPath = saved.path;
+  await r.g.MappAIPercorsoLettura.openCurrent({ daElabora: true });
+  assert.equal(aperta, 1); assert.equal(r.frames.length, 0, 'niente schermata della fonte');
+});
+
+test('0137 A1: aprire un percorso senza attività dall\'esterno (directLoadVault) porta all\'elenco; senza console o a interruttore spento, la fonte come prima', async () => {
+  const h = readingRuntimeHarness(); await h.create(); const saved = h.saved();
+  const r = readingRuntimeHarness({ disk: h.folders }); let aperta = 0;
+  r.g.MappAIElaboraConsole = { open() { aperta++; } };
+  await r.g.directLoadVault(saved.path);
+  assert.equal(aperta, 1); assert.equal(r.frames.length, 0);
+  const spento = readingRuntimeHarness({ disk: h.folders }); spento.local.set('mappai_lettura_ui2', '0');
+  spento.g.MappAIElaboraConsole = { open() { assert.fail('spento: la fonte, non l\'elenco'); } };
+  await spento.g.directLoadVault(saved.path); assert.equal(spento.frames.length, 1);
+});
+
+test('0137 A1: nella fonte la briciola «Elabora» chiude la fonte e apre l\'elenco; a interruttore spento resta com\'era', async () => {
+  for (const spento of [false, true]) {
+    const h = readingRuntimeHarness(); await h.create(); const G = h.g.MappAIPercorsoLettura;
+    if (spento) h.local.set('mappai_lettura_ui2', '0');
+    let aperta = 0, briciola = null; h.g.MappAIElaboraConsole = { open() { aperta++; } };
+    const open = h.g.MappAIModal.open;
+    h.g.MappAIModal.open = async config => {
+      if (config.tela?.id !== 'lettura-fonte') return open(config);
+      config.suApertura({ querySelector: sel => sel === '[data-azione="__chiudi"]' ? { click() {} } :
+        sel.includes('mn-briciole') ? { addEventListener(_, f) { briciola = f; } } : {} });
+      if (briciola) briciola();
+      return { azione: '__chiudi' };
+    };
+    await G.openCurrent();
+    assert.equal(aperta, spento ? 0 : 1); assert.equal(briciola === null, spento);
+  }
+});
+
+// ── 0137, lotto A2: il pannello unico «Crea e apri PDF», nella veste degli editor (decisione 7) ──
+function pannelloPdfFinto(dom) {
+  // la console vera ha solo il bottone di chiusura della testata: «Esci» e «Crea e apri PDF» stanno nella barra del pannello
+  const doc = dom.host.ownerDocument, testa = doc.createElement('div'), chiudi = doc.createElement('button');
+  chiudi.setAttribute('data-azione', '__chiudi'); testa.append(chiudi); dom.area.appendChild(testa);
+  // come il motore: chiudere a pannello occupato chiederebbe «Uscire senza salvare?» — lo si registra
+  const finto = { chiuso: false, sporco: null }; chiudi.click = () => { finto.chiuso = true; finto.sporco = !!finto.config?.sporco?.(); };
+  return Object.assign(finto, { box: { classList: { add() {} }, ownerDocument: doc,
+    querySelector: sel => sel === '[data-tela="lettura-pdf"]' ? dom.host : dom.area.querySelector(sel) } });
+}
+async function apriPannelloPdf(h, row, durante) {
+  const dom = materialsDom(), finto = pannelloPdfFinto(dom); h.g.MappAIPercorsoLetturaEditor = E;
+  dom.host.ownerDocument.defaultView = h.g;
+  const schemi = [];
+  h.g.MappAIModal.open = async config => {
+    schemi.push(config);
+    if (config.tela?.id !== 'lettura-pdf') return { azione: '__chiudi' };
+    finto.config = config; config.suApertura(finto.box);
+    const root = dom.host.querySelector('.lettura-pdf'), crea = root.querySelector('[data-pdf-crea]'), avvisi = [], prima = globalThis.showToast;
+    globalThis.showToast = (testo, tipo) => { avvisi.push({ testo, tipo }); };   // il pannello manda gli errori agli avvisi dell'app
+    try { await durante({ config, dom, finto, root, crea, avvisi, motivo: () => crea.getAttribute('title') || '' }); }
+    finally { globalThis.showToast = prima; }
+    return { azione: '__chiudi' };
+  };
+  const result = await h.g.MappAIPercorsoLettura.createElaboraVersion({ materialId: row.id, format: 'pdf' });
+  return { result, schemi, dom };
+}
+
+test('0137 A2: «Crea e apri PDF» della scheda apre il pannello unico; «Riletta» è la conferma di sempre, una per una; il PDF si crea e si apre', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  const row = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open'), ids = JSON.parse(JSON.stringify(row.activityIds));
+  assert.ok(ids.length >= 1);
+  const opened = []; h.g.electronAPI.pipelineOpenFile = async r => { opened.push(r.relPath); return { ok: true }; };
+  const confirmed = []; let chiuso = false;
+  const stampa = h.g.electronAPI.htmlToPdf, stampe = []; h.g.electronAPI.htmlToPdf = async r => { stampe.push(r.html); return stampa(r); };
+  const { result, schemi } = await apriPannelloPdf(h, row, async ({ config, dom, finto, crea, root, motivo, avvisi }) => {
+    assert.equal(config.titolo, row.nome, 'A3: il pannello è l’editor della scheda e porta il suo nome.'); assert.equal(config.tela.id, 'lettura-pdf');
+    assert.equal(config.azioni.length, 0, 'Niente piede: «Esci» e «Crea e apri PDF» stanno nella barra del pannello.');
+    assert.equal(config.nav.length, 0, 'Niente colonna di sinistra.');
+    assert.equal(crea.textContent, 'PDF'); assert.equal(crea.getAttribute('aria-haspopup'), 'menu');
+    assert.equal(root.querySelector('[data-pdf-esci]').textContent, 'Esci');
+    // la veste degli editor: una cornice per domanda, «Domanda N», le righe per rispondere, i criteri di correzione in vista
+    const cornici = root.querySelectorAll('.de-item[data-pdf-att]');
+    assert.equal(cornici.length, ids.length);
+    assert.equal(cornici[0].querySelector('.de-qn').textContent, 'Domanda 1');
+    const prima = h.saved().draft.activities.find(x => x.id === ids[0]);
+    const righe = cornici[0].querySelector('details.lettura-pdf-righe-box');
+    assert.equal(!!righe.open, false, 'Le righe per scrivere a mano sono chiuse di serie.');
+    assert.equal(righe.querySelectorAll('.lettura-pdf-riga').length, Number(prima.lines) || 4);
+    assert.match(righe.querySelector('summary').textContent, new RegExp('Righe per la risposta · ' + (Number(prima.lines) || 4) + '$'));
+    assert.match(cornici[0].querySelector('.lettura-pdf-crit').textContent, /Risposta attesa/);
+    // tutta la scheda è nella verifica, niente è riletto: il bottone è spento e il motivo è il suo title; nella barra solo bottoni
+    assert.equal(root.querySelectorAll('[data-pdf-scelta]').filter(el => el.checked).length, ids.length);
+    assert.equal(crea.disabled, true); assert.equal(root.querySelector('.de-bar').textContent.includes('rileggere'), false);
+    assert.match(motivo(), ids.length === 1 ? /La n\. 1 è da rileggere/ : /Le n\. 1, 2/);
+    assert.match(root.querySelector('[data-pdf-conti]').textContent, new RegExp('^' + ids.length + ' nella verifica · 0 di ' + ids.length + ' rilette · ' + ids.length + ' domande$'));
+    // «Scegli tutte» non conferma niente
+    const writes = h.writes.length; await dom.fire(root, 'click', '[data-pdf-tutte]'); assert.equal(h.writes.length, writes);
+    for (const id of ids) {
+      const box = root.querySelector('[data-pdf-riletta="' + id + '"]'); box.checked = true;
+      await dom.fire(root, 'change', '[data-pdf-riletta="' + id + '"]'); confirmed.push(id);
+      const after = root.querySelector('[data-pdf-riletta="' + id + '"]');
+      assert.equal(!!after.checked, true); assert.equal(!!after.disabled, true, 'Una volta riletta non si toglie dal pannello.');
+    }
+    assert.equal(crea.disabled, false); assert.equal(motivo(), '');
+    // le impostazioni del PDF stanno nel riquadro: niente finestra di impaginazione; il + dello spazio fra paragrafi arriva al PDF
+    const guida = root.querySelector('[data-pdf-opzione="includeGuide"]'); guida.checked = false;
+    await dom.fire(root, 'change', '[data-pdf-opzione="includeGuide"]');
+    await dom.fire(root, 'click', '[data-pdf-passo="gap"][data-dir="1"]');
+    assert.equal(root.querySelector('[data-pdf-passo="gap"][data-dir="0"]').textContent, '0,6 em');
+    await dom.fire(root, 'click', '[data-pdf-mode="questions-only"]');
+    assert.equal(root.querySelector('[data-pdf-mode="questions-only"]').getAttribute('aria-pressed'), 'true');
+    await dom.fire(root, 'click', '[data-pdf-crea]');
+    assert.deepEqual(avvisi.filter(a => a.tipo === 'error'), []); chiuso = finto.chiuso;
+    assert.equal(finto.sporco, false, 'Si chiude a lavoro finito: niente «Uscire senza salvare?».');
+  });
+  assert.equal(chiuso, true, 'Creato il PDF, il pannello si chiude e si torna all’elenco.');
+  assert.equal(schemi.length, 1, 'Nessuna finestra di impaginazione in mezzo.'); assert.equal(h.printRequests.length, 0);
+  assert.equal(result.ok, true); assert.deepEqual(opened, [result.paths.pdf], 'Si apre il PDF dell’allievo.');
+  const saved = h.saved(), files = h.folders.get(saved.path), record = saved.manifest.reading.exports.at(-1);
+  assert.equal(record.status, 'done'); assert.ok(files.has(result.paths.pdf)); assert.equal(files.has(result.paths.guidePdf), false);
+  assert.match(stampe[0], /margin:0 0 0\.6em/, 'Il + dello spazio fra paragrafi arriva al PDF.');
+  assert.deepEqual(JSON.parse(files.get(result.paths.public)).content.activities.map(a => a.id), ids);
+  const receipts = saved.manifest.reading.confirmations;
+  assert.deepEqual(Object.keys(receipts).sort(), [...confirmed].sort());
+  assert.ok(confirmed.every(id => receipts[id].confirmed && receipts[id].persisted));
+});
+
+test('PDF del percorso: Scarica rispetta la selezione e separa la guida; Salva annullato non registra la versione', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  const row = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open');
+  await h.confirmAll();
+  const scritture = h.writes.length, copie = [], nomi = [];
+  h.g.MappAINomePdf.scarica = async (nome, bytes) => copie.push([nome, Buffer.from(bytes, 'base64')]);
+  h.g.MappAINomePdf.scegliParte = async nome => { nomi.push(nome); return nomi.length === 1 ? null : 'Gruppo B'; };
+  const { result } = await apriPannelloPdf(h, row, async ({ dom, root, finto, avvisi }) => {
+    const guide = root.querySelector('[data-pdf-opzione="includeGuide"]');
+    guide.checked = true; await dom.fire(root, 'change', '[data-pdf-opzione="includeGuide"]');
+    h.documentBehavior.azionePdf = 'scarica';
+    await dom.fire(root, 'click', '[data-pdf-crea]');
+    assert.equal(avvisi.length, 0, JSON.stringify(avvisi));
+    assert.equal(nomi.length, 0); assert.equal(copie.length, 2);
+    assert.equal(copie[0][0], row.titolo + '.pdf'); assert.equal(copie[1][0], row.titolo + ' — Guida docente.pdf');
+    assert.ok(copie.every(([, bytes]) => bytes.subarray(0, 5).toString() === '%PDF-'));
+    assert.equal(h.writes.length, scritture); assert.equal(finto.chiuso, false);
+    h.documentBehavior.azionePdf = 'salva';
+    await dom.fire(root, 'click', '[data-pdf-crea]');
+    assert.equal(nomi.length, 1); assert.equal(h.writes.length, scritture); assert.equal(finto.chiuso, false);
+    await dom.fire(root, 'click', '[data-pdf-crea]');
+    assert.equal(finto.chiuso, true); assert.deepEqual(avvisi, []);
+  });
+  assert.match(result.paths.pdf, / — Versione 1 - Gruppo B\.pdf$/);
+});
+
+test('0137 A2: una scelta non riletta spegne il bottone; togliendola dalla verifica si accende; un errore va negli avvisi dell\'app', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  const row = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open'), ids = JSON.parse(JSON.stringify(row.activityIds));
+  await G.confirmActivity(ids[0]);
+  h.g.electronAPI.htmlToPdf = async () => ({ ok: false }); let visto = false;
+  const { result } = await apriPannelloPdf(h, row, async ({ dom, crea, root, motivo, avvisi, finto }) => {
+    visto = true;
+    assert.equal(!!root.querySelector('[data-pdf-riletta="' + ids[0] + '"]').checked, true);
+    if (ids.length > 1) {
+      assert.equal(crea.disabled, true); assert.match(motivo(), /n\. 2/);
+      for (const id of ids.slice(1)) { const el = root.querySelector('[data-pdf-scelta="' + id + '"]'); el.checked = false; await dom.fire(root, 'change', '[data-pdf-scelta="' + id + '"]'); }
+      assert.equal(root.querySelectorAll('.de-item.is-fuori').length, ids.length - 1, 'Le domande fuori dalla verifica restano in elenco, sbiadite.');
+    }
+    assert.equal(crea.disabled, false);
+    await dom.fire(root, 'click', '[data-pdf-nessuna]');
+    assert.equal(crea.disabled, true); assert.equal(motivo(), 'Scegli almeno una domanda.');
+    const el = root.querySelector('[data-pdf-scelta="' + ids[0] + '"]'); el.checked = true; await dom.fire(root, 'change', '[data-pdf-scelta="' + ids[0] + '"]');
+    await dom.fire(root, 'click', '[data-pdf-crea]');
+    assert.equal(avvisi.length, 1); assert.equal(avvisi[0].tipo, 'error'); assert.match(avvisi[0].testo, /PDF non è stato prodotto/);
+    assert.equal(root.querySelector('.de-bar').textContent.includes('PDF non è stato prodotto'), false, 'Nella barra solo bottoni.');
+    assert.equal(crea.disabled, false, 'Dopo l’errore si può riprovare.'); assert.equal(finto.chiuso, false);
+    assert.equal(h.saved().manifest.reading.exports.at(-1).status, 'preparing', 'La versione resta riprendibile da «Verifiche consegnate».');
+    await dom.fire(root, 'click', '[data-pdf-esci]'); assert.equal(finto.chiuso, true, '«Esci» chiude il pannello.');
+  });
+  assert.equal(visto, true); assert.equal(result, null);
+});
+
+test('0137 A2: con mappai_lettura_ui2 = \'0\' «Crea PDF» apre il compositore di prima', async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura; h.local.set('mappai_lettura_ui2', '0');
+  const row = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open');
+  const { schemi } = await apriPannelloPdf(h, row, async () => assert.fail('Il pannello nuovo non si apre a interruttore spento.'));
+  assert.equal(schemi[0].tela.id, 'lettura-verifica');
+  assert.equal(schemi[0].azioni.some(x => x.id === 'versions'), true);
+});
+
+// ── 0137, lotto A3: l'editor unico — la domanda si corregge dentro la sua cornice ──
+// `editActivity` (l'editor in linea di sempre) chiede che il motore delle finestre esista: qui non deve aprire niente.
+async function senzaFinestre(lavoro) {
+  const prima = global.window; global.window = { MappAIModal: { open() { assert.fail('Nessuna finestra: si modifica nella cornice.'); } } };
+  try { return await lavoro(); } finally { global.window = prima; }
+}
+function pannelloDiProva(h, extra) {
+  const M = require('../public/js/mappai-percorso-lettura-materials'), draft = JSON.parse(JSON.stringify(h.saved().draft)), dom = materialsDom();
+  const ordine = () => draft.sequence.filter(b => b.kind === 'activity').map(b => b.activityId);
+  const opzioni = { draft, states: {}, values: {}, initialSelection: ordine(), passo: M.passoStampa,
+    calcola: (scelti, stati) => M.pannelloPdf(ordine(), scelti, stati, true),
+    onConfirm: async () => assert.fail('Nessuna conferma da sola.'), onLayout: async () => null, onCreate: async () => assert.fail('Niente PDF.'),
+    onSave: async () => assert.fail('Niente salvataggio.'), ...extra(draft) };
+  const panel = E.mountPdfPanel(dom.host, opzioni);
+  return { panel, dom, draft, M, root: dom.host.querySelector('.lettura-pdf') };
+}
+
+test('0137 A3: la matita mette la domanda in modifica nella cornice; «Annulla» non scrive; «Salva» passa da onSave e svuota «Riletta», «Nella verifica» resta', () => senzaFinestre(async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  const row = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open'), id = row.activityIds[0];
+  const states = JSON.parse(JSON.stringify(await G.confirmActivity(id))), stale = { ...states, [id]: { state: 'da-rivedere', current: false } };
+  const salvati = [];
+  const { panel, root } = pannelloDiProva(h, draft => ({ states, initialSelection: [id], onSave: async item => { salvati.push(item); return { draft, states: stale }; } }));
+  const riletta = () => root.querySelector('[data-pdf-riletta="' + id + '"]'), motivo = () => root.querySelector('[data-pdf-crea]').getAttribute('title') || '';
+  assert.equal(!!riletta().checked, true); assert.equal(panel.stato().pronto, true);
+  // in modifica: i campi stanno nella cornice, il resto aspetta e il motivo lo dice
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-modifica="' + id + '"]') });
+  const cornice = root.querySelector('.lettura-pdf-modifica');
+  assert.ok(cornice && cornice.querySelector('[data-campo="question"]'), 'I campi della domanda stanno nella sua cornice.');
+  assert.ok(cornice.querySelector('[data-pdf-salva]') && cornice.querySelector('[data-pdf-annulla]') && cornice.querySelector('[data-pdf-formato="bold"]'));
+  assert.equal(root.querySelector('[data-pdf-crea]').disabled, true); assert.equal(motivo(), 'Salva o annulla la domanda 1.');
+  assert.ok(root.querySelectorAll('[data-pdf-modifica],[data-pdf-scelta],[data-pdf-riletta],[data-pdf-tutte]').every(el => el.disabled), 'Una domanda alla volta.');
+  assert.equal(root.querySelector('[data-pdf-esci]').disabled, false, 'Si può sempre uscire: se ci sono modifiche, chiede il motore.');
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-annulla]') });
+  assert.equal(salvati.length, 0); assert.equal(root.querySelector('.lettura-pdf-modifica'), null); assert.equal(!!riletta().checked, true);
+  // «Salva»: la correzione, col grassetto, arriva a onSave; la cornice torna normale e «Riletta» si svuota
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-modifica="' + id + '"]') });
+  root.querySelector('[data-campo="question"]').innerHTML = 'Una domanda <b>corretta</b> a mano.';
+  assert.equal(panel.hasUnsaved(), true, 'Le modifiche non salvate si vedono: uscire chiede conferma.');
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-salva]') });
+  assert.equal(salvati.length, 1); assert.equal(salvati[0].id, id); assert.equal(salvati[0].question, 'Una domanda corretta a mano.');
+  assert.match(salvati[0].inline?.question || '', /<b>corretta<\/b>/);
+  assert.equal(root.querySelector('.lettura-pdf-modifica'), null, 'Salvato, la cornice torna normale.');
+  assert.equal(!!riletta().checked, false); assert.equal(!!riletta().disabled, false);
+  assert.equal(!!root.querySelector('[data-pdf-scelta="' + id + '"]').checked, true);
+  assert.equal(panel.stato().pronto, false); assert.match(motivo(), /è da rileggere/); assert.equal(panel.hasUnsaved(), false);
+  panel.destroy();
+}));
+
+test('0137 A3: un errore della correzione resta nella cornice e la domanda resta in modifica', () => senzaFinestre(async () => {
+  const h = await readingCommonConsoleHarness();
+  const { panel, root, draft } = pannelloDiProva(h, () => ({ onSave: async () => { throw new Error('Disco non disponibile'); } }));
+  const id = draft.sequence.find(b => b.kind === 'activity').activityId;
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-modifica="' + id + '"]') });
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-salva]') });
+  assert.ok(root.querySelector('.lettura-pdf-modifica'), 'La domanda resta in modifica: niente va perso.');
+  assert.match(root.querySelector('.lettura-pdf-modifica .lettura-activity-status').textContent, /Disco non disponibile/);
+  assert.equal(root.querySelector('[data-pdf-salva]').disabled, false, 'Si può riprovare.');
+  panel.destroy();
+}));
+
+test('0137 A3: dopo una correzione il G2 si riapre — «Riletta» si spegne, il motivo lo dice e «Controllo G2» nella barra lo richiude', () => senzaFinestre(async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  const row = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open'), id = row.activityIds[0];
+  const states = JSON.parse(JSON.stringify(await G.confirmActivity(id))), stale = { ...states, [id]: { state: 'da-rivedere', current: false } };
+  let g2 = true, controlli = 0;
+  const { panel, root } = pannelloDiProva(h, draft => {
+    const ordine = draft.sequence.filter(b => b.kind === 'activity').map(b => b.activityId), M = require('../public/js/mappai-percorso-lettura-materials');
+    return { states, initialSelection: [id], calcola: (scelti, stati) => M.pannelloPdf(ordine, scelti, stati, g2),
+      onSave: async () => { g2 = false; return { draft, states: stale }; },
+      onReview: async () => { controlli++; g2 = true; return { draft, states: stale }; } };
+  });
+  const riletta = () => root.querySelector('[data-pdf-riletta="' + id + '"]'), bottone = () => root.querySelector('[data-pdf-g2]');
+  assert.equal(bottone().hidden, true, 'Col G2 chiuso «Controllo G2» non si vede.');
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-modifica="' + id + '"]') });
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-salva]') });
+  assert.equal(!!riletta().checked, false); assert.equal(!!riletta().disabled, true, 'Prima del G2 la rilettura non si conferma.');
+  assert.equal(bottone().hidden, false); assert.match(root.querySelector('[data-pdf-crea]').getAttribute('title'), /Completa il controllo G2/);
+  assert.equal(root.querySelector('[data-pdf-crea]').disabled, true);
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-g2]') });
+  assert.equal(controlli, 1); assert.equal(bottone().hidden, true); assert.equal(!!riletta().disabled, false, 'Dopo il G2 si può rileggere.');
+  assert.match(root.querySelector('[data-pdf-crea]').getAttribute('title'), /è da rileggere/);
+  panel.destroy();
+}));
+
+test('0137 A3: le frecce spostano la domanda con onMove; in cima «su» e in fondo «giù» sono spente', async () => {
+  const h = await readingCommonConsoleHarness(), mosse = [];
+  const { panel, root, draft } = pannelloDiProva(h, draft => ({ onMove: async (id, dir) => {
+    mosse.push([id, dir]); const d = JSON.parse(JSON.stringify(draft)), pos = d.sequence.flatMap((b, i) => b.kind === 'activity' ? [i] : []);
+    const i = pos[pos.findIndex(p => d.sequence[p].activityId === id)], j = pos[pos.findIndex(p => d.sequence[p].activityId === id) + dir];
+    [d.sequence[i], d.sequence[j]] = [d.sequence[j], d.sequence[i]]; return { draft: d, states: {} };
+  } }));
+  const ordine = draft.sequence.filter(b => b.kind === 'activity').map(b => b.activityId);
+  assert.ok(ordine.length >= 2, 'servono almeno due domande');
+  assert.equal(root.querySelector('[data-pdf-sposta="' + ordine[0] + '"][data-dir="-1"]').disabled, true);
+  assert.equal(root.querySelector('[data-pdf-sposta="' + ordine.at(-1) + '"][data-dir="1"]').disabled, true);
+  await root.handlers.click[0]({ target: root.querySelector('[data-pdf-sposta="' + ordine[0] + '"][data-dir="1"]') });
+  assert.deepEqual(mosse, [[ordine[0], 1]]);
+  const dopo = root.querySelectorAll('[data-pdf-att]').map(el => el.dataset.pdfAtt);
+  assert.deepEqual(dopo.slice(0, 2), [ordine[1], ordine[0]]);
+  assert.equal(root.querySelectorAll('.de-qn')[0].textContent, 'Domanda 1', 'I numeri seguono il nuovo ordine.');
+  panel.destroy();
+});
+
+test('0137 A3: col controller vero — correzione nella cornice salvata come sempre (G2 riaperto), freccia che sposta, Stampa senza versioni', () => senzaFinestre(async () => {
+  const h = await readingCommonConsoleHarness(), G = h.g.MappAIPercorsoLettura;
+  const row = G.elaboraMaterials().find(r => r.audience === 'student' && r.format === 'open'), ids = JSON.parse(JSON.stringify(row.activityIds));
+  for (const id of ids) await G.confirmActivity(id);
+  const stampe = []; h.g.MappAIStudyExport = { ...(h.g.MappAIStudyExport || {}), openPrintable(html, options) { stampe.push({ html, options }); return true; } };
+  let chiuso = false;
+  await apriPannelloPdf(h, row, async ({ config, dom, root, finto }) => {
+    // Stampa, nella barra e solo icona: la copia di lavoro delle domande scelte, nessuna versione nuova; «HTML» accanto
+    const versioni = (h.saved().manifest.reading.exports || []).length, stampa = root.querySelector('[data-pdf-stampa]');
+    assert.equal(stampa.textContent.trim(), ''); assert.equal(stampa.getAttribute('aria-label'), 'Stampa');
+    const html = root.querySelector('[data-pdf-html]');
+    assert.equal(html.textContent.trim(), '');
+    assert.equal(html.getAttribute('aria-label'), 'HTML');
+    assert.equal(!!root.querySelector('[data-pdf-altro]'), false);
+    await dom.fire(root, 'click', '[data-pdf-stampa]');
+    assert.equal(stampe.length, 1); assert.equal(stampe[0].options.autoPrint, true);
+    assert.equal((h.saved().manifest.reading.exports || []).length, versioni, 'Stampare non crea versioni.');
+    if (ids.length > 1) {
+      await dom.fire(root, 'click', '[data-pdf-sposta="' + ids[0] + '"][data-dir="1"]');
+      const seq = h.saved().draft.sequence.filter(b => b.kind === 'activity').map(b => b.activityId).filter(x => ids.includes(x));
+      assert.deepEqual(seq.slice(0, 2), [ids[1], ids[0]], 'L’ordine nuovo è salvato nella scheda.');
+    }
+    const id = ids[0];
+    await dom.fire(root, 'click', '[data-pdf-modifica="' + id + '"]');
+    root.querySelector('[data-campo="question"]').innerHTML = 'Domanda corretta dal docente.';
+    assert.equal(config.sporco(), true, 'Con una correzione aperta, uscire chiede conferma.');
+    await dom.fire(root, 'click', '[data-pdf-salva]');
+    assert.equal(root.querySelector('.lettura-pdf-modifica'), null);
+    const salvata = h.saved().draft.activities.find(a => a.id === id);
+    assert.equal(salvata.question, 'Domanda corretta dal docente.');
+    assert.equal(h.saved().manifest.reading.confirmations[id], undefined, 'La domanda corretta torna da rileggere.');
+    assert.equal(root.querySelector('[data-pdf-g2]').hidden, false, 'Il G2 si è riaperto: la barra offre «Controllo G2».');
+    assert.equal(config.sporco(), false); chiuso = finto.chiuso;
+  });
+  assert.equal(chiuso, false, 'Correggere non chiude il pannello.');
+}));
+
+// ── 0137, lotto B2: «Controlla il testo» come documento, con gli strumenti sopra il blocco col cursore (proposta 2) ──
+function fonteDiProva() {
+  const C = require('../public/js/mappai-percorso-lettura-core');
+  let n = 0;
+  const d = C.importSource({ kind: 'text', text: 'Il pescatore\n\nUno due.\n\n– Pescati?', name: 'volpe.pdf', title: 'volpe', language: 'it',
+    projectId: 'proj-1', percorsoId: 'percorso-1', sourceId: 'fonte-1' }, () => 'p' + (++n));
+  d.source.paragraphs[0].type = 'heading'; d.source.paragraphs[2].type = 'dialogue';
+  return d;
+}
+function documentoDiProva(extra) {
+  const dom = materialsDom(), chiamate = { save: [], review: [], exit: 0, configure: 0, generate: 0, disegna: 0, apri: 0, avvisi: [] };
+  const opzioni = { draft: fonteDiProva(), labels: E.sourceLabels(), documento: true, approvato: () => false,
+    onSave: async c => { chiamate.save.push(c); return c; }, onReview: async c => { chiamate.review.push(c); return c; },
+    onExit: () => { chiamate.exit++; }, onConfigure: () => { chiamate.configure++; }, onGenerate: async () => { chiamate.generate++; },
+    avvisa: (testo, tipo) => chiamate.avvisi.push({ testo, tipo }),
+    originale: { nome: 'volpe.pdf', disegna: async host => { chiamate.disegna++; host.innerHTML = '<p data-pagina>Pagina 1</p>'; }, apri: () => { chiamate.apri++; } },
+    ...(extra || {}) };
+  const ed = E.mountSource(dom.host, opzioni);
+  return { ed, dom, root: dom.host.querySelector('.lettura-source-editor'), chiamate, opzioni };
+}
+const principale = root => root.querySelectorAll('.de-bar .de-primary');
+
+test('0137 B2: a interruttore acceso «Controlla il testo» è un documento: una barra con un solo bottone principale, blocchi numerati col tipo, niente colonne né piede', () => {
+  const { root } = documentoDiProva();
+  assert.ok(!!root.querySelector('.de-bar'));
+  for (const sel of ['[data-source-originale]', '[data-source-configura]', '[data-source-esci]', '[data-source-save]']) assert.ok(!!root.querySelector('.de-bar ' + sel), sel);
+  assert.equal(principale(root).length, 1); assert.equal(principale(root)[0].textContent.trim(), 'Verifica il testo');
+  assert.equal(root.querySelectorAll('.lettura-source-columns').length, 0); assert.equal(root.querySelectorAll('fieldset').length, 0);
+  assert.equal(root.querySelectorAll('footer .lettura-source-actions').length, 0, 'Niente seconda fila di bottoni.');
+  const blocchi = root.querySelectorAll('[data-source-block]');
+  assert.equal(blocchi.length, 3);
+  assert.deepEqual(blocchi.map(b => b.querySelector('.lettura-source-num').textContent.trim()), ['1Titolo', '2Paragrafo', '3Dialogo'], 'Il chip c’è su ogni blocco, anche sul paragrafo (gate di Giacomo, 1/11).');
+  assert.equal(root.querySelectorAll('.lettura-source-strumenti').length, 0, 'Gli strumenti compaiono solo sul blocco col cursore.');
+  assert.equal(root.querySelectorAll('textarea').length, 0);
+  assert.match(root.querySelector('.lettura-source-testa').textContent, /volpe\.pdf.*3 blocchi/);
+  assert.equal(root.querySelectorAll('.lettura-source-avviso').length, 1, 'L’avviso sull’enfasi una volta sola.');
+});
+
+test('0137 B2: un clic sul blocco lo mette in modifica con gli strumenti sopra; tipo, Dividi qui e Unisci al seguente fanno quello di oggi', async () => {
+  const { ed, dom, root } = documentoDiProva();
+  await dom.fire(root, 'click', '[data-source-block="p2"] [data-source-leggi]');
+  const attivo = () => root.querySelector('.lettura-source-blocco.is-attivo');
+  assert.equal(attivo().dataset.sourceBlock, 'p2');
+  const strumenti = attivo().querySelector('.lettura-source-strumenti');
+  assert.ok(!!strumenti); assert.equal(root.querySelectorAll('.lettura-source-strumenti').length, 1);
+  for (const sel of ['[data-source-type]', '[data-source-emphasis="strong"]', '[data-source-emphasis="em"]', '[data-source-split]', '[data-source-merge]']) assert.ok(!!strumenti.querySelector(sel), sel);
+  assert.equal(strumenti.querySelector('[data-source-split]').textContent.trim(), 'Dividi qui');
+  assert.equal(strumenti.querySelector('[data-source-merge]').textContent.trim(), 'Unisci al seguente');
+  const campo = attivo().querySelector('textarea[data-source-text]'); assert.equal(campo.value, 'Uno due.');
+  campo.selectionStart = 3; campo.selectionEnd = 3;
+  await dom.fire(root, 'click', '.is-attivo [data-source-split]');
+  assert.deepEqual(ed.getDraft().source.paragraphs.map(p => p.text), ['Il pescatore', 'Uno', ' due.', '– Pescati?']);
+  assert.equal(attivo().dataset.sourceBlock, 'p2', 'Il cursore resta sul blocco diviso.');
+  await dom.fire(root, 'click', '.is-attivo [data-source-merge]');
+  assert.deepEqual(ed.getDraft().source.paragraphs.map(p => p.text), ['Il pescatore', 'Uno due.', '– Pescati?']);
+  attivo().querySelector('[data-source-type]').value = 'heading';
+  await dom.fire(root, 'change', '.is-attivo [data-source-type]');
+  assert.equal(ed.getDraft().source.paragraphs[1].type, 'heading');
+  assert.match(root.querySelector('[data-source-block="p2"] .lettura-source-num').textContent, /Titolo/);
+});
+
+test('0137 B2: il bottone principale è «Verifica il testo» finché il testo non è verificato o è cambiato, poi «Genera le attività»; Salva, Esci e Attività da preparare passano dal controller', async () => {
+  const { dom, root, chiamate } = documentoDiProva({ approvato: () => true });
+  assert.equal(principale(root)[0].textContent.trim(), 'Genera le attività');
+  await dom.fire(root, 'click', '.de-bar .de-primary'); assert.equal(chiamate.generate, 1); assert.equal(chiamate.review.length, 0);
+  await dom.fire(root, 'click', '[data-source-block="p2"] [data-source-leggi]');
+  root.querySelector('.is-attivo textarea[data-source-text]').value = 'Uno, due e tre.';
+  await dom.fire(root, 'input', '.is-attivo textarea[data-source-text]');
+  assert.equal(principale(root)[0].textContent.trim(), 'Verifica il testo', 'Testo cambiato: si torna a verificarlo.');
+  await dom.fire(root, 'click', '.de-bar .de-primary');
+  assert.equal(chiamate.review.length, 1); assert.equal(chiamate.review[0].source.paragraphs[1].text, 'Uno, due e tre.');
+  await dom.fire(root, 'click', '[data-source-save]'); assert.equal(chiamate.save.length, 1);
+  await dom.fire(root, 'click', '[data-source-esci]'); assert.equal(chiamate.exit, 1);
+  await dom.fire(root, 'click', '[data-source-configura]'); assert.equal(chiamate.configure, 1);
+});
+
+test('0137 B2: «Originale» è chiuso all’apertura, aperto disegna le pagine una volta sola, «Apri il file» come oggi; per un testo incollato mostra il testo', async () => {
+  const { dom, root, chiamate } = documentoDiProva();
+  const lato = () => root.querySelector('.lettura-source-orig'), bottone = () => root.querySelector('[data-source-originale]');
+  assert.equal(lato().hidden, true); assert.equal(bottone().getAttribute('aria-pressed'), 'false');
+  await dom.fire(root, 'click', '[data-source-originale]');
+  assert.equal(lato().hidden, false); assert.equal(bottone().getAttribute('aria-pressed'), 'true'); assert.equal(chiamate.disegna, 1);
+  assert.ok(!!lato().querySelector('[data-pagina]'));
+  await dom.fire(root, 'click', '[data-source-originale]'); assert.equal(lato().hidden, true);
+  await dom.fire(root, 'click', '[data-source-originale]'); assert.equal(chiamate.disegna, 1, 'Le pagine si disegnano una volta.');
+  await dom.fire(root, 'click', '[data-source-apri-file]'); assert.equal(chiamate.apri, 1);
+  const testo = documentoDiProva({ originale: { nome: 'Testo incollato', testo: 'Il testo come è stato incollato.' } });
+  await testo.dom.fire(testo.root, 'click', '[data-source-originale]');
+  assert.equal(testo.root.querySelector('.lettura-source-orig pre').textContent, 'Il testo come è stato incollato.');
+  assert.equal(testo.root.querySelectorAll('[data-source-apri-file]').length, 0, 'Senza file da aprire, niente bottone.');
+});
+
+test('0137 B2: l’errore della generazione sta in testa al documento; un errore di salvataggio va negli avvisi dell’app', async () => {
+  const errore = 'Il modello ha restituito un’attività non valida.';
+  const { dom, root, chiamate } = documentoDiProva({ errore, onSave: async () => { throw new Error('Disco non disponibile'); } });
+  const testa = root.querySelector('.lettura-source-errore');
+  assert.equal(testa.textContent, errore); assert.equal(testa.getAttribute('role'), 'alert');
+  await dom.fire(root, 'click', '[data-source-save]');
+  assert.deepEqual(chiamate.avvisi, [{ testo: 'Disco non disponibile', tipo: 'error' }]);
+});
+
+test('0137 B2: con l’interruttore spento, o senza documento, l’editor della fonte è quello di oggi', () => {
+  const dom = materialsDom();
+  const ed = E.mountSource(dom.host, { draft: fonteDiProva(), labels: E.sourceLabels(), onSave: async c => c, onReview: async c => c });
+  const root = dom.host.querySelector('.lettura-source-editor');
+  assert.equal(root.querySelectorAll('.lettura-source-columns').length, 1); assert.equal(root.querySelectorAll('fieldset').length, 3);
+  assert.equal(root.querySelectorAll('.de-bar').length, 0); assert.ok(ed.getDraft());
+});
+
+test('0137 B2: openCurrent a interruttore acceso apre la console senza colonna né piede e passa documento, originale e azioni; con \'0\' quella di oggi; la chiave mancante ha il messaggio della lettura', async () => {
+  for (const acceso of [true, false]) {
+    const h = readingRuntimeHarness(), schemi = [], open = h.g.MappAIModal.open;
+    h.g.MappAIModal.open = config => { schemi.push(config); return open(config); };
+    if (!acceso) h.local.set('mappai_lettura_ui2', '0');
+    await h.create();
+    const fonte = schemi.find(s => s.tela?.id === 'lettura-fonte'), frame = h.frames.at(-1);
+    if (acceso) {
+      assert.deepEqual([fonte.azioni.length, fonte.nav.length], [0, 0]); assert.equal(fonte.tela.forma, undefined);
+      assert.equal(frame.documento, true);
+      for (const k of ['onExit', 'onGenerate', 'onConfigure', 'approvato', 'avvisa']) assert.equal(typeof frame[k], 'function', k);
+      assert.equal(frame.originale.testo, h.field.value, 'Per un testo incollato l’originale è il testo.');
+    } else {
+      assert.equal(!!frame.documento, false); assert.ok(fonte.azioni.some(x => x.id === '__chiudi'));
+    }
+  }
+  const src = fs.readFileSync(require.resolve('../public/js/mappai-percorso-lettura'), 'utf8');
+  assert.match(src, /readingTransport\(a, guard, progress\.measurements, t\('pl_generation_key'/, 'La generazione della lettura ha il suo messaggio.');
+  assert.equal((src.match(/getDocument\(/g) || []).length, 1, 'Un solo getDocument nel controller (righe e pagine dell’originale).');
+});
+
+// Dalla revisione indipendente del 1/11 (lotto B2)
+test('0137 B2 (revisione): il testo resta leggibile al lettore di schermo; si entra nel blocco dal suo numero (bottone) o col clic sul testo', async () => {
+  const { dom, root } = documentoDiProva();
+  const leggi = root.querySelector('[data-source-block="p2"] [data-source-leggi]');
+  assert.equal(leggi.hasAttribute('role'), false); assert.equal(leggi.hasAttribute('aria-label'), false);
+  const numero = root.querySelector('[data-source-block="p2"] button[data-source-modifica]');
+  assert.ok(!!numero, 'Il numero del blocco è un bottone.'); assert.equal(numero.getAttribute('aria-label'), 'Modifica il blocco 2');
+  await dom.fire(root, 'click', '[data-source-block="p2"] [data-source-modifica]');
+  assert.equal(root.querySelector('.is-attivo').dataset.sourceBlock, 'p2');
+});
+
+test('0137 B2 (revisione): «1 blocco» al singolare; «Apertura dell’originale…» si vede mentre si leggono le pagine; il tipo cambia sul posto, senza ridisegnare', async () => {
+  const uno = documentoDiProva(); const d = fonteDiProva(); d.source.paragraphs = d.source.paragraphs.slice(0, 1); d.sequence = d.sequence.slice(0, 1);
+  const solo = documentoDiProva({ draft: d });
+  assert.match(solo.root.querySelector('.lettura-source-testa').textContent, /1 blocco$/);
+  assert.match(uno.root.querySelector('.lettura-source-testa').textContent, /3 blocchi$/);
+  let finisci; const attesa = new Promise(r => { finisci = r; });
+  const lento = documentoDiProva({ originale: { nome: 'volpe.pdf', disegna: host => attesa.then(() => { host.innerHTML = '<p data-pagina>Pagina 1</p>'; }) } });
+  const aperto = lento.dom.fire(lento.root, 'click', '[data-source-originale]');
+  assert.equal(lento.root.querySelector('[data-source-orig-pagine]').textContent, 'Apertura dell’originale…');
+  finisci(); await aperto;
+  const { dom, root, ed } = documentoDiProva();
+  await dom.fire(root, 'click', '[data-source-block="p2"] [data-source-leggi]');
+  const campo = root.querySelector('.is-attivo textarea[data-source-text]');
+  root.querySelector('.is-attivo [data-source-type]').value = 'list-item';
+  await dom.fire(root, 'change', '.is-attivo [data-source-type]');
+  assert.equal(root.querySelector('.is-attivo textarea[data-source-text]') === campo, true, 'Nessun ridisegno: il fuoco resta sulla tendina.');
+  assert.match(root.querySelector('.is-attivo .lettura-source-num').textContent, /Voce di elenco/);
+  assert.equal(ed.getDraft().source.paragraphs[1].type, 'list-item');
+});
+
+test('0137 B2 (revisione): dopo «Torna indietro» sulla briciola «Elabora», «Verifica il testo» apre il controllo e non l’elenco', async () => {
+  const h = readingRuntimeHarness(); await h.create();
+  let elenco = 0, briciola = null; h.g.MappAIElaboraConsole = { open() { elenco++; } };
+  const open = h.g.MappAIModal.open; let volte = 0;
+  h.g.MappAIModal.open = async config => {
+    if (config.tela?.id !== 'lettura-fonte' || volte++) return open(config);   // dopo il controllo la fonte si riapre: lì niente gesti
+    let chiuso = false;
+    config.suApertura({ querySelector: sel => sel === '[data-azione="__chiudi"]' ? { click() { chiuso = true; } }
+      : sel.includes('mn-briciole') ? { addEventListener: (_, fn) => { briciola = fn; } } : {} });
+    briciola(); chiuso = false;                                   // la briciola, poi «Torna indietro» (testo sporco)
+    const frame = h.frames.at(-1), candidato = JSON.parse(JSON.stringify(frame.draft));
+    await frame.onReview(candidato);
+    return { azione: chiuso ? '__chiudi' : 'close' };
+  };
+  const prima = h.reviews.length;
+  await h.g.MappAIPercorsoLettura.openCurrent(); await h.waitReviews();
+  assert.equal(elenco, 0, 'L’elenco non prende il posto del controllo.'); assert.equal(h.reviews.length, prima + 1);
+});
+
+test('0137 B2 (revisione): il messaggio della chiave nuova vale solo per la generazione; G2 e «Riprova» del Banco tengono il loro; pdf.js si chiude dopo le righe', async () => {
+  const src = fs.readFileSync(require.resolve('../public/js/mappai-percorso-lettura'), 'utf8');
+  assert.match(src, /readingTransport\(a, guard, progress\.measurements, t\('pl_generation_key'/);
+  assert.match(src, /senzaChiave \|\| t\('rv_retry_key'/);
+  const h = readingRuntimeHarness(), aperture = []; pdfDellaVolpe(h, aperture); let chiusi = 0;
+  const get = h.g.pdfjsLib.getDocument;
+  h.g.pdfjsLib.getDocument = o => { const t = get(o); return { promise: t.promise.then(pdf => ({ ...pdf, destroy() { chiusi++; } })) }; };
+  await h.create();
+  assert.equal(chiusi, 1, 'Il documento di pdf.js si libera dopo aver letto le righe.');
+});
+
+test('0137 B (gate): RIFERIMENTO nella tendina e nel chip; la vista e la stampa lo rendono come un paragrafo; a interruttore spento la tendina lo conserva', async () => {
+  const d = fonteDiProva(); d.source.paragraphs[2].type = 'reference';
+  const { dom, root, ed } = documentoDiProva({ draft: d });
+  assert.match(root.querySelector('[data-source-block="p3"] .lettura-source-num').textContent, /Riferimento/);
+  await dom.fire(root, 'click', '[data-source-block="p3"] [data-source-leggi]');
+  const opzioni = root.querySelectorAll('.is-attivo [data-source-type] option').map(o => [o.getAttribute('value'), o.textContent]);
+  assert.deepEqual(opzioni.at(-1), ['reference', 'Riferimento']); assert.equal(ed.getDraft().source.paragraphs[2].type, 'reference');
+  const html = V.paragraphHtml({ id: 'r1', type: 'reference', text: '(adattato da: Autore.)', emphasis: [] });
+  assert.match(html, /^<p [^>]*class="lettura-paragraph lettura-reference"/);
+  const vecchio = materialsDom();
+  const ed2 = E.mountSource(vecchio.host, { draft: d, labels: E.sourceLabels(), onSave: async c => c, onReview: async c => c });
+  assert.equal(ed2.getDraft().source.paragraphs[2].type, 'reference', 'Il disegno di oggi non cambia il tipo che non conosceva.');
+});
+
+test('0137 B (gate): il percorso pronto scelto resta segnato, verde come al passaggio del mouse, finché non se ne sceglie un altro', async () => {
+  const dom = materialsDom(false);
+  const mounted = E.mountPlanner(dom.host, { labels: E.plannerLabels(), idPrefix: 'test', layout: 'bento', purpose: 'letterario', genre: 'racconto', onPrepare() {} });
+  const root = mounted.element, ids = root.querySelectorAll('[data-preset]').map(b => b.dataset.preset);
+  const premuti = () => root.querySelectorAll('[data-preset]').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.preset);
+  assert.equal(ids.length, 3); assert.deepEqual(premuti(), []);
+  await dom.fire(root, 'click', '[data-preset="' + ids[2] + '"]'); assert.deepEqual(premuti(), [ids[2]]);
+  await dom.fire(root, 'click', '[data-preset="' + ids[0] + '"]'); assert.deepEqual(premuti(), [ids[0]]);
+  const css = fs.readFileSync(require.resolve('../public/css/mappai-percorso-lettura.css'), 'utf8');
+  assert.match(css, /\[data-preset\]\[aria-pressed="true"\][^{]*\{[^}]*var\(--man-verde/);
+});
+
+test('0137 B (gate): fra l’originale e il testo la maniglia di ELABORA (si trascina, si chiude a sinistra); «Originale» apre e chiude la stessa colonna', async () => {
+  const montaggi = [], dom = materialsDom();
+  let chiusa = true;
+  dom.host.ownerDocument.defaultView = { MappAIManigliaCore: require('../public/js/mappai-maniglia-core.js'), MappAIManiglia: { monta(opz) {
+    montaggi.push(opz);
+    return { stato: () => ({ frazione: 0.5, chiusa }), applica() {}, smonta() {} };
+  } } };
+  const chiamate = { disegna: 0 };
+  const ed = E.mountSource(dom.host, { draft: fonteDiProva(), labels: E.sourceLabels(), documento: true, approvato: () => false,
+    onSave: async c => c, onReview: async c => c, onExit() {},
+    originale: { nome: 'volpe.pdf', disegna: async host => { chiamate.disegna++; host.innerHTML = '<p data-pagina>1</p>'; } } });
+  const root = dom.host.querySelector('.lettura-source-editor');
+  assert.equal(montaggi.length, 1);
+  const o = montaggi[0];
+  assert.equal(o.contenitore.classList.contains('lettura-source-corpo'), true); assert.equal(o.pannello.classList.contains('lettura-source-orig'), true);
+  assert.equal(o.maniglia.classList.contains('lettura-source-maniglia'), true);
+  assert.deepEqual([o.chiave, o.variabile, o.lato], ['mappai_lettura_originale', '--lettura-orig-w', 'sinistra']);
+  assert.equal(o.contenitore.classList.contains('con-maniglia'), true, 'La colonna a maniglia la segna l’editor: il modulo vero non lo fa.');
+  assert.equal(root.querySelector('[data-source-originale]').getAttribute('aria-pressed'), 'false', 'La prima volta l’originale è chiuso.');
+  await dom.fire(root, 'click', '[data-source-originale]');
+  assert.equal(montaggi.length, 2, '«Originale» riapre la colonna della maniglia.'); chiusa = false;
+  await dom.fire(root, 'click', '[data-source-originale]'); assert.equal(montaggi.length, 3);
+  assert.equal(chiamate.disegna, 1); assert.ok(ed.getDraft());
+});
+
+test('0137 B (gate): lo zoom delle pagine dell’originale (− 100% +) le ridisegna alla grandezza nuova e la ricorda', async () => {
+  const zoomi = [];
+  const { dom, root } = documentoDiProva({ originale: { nome: 'volpe.pdf', disegna: async (host, opz) => { zoomi.push(opz && opz.zoom); host.innerHTML = '<p data-pagina>1</p>'; } } });
+  await dom.fire(root, 'click', '[data-source-originale]');
+  const etichetta = () => root.querySelector('[data-source-orig-zoom="0"]').textContent;
+  assert.equal(etichetta(), '100%'); assert.deepEqual(zoomi, [1]);
+  await dom.fire(root, 'click', '[data-source-orig-zoom="1"]'); assert.equal(etichetta(), '105%'); assert.deepEqual(zoomi, [1, 1.05]);
+  await dom.fire(root, 'click', '[data-source-orig-zoom="0"]', 1); assert.equal(etichetta(), '105%');
+  await dom.fire(root, 'dblclick', '[data-source-orig-zoom="0"]', 2); assert.equal(etichetta(), '100%'); assert.deepEqual(zoomi, [1, 1.05, 1]);
+  assert.equal(root.querySelector('[data-source-orig-zoom="1"]').getAttribute('aria-label'), 'Pagine più grandi');
+});
+
+// ── 0137, lotto C: CREA con Metacomprensione (C1 «Sì, va bene», C2 al gate di B, 1/11) ──
+test('0137 C1: il pianificatore di CREA parte dal percorso pronto adatto al tipo di testo, segnato; segue il tipo finché non si toccano le quantità; senza l’opzione parte da 0 come prima', async () => {
+  const dom = materialsDom(false);
+  const m = E.mountPlanner(dom.host, { labels: E.plannerLabels(), idPrefix: 'test', layout: 'bento', purpose: 'informativo', genre: 'articolo', partiDaPronto: true, onPrepare() {} });
+  const root = m.element, premuti = () => root.querySelectorAll('[data-preset]').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.preset);
+  assert.deepEqual(premuti(), ['capire-articolo']); assert.equal(m.getSelection().items.length, 5, 'Mai da 0 attività.');
+  root.querySelector('[data-field="genre"]').value = 'racconto'; await dom.fire(root, 'change', '[data-field="genre"]');
+  assert.deepEqual(premuti(), ['interpretare-racconto']); assert.equal(m.getSelection().items.length, 6);
+  root.querySelector('[data-row="0"] input').value = '3'; await dom.fire(root, 'input', '[data-row="0"] input');
+  const dopo = m.getSelection().items.length;
+  root.querySelector('[data-field="genre"]').value = 'articolo'; await dom.fire(root, 'change', '[data-field="genre"]');
+  assert.deepEqual(premuti(), ['interpretare-racconto'], 'Toccata una quantità, il percorso resta quello del docente.');
+  assert.equal(m.getSelection().items.length, dopo);
+  const vecchio = E.mountPlanner(materialsDom(false).host, { labels: E.plannerLabels(), idPrefix: 'v', layout: 'bento', purpose: 'informativo', genre: 'articolo', onPrepare() {} });
+  assert.match(vecchio.element.querySelector('.lettura-plan-total').textContent, /: 0$/, 'Senza l’opzione il pianificatore parte da 0, come prima.');
+  assert.equal(vecchio.element.querySelectorAll('[data-preset][aria-pressed="true"]').length, 0);
+});
+
+test('0137 C: CREA monta il pianificatore che parte dal percorso pronto e crea senza la finestra della classe (contestoDaCrea); con \'0\' come prima', async () => {
+  for (const acceso of [true, false]) {
+    const h = readingRuntimeHarness(); if (!acceso) h.local.set('mappai_lettura_ui2', '0');
+    const chiesti = [];
+    h.g.MappAIClasses = { ...(h.g.MappAIClasses || {}), ensureGenerationContext: async opts => { chiesti.push(opts || null); return { classId: 'c1', className: '1A', discipline: 'Italiano' }; } };
+    h.g.MappAIPercorsoLettura.mountCreatePlanner({ dataset: {}, hidden: true });
+    assert.equal(!!h.planners.at(-1).partiDaPronto, acceso);
+    await h.create();
+    assert.deepEqual(JSON.parse(JSON.stringify(chiesti)), [acceso ? { contestoDaCrea: true } : null]);
+  }
+});
+
+test('0137 C (gate): il piano già pieno al montaggio arriva a CREA — l’avviso dopo il montaggio vede le attività del percorso pronto', () => {
+  const h = readingRuntimeHarness(), visti = [];
+  h.g.CustomEvent = h.g.CustomEvent || class { constructor(type) { this.type = type; } };
+  const editor = h.g.MappAIPercorsoLetturaEditor;
+  h.g.MappAIPercorsoLetturaEditor = { ...editor, mountPlanner(host, config) { config.onChange({ total: 5, valid: true, pending: false }); return { destroy() {} }; } };
+  const manda = h.g.document.dispatchEvent;
+  h.g.document.dispatchEvent = ev => { visti.push([ev.type, h.g.MappAIPercorsoLettura.creationStatus().total]); return manda ? manda.call(h.g.document, ev) : true; };
+  h.g.MappAIPercorsoLettura.mountCreatePlanner({ dataset: {}, hidden: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(visti.at(-1))), ['mappai-reading-plan-changed', 5], 'L’ultimo avviso a CREA porta le 5 attività del percorso pronto.');
+});
+
+test('0137 C (gate): la famiglia aperta mette le righe su due colonne — la griglia sta su ::details-content, non sul <details>', () => {
+  // Il browser avvolge le righe di <details> in ::details-content: una griglia sul <details> le metteva tutte nella prima colonna
+  const css = fs.readFileSync(require.resolve('../public/css/mappai-percorso-lettura.css'), 'utf8');
+  const sel = '.lettura-planner--pronto .lettura-plan-groups > details[open]';
+  const regole = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => ({ sel: m[1].trim(), corpo: m[2] }));
+  const famiglia = regole.filter(r => r.sel.endsWith(sel));
+  assert.equal(famiglia.length, 1, 'Una sola regola per la famiglia aperta.');
+  assert.match(famiglia[0].corpo, /grid-column:\s*1 \/ -1/);
+  assert.doesNotMatch(famiglia[0].corpo, /grid-template-columns/, 'La griglia delle righe non va sul <details>.');
+  const righe = regole.filter(r => r.sel.endsWith(sel + '::details-content'));
+  assert.ok(righe.some(r => /display:\s*grid/.test(r.corpo) && /repeat\(2, minmax\(0, 1fr\)\)/.test(r.corpo)), 'Le righe su due colonne in ::details-content.');
+  assert.ok(righe.some(r => /grid-template-columns:\s*minmax\(0, 1fr\)/.test(r.corpo)), 'Sullo schermo stretto una colonna.');
 });

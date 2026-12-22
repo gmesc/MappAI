@@ -35,11 +35,11 @@
     }
 
     /* Le regole CSS per quel carattere, o '' se non c'è niente da cambiare:
-       Space Mono (il predefinito, già dichiarato in locale nella pagina), un id
+       Space Mono (già dichiarato in locale nella pagina), un id
        ignoto, nessun catalogo. È pura: si prova in Node. */
     function css(id, base) {
         var C = core();
-        if (!C || typeof id !== 'string' || !C.valido(id) || id === C.DEFAULT) return '';
+        if (!C || typeof id !== 'string' || !C.valido(id) || id === 'space-mono') return '';
         var f = C.font(id);
         return C.facce(id, base == null ? BASE : base) +
             "\nhtml{--live-font:'" + f.famiglia + "',var(--emoji)," + f.ripiego + ';}';

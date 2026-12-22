@@ -63,6 +63,41 @@ function banco(o) {
 const IMPORTA = { azione: 'importa', valori: {} };
 const testi = s => JSON.stringify(s.sezioni);
 
+function bancoAnnuale(opts = {}) {
+    const b = banco({
+        classi: [{ id: 'n', name: '2B', sede: 'Nord', year: '2025/26' }, { id: 's', name: '2B', sede: 'Sud', year: '2025/26' }],
+        info: { projectsBaseDir: '/R/Progetti', nome: 'Acqua', indice: { classe: '2B', materia: 'Scienze' } },
+        risposte: [{ azione: 'avanti', valori: { chi: 'c:n', titolo: 'Acqua', materia: 'Scienze' } }],
+        ...opts
+    });
+    b.ctx.addEventListener = () => {};
+    for (const f of ['mappai-riassegna-copia-core.js', 'mappai-vault-io.js'])
+        vm.runInContext(fs.readFileSync(JS(f), 'utf8'), b.ctx, { filename: f });
+    return b;
+}
+test('ADR 0039, importazione manuale fra sedi omonime, con anteprima definitiva', async () => {
+    const b = bancoAnnuale();
+    const src = '/R/Classi/Nord-2B/Scienze/Acqua';
+    await b.IV.importa(src);
+    assert.equal(b.reg.copie.length, 1);
+    const c = b.reg.copie[0];
+    assert.equal(c.src, src);
+    assert.equal(c.progetto.destinatario, 'n');
+    assert.equal(c.progetto.anno, '2025-2026');
+    assert.equal(c.nome, 'Scienze · 2B · Nord · Acqua');
+    assert.ok(b.reg.conferme[0].testo.includes('/R/Progetti/2025-2026/' + c.nome));
+    const chi = b.reg.modali[0].sezioni[0].campi.find(c => c.id === 'chi');
+    assert.equal(chi.valore, '');
+    assert.match(chi.opzioni.find(o => o.valore === 'c:s').etichetta, /Sud/);
+});
+test('ADR 0039, annullamento e progetto gestito non chiedono copie', async () => {
+    for (const opts of [{ conferma: false }, { risposte: [] }, { info: { projectsBaseDir: '/R/Progetti', dentro: true } }]) {
+        const b = bancoAnnuale(opts);
+        assert.equal((await b.IV.importa('/R/Acqua')).annullato, true);
+        assert.equal(b.reg.copie.length, 0);
+    }
+});
+
 test('3 · niente che manca: il modale dice dove va e «Importa» copia lì con un id valido', async () => {
     const b = banco({ risposte: [IMPORTA] });
     const r = await b.IV.importa('/Scaricati/I fiumi');

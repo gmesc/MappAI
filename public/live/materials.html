@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MappAI Live — Materiali di studio</title>
+<link rel="stylesheet" href="/public/css/mappai-modal-tokens.css">
 <!-- SPACE MONO È LOCALE (15/9/2026), come in index.html dal 18/8: lo serve il
      server LAN da public/fonts/ (allowlist `/public/fonts/`). Prima arrivava da
      fonts.googleapis.com e in aula senza rete — o dietro il filtro della scuola —
@@ -27,28 +28,53 @@
     src:url('../fonts/MappAIEmoji.ttf?v=0108') format('truetype'); font-display:swap; }
 </style>
 <style>
+  @font-face { font-family:'Atkinson Hyperlegible Next'; src:url('../fonts/Atkinson-Regular.ttf') format('truetype'); font-weight:400; font-display:swap; }
+  @font-face { font-family:'Atkinson Hyperlegible Next'; src:url('../fonts/Atkinson-Bold.ttf') format('truetype'); font-weight:700 900; font-display:swap; }
   :root { --emoji: 'MappAI Emoji','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji'; }
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent;
       /* ⚠️ Queste due pagine dichiaravano il font emoji e non lo mettevano nello
          stack: le emoji dei titoli cadevano su quelle di sistema (il guasto tipico —
          un'emoji prende il glifo dal PRIMO font dello stack che ce l'ha). */
-      font-family: 'Space Mono', var(--emoji), ui-monospace, monospace; }
+      font-family: 'Atkinson Hyperlegible Next', var(--emoji), sans-serif; }
   html, body { min-height: 100%; }
-  body { background: #fafbff; color: var(--mm-testo, #404040); padding: 24px 18px;
-         background-image: radial-gradient(#ddd6fe 1px, transparent 1px); background-size: 24px 24px; }
-  .wrap { max-width: 560px; margin: 0 auto; }
-  h1 { font-size: 22px; font-weight: 700; text-align: center; }
-  .name { color: #4f46e5; font-weight: 700; text-align: center; margin: 4px 0 20px; }
-  a.card { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--mm-testo, #404040);
-           background: #fff; border: 1px solid var(--mm-bordo, #cbd5e1); border-radius: 14px; padding: 15px 16px;
-           margin-bottom: 10px; }
-  a.card:active { background: #f8fafc; }
-  .ico { width: 40px; height: 40px; border-radius: 10px; background: #eef2ff; color: #4f46e5;
-         display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
-  .meta { flex: 1; min-width: 0; }
-  .fn { font-weight: 700; font-size: 15px; word-break: break-word; }
+  body { background:var(--mm-neutro); color:var(--mm-testo); padding:14px; font-size:16px; line-height:1.45; }
+  .wrap { max-width:60rem; margin:0 auto; }
+  h1 { font-size:27px; line-height:1.15; margin-bottom:14px; }
+  .panel { background:var(--mm-fondo); border-radius:var(--mm-r-box); padding:var(--mm-pad); }
+  @media (max-width:700px) { .panel { padding:14px; } }
+  .name { font-size:20px; font-weight:700; line-height:1.25; overflow-wrap:anywhere; margin-bottom:14px; }
+  .name:empty { display:none; }
+  #list { display:flex; flex-wrap:wrap; gap:12px; }
+  .card { display:flex; align-items:center; gap:7px; background:var(--mm-neutro); border-radius:var(--mm-r-btn);
+          padding:7px 10px; max-width:100%; min-height:44px; }
+  .card .dl { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; min-height:44px; min-width:44px;
+              border-radius:var(--mm-r-btn); color:var(--mm-testo); text-decoration:none; padding:var(--mm-btn-pad-testo); border:0;
+              background:var(--mm-toolbar-fondo); font:inherit; cursor:pointer; }
+  .card button.dl:disabled { opacity:.6; cursor:default; }
+  .card .dl:is(a,:enabled):hover { color:var(--mm-toolbar-hover-testo); background:var(--mm-toolbar-hover-fondo); }
+  :is(a,button.dl):focus-visible { outline:2px solid var(--mm-focus); outline-offset:2px; }
+  .empty, .err { background:var(--mm-fondo); border-radius:var(--mm-r-card); }
+  .meta { display:flex; flex-wrap:wrap; align-items:center; min-width:0; gap:7px; }
+  .fn { min-height:44px; color:inherit; font-size:16px; font-weight:400; overflow-wrap:anywhere; padding-block:10px; text-decoration:none; }
+  .fn:not([data-pdf]):hover { text-decoration:underline; }
+  /* Il titolo apre l’anteprima. Il download ha già il proprio comando. */
+  .fn[data-pdf] { background:var(--mm-toolbar-fondo); color:var(--mm-testo);
+                  border-radius:var(--mm-r-btn); padding:var(--mm-btn-pad-testo); }
+  .fn[data-pdf]:hover { background:var(--mm-toolbar-hover-fondo); color:var(--mm-toolbar-hover-testo); }
   .sz { font-size: 12px; color: var(--mm-testo-3, #64748b); }
-  .dl { font-size: 22px; color: #4f46e5; }
+  a.dl > span[aria-hidden] { font-size:22px; line-height:1; }
+  .dl:has(svg) { gap:var(--mm-toolbar-gap-affini); white-space:nowrap; }
+  .dl svg { width: 18px; height: 18px; }
+  /* Il comando PDF è a destra. Il menu si apre verso il nome del file. */
+  .mm-pdf-menu { position-area:bottom span-left; justify-self:end; }
+  @media (max-width:700px) {
+    /* Nome per intero sopra, dimensione e download sulla seconda riga. */
+    .card { width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto; }
+    .meta { display:contents; }
+    .fn { grid-column:2 / -1; }
+    .sz { grid-column:2; }
+    .dl { justify-self:end; }
+  }
   .empty { text-align: center; color: var(--mm-testo-3, #64748b); padding: 40px 0; }
   .err { text-align: center; color: #dc2626; padding: 20px 0; }
 </style>
@@ -56,31 +82,58 @@
 <script src="/public/js/mappai-emoji-prova.js?v=0108" defer></script>
 </head>
 <body>
-<div class="wrap">
-  <h1>📚 Materiali di studio</h1>
-  <div class="name" id="name"></div>
-  <div id="list"><div class="empty">Carico…</div></div>
-</div>
+<main class="wrap">
+  <h1><span aria-hidden="true">📚</span> Materiali di studio</h1>
+  <div class="panel">
+  <h2 class="name" id="name"></h2>
+  <div id="list" aria-live="polite"><div class="empty">Carico…</div></div>
+  </div>
+</main>
+<script src="/public/js/lucide.min.js"></script>
+<script src="/public/js/mappai-doc-bar.js"></script>
+<script src="/public/js/mappai-files-core.js"></script>
+<script src="/public/js/mappai-modal-core.js"></script>
+<script src="/public/js/mappai-modal.js"></script>
+<script src="/public/js/mappai-nome-pdf.js"></script>
+<script src="/public/live/salva-pdf.js"></script>
 <script>
 (function () {
   'use strict';
   var TOKEN = new URLSearchParams(location.search).get('s') || '';
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function ext(f) {
+    var m = f.split('.').pop().toLowerCase();
+    return ({ pdf: '📕', png: '🖼', jpg: '🖼', jpeg: '🖼', html: '🌐', txt: '📄', docx: '📘', md: '📝' })[m] || '📎';
+  }
   function human(n) { if (n < 1024) return n + ' B'; if (n < 1048576) return (n / 1024).toFixed(0) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; }
-  function ext(f) { var m = f.split('.').pop().toLowerCase(); return ({ pdf: '📕', png: '🖼', jpg: '🖼', jpeg: '🖼', html: '🌐', txt: '📄', docx: '📘', md: '📝' })[m] || '📎'; }
 
-  if (!TOKEN) { document.getElementById('list').innerHTML = '<div class="err">Link non valido. Riscansiona il QR.</div>'; return; }
-  fetch('/api/materials?s=' + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (d) {
-    document.getElementById('name').textContent = d.name || '';
-    var list = document.getElementById('list');
-    if (!d.files || !d.files.length) { list.innerHTML = '<div class="empty">Nessun materiale ancora pubblicato.</div>'; return; }
+  const list = document.getElementById('list');
+  const stato = (classe, messaggio) => { list.innerHTML = '<p class="' + classe + '">' + messaggio + '</p>'; };
+  if (!TOKEN) { stato('err', 'Link non valido. Riscansiona il QR.'); return; }
+  const tk = encodeURIComponent(TOKEN);
+  const vault = new URLSearchParams(location.search).get('vault') === '1';
+  fetch((vault ? '/api/vault?s=' : '/api/materials?s=') + tk).then(function (r) {
+    if (!r.ok) throw new Error();
+    return r.json();
+  }).then(function (d) {
+    document.getElementById('name').textContent = (vault ? d.nome : d.name) || '';
+    if (!d.files.length) { stato('empty', 'Nessun materiale ancora pubblicato.'); return; }
     list.innerHTML = d.files.map(function (f) {
-      return '<a class="card" href="/files/' + encodeURIComponent(f.file) + '?s=' + encodeURIComponent(TOKEN) + '">' +
-        '<div class="ico">' + ext(f.file) + '</div>' +
-        '<div class="meta"><div class="fn">' + esc(f.file) + '</div><div class="sz">' + human(f.size) + '</div></div>' +
-        '<div class="dl">↓</div></a>';
+      const nome = vault ? f.rel : f.file;
+      const file = encodeURIComponent(nome);
+      const download = (vault ? '/vault/' : '/files/') + file + '?s=' + tk;
+      const preview = 'file.html?s=' + tk + '&f=' + file + (vault ? '&vault=1' : '');
+      return '<div class="card"><span aria-hidden="true">' + ext(nome) + '</span>' +
+        '<div class="meta"><a class="fn"' + (/\.pdf$/i.test(nome) ? ' data-pdf' : '') + ' href="' + preview + '">' + esc(nome) + '</a><div class="sz">' + human(f.size) + '</div></div>' +
+        '<a class="dl" href="' + download + '" download aria-label="Scarica"><span aria-hidden="true">↓</span></a></div>';
     }).join('');
-  }).catch(function () { document.getElementById('list').innerHTML = '<div class="err">Materiali non raggiungibili. Sei sulla rete della classe?</div>'; });
+    const links = list.querySelectorAll('.card .dl');
+    d.files.forEach((item, i) => {
+      const nome = vault ? item.rel : item.file;
+      const action = /\.pdf$/i.test(nome) ? window.MappAILivePdf.collega(links[i], nome.split('/').pop()) : links[i];
+      action.setAttribute('aria-label', 'Scarica ' + nome);
+    });
+  }).catch(function () { stato('err', 'Materiali non raggiungibili. Sei sulla rete della classe?'); });
 })();
 </script>
 </body>

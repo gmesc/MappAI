@@ -1,0 +1,2069 @@
+{
+  "schema": "mappai-grammatica@1",
+  "id": "otto-frasi",
+  "revisione": 1,
+  "lingua": "it",
+  "profilo": "campione-otto-frasi@1",
+  "riferimenti": [
+    {
+      "id": "S1",
+      "titolo": "Sabatini, Camodeca, De Santis · Percorso visivo di grammatica valenziale",
+      "url": "https://www.italiadecide.it/wp-content/uploads/2024/03/03022016_Percorso_visivo_di_grammatica_valenziale-2.pdf",
+      "localizzatore": "pp. 12, 37–42"
+    },
+    {
+      "id": "S2",
+      "titolo": "Piano di studio ticinese · Risorse linguistiche",
+      "url": "https://pianodistudio.edu.ti.ch/wp-content/uploads/2023/06/ITA-PdS_risorse_riflessione_lingua.pdf",
+      "localizzatore": "p. 2: grammatica e metalinguaggio"
+    },
+    {
+      "id": "S3",
+      "titolo": "Il Sabatini Coletti · Consegnare",
+      "url": "https://dizionari.corriere.it/dizionario_italiano/C/consegnare.shtml",
+      "localizzatore": "schema con soggetto, oggetto e argomento preposizionale"
+    },
+    {
+      "id": "S4",
+      "titolo": "Il Sabatini Coletti · Abitare",
+      "url": "https://dizionari.corriere.it/dizionario_italiano/A/abitare.shtml",
+      "localizzatore": "costruzione intransitiva con argomento preposizionale"
+    },
+    {
+      "id": "S5",
+      "titolo": "Il Sabatini Coletti · Leggere",
+      "url": "https://dizionari.corriere.it/dizionario_italiano/L/leggere.shtml",
+      "localizzatore": "uso transitivo con oggetto, qui leggere un libro"
+    },
+    {
+      "id": "S6",
+      "titolo": "Il Sabatini Coletti · Presentare",
+      "url": "https://dizionari.corriere.it/dizionario_italiano/P/presentare.shtml",
+      "localizzatore": "schemi diversi per far conoscere e avere una caratteristica"
+    },
+    {
+      "id": "S7",
+      "titolo": "Alessio Trevisan · Grammatica valenziale – Un’introduzione",
+      "url": "https://www.youtube.com/watch?v=iPHtL8oBy1U&t=244s",
+      "localizzatore": "cambio di significato da 4:04; sottotitoli automatici consultati"
+    },
+    {
+      "id": "S8",
+      "titolo": "Treccani · Pronomi personali",
+      "url": "https://www.treccani.it/enciclopedia/pronomi-personali_%28Enciclopedia-dell%27Italiano%29/",
+      "localizzatore": "forme atone e funzione di complemento"
+    },
+    {
+      "id": "S9",
+      "titolo": "Il Sabatini Coletti · Salutare",
+      "url": "https://dizionari.corriere.it/dizionario_italiano/S/salutare_2.shtml",
+      "localizzatore": "uso transitivo con oggetto"
+    }
+  ],
+  "costruzioni": [
+    {
+      "id": "consegnare-consegna",
+      "lemma": "consegnare",
+      "significato": "affidare / recapitare",
+      "posti": [
+        {
+          "numero": 1,
+          "ruolo": "soggetto"
+        },
+        {
+          "numero": 2,
+          "ruolo": "oggetto_diretto"
+        },
+        {
+          "numero": 3,
+          "ruolo": "oggetto_indiretto"
+        }
+      ],
+      "riferimentiRegola": [
+        "S1",
+        "S3"
+      ]
+    },
+    {
+      "id": "abitare-risiedere",
+      "lemma": "abitare",
+      "significato": "risiedere",
+      "posti": [
+        {
+          "numero": 1,
+          "ruolo": "soggetto"
+        },
+        {
+          "numero": 2,
+          "ruolo": "argomento_locativo"
+        }
+      ],
+      "riferimentiRegola": [
+        "S1",
+        "S4"
+      ]
+    },
+    {
+      "id": "leggere-testo",
+      "lemma": "leggere",
+      "significato": "leggere un testo",
+      "posti": [
+        {
+          "numero": 1,
+          "ruolo": "soggetto"
+        },
+        {
+          "numero": 2,
+          "ruolo": "oggetto_diretto"
+        }
+      ],
+      "riferimentiRegola": [
+        "S1",
+        "S5"
+      ]
+    },
+    {
+      "id": "presentare-persona",
+      "lemma": "presentare",
+      "significato": "far conoscere qualcuno a qualcuno",
+      "posti": [
+        {
+          "numero": 1,
+          "ruolo": "soggetto"
+        },
+        {
+          "numero": 2,
+          "ruolo": "oggetto_diretto"
+        },
+        {
+          "numero": 3,
+          "ruolo": "oggetto_indiretto"
+        }
+      ],
+      "riferimentiRegola": [
+        "S1",
+        "S6",
+        "S7"
+      ]
+    },
+    {
+      "id": "presentare-caratteristica",
+      "lemma": "presentare",
+      "significato": "avere / comportare una caratteristica",
+      "posti": [
+        {
+          "numero": 1,
+          "ruolo": "soggetto"
+        },
+        {
+          "numero": 2,
+          "ruolo": "oggetto_diretto"
+        }
+      ],
+      "riferimentiRegola": [
+        "S1",
+        "S6",
+        "S7"
+      ]
+    },
+    {
+      "id": "salutare-persona",
+      "lemma": "salutare",
+      "significato": "rivolgere un saluto a qualcuno",
+      "posti": [
+        {
+          "numero": 1,
+          "ruolo": "soggetto"
+        },
+        {
+          "numero": 2,
+          "ruolo": "oggetto_diretto"
+        }
+      ],
+      "riferimentiRegola": [
+        "S1",
+        "S8",
+        "S9"
+      ]
+    }
+  ],
+  "frasi": [
+    {
+      "id": "F01",
+      "revisione": 1,
+      "titolo": "Nucleo e arricchimenti",
+      "testo": "Oggi la giovane maestra consegna il quaderno a Luca.",
+      "contesto": "La consegna è intesa come affidare o recapitare qualcosa a qualcuno.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F01"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S3"
+      ],
+      "segmenti": [
+        {
+          "id": "F01-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 4,
+          "testo": "Oggi"
+        },
+        {
+          "id": "F01-p02",
+          "tipo": "parola",
+          "inizio": 5,
+          "fine": 7,
+          "testo": "la"
+        },
+        {
+          "id": "F01-p03",
+          "tipo": "parola",
+          "inizio": 8,
+          "fine": 15,
+          "testo": "giovane"
+        },
+        {
+          "id": "F01-p04",
+          "tipo": "parola",
+          "inizio": 16,
+          "fine": 23,
+          "testo": "maestra"
+        },
+        {
+          "id": "F01-p05",
+          "tipo": "parola",
+          "inizio": 24,
+          "fine": 32,
+          "testo": "consegna"
+        },
+        {
+          "id": "F01-p06",
+          "tipo": "parola",
+          "inizio": 33,
+          "fine": 35,
+          "testo": "il"
+        },
+        {
+          "id": "F01-p07",
+          "tipo": "parola",
+          "inizio": 36,
+          "fine": 44,
+          "testo": "quaderno"
+        },
+        {
+          "id": "F01-p08",
+          "tipo": "parola",
+          "inizio": 45,
+          "fine": 46,
+          "testo": "a"
+        },
+        {
+          "id": "F01-p09",
+          "tipo": "parola",
+          "inizio": 47,
+          "fine": 51,
+          "testo": "Luca"
+        },
+        {
+          "id": "F01-p10",
+          "tipo": "punteggiatura",
+          "inizio": 51,
+          "fine": 52,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F01-p01",
+          "lemma": "oggi",
+          "categoria": "avverbio",
+          "tratti": {
+            "tipoAvverbio": "tempo",
+            "invariabile": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p02",
+          "lemma": "la",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "determinativo",
+            "genere": "femminile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p03",
+          "lemma": "giovane",
+          "categoria": "aggettivo",
+          "tratti": {
+            "tipoAggettivo": "qualificativo",
+            "grado": "positivo",
+            "genere": "femminile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p04",
+          "lemma": "maestra",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "femminile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p05",
+          "lemma": "consegnare",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 1,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 3,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "transitivo"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p06",
+          "lemma": "il",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "determinativo",
+            "genere": "maschile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p07",
+          "lemma": "quaderno",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "cosa"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p08",
+          "lemma": "a",
+          "categoria": "preposizione",
+          "tratti": {
+            "tipoPreposizione": "semplice",
+            "invariabile": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F01-p09",
+          "lemma": "Luca",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F01-l1",
+            "ruolo": "complemento_tempo_determinato",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p01"
+              ]
+            }
+          },
+          {
+            "id": "F01-l2",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p02",
+                "F01-p03",
+                "F01-p04"
+              ]
+            }
+          },
+          {
+            "id": "F01-l3",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p05"
+              ]
+            }
+          },
+          {
+            "id": "F01-l4",
+            "ruolo": "complemento_oggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p06",
+                "F01-p07"
+              ]
+            }
+          },
+          {
+            "id": "F01-l5",
+            "ruolo": "complemento_termine",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p08",
+                "F01-p09"
+              ]
+            }
+          }
+        ],
+        "attributi": [
+          {
+            "id": "F01-attr1",
+            "segmenti": [
+              "F01-p03"
+            ],
+            "unitaId": "F01-l2",
+            "testaId": "F01-p04"
+          }
+        ]
+      },
+      "valenziale": {
+        "costruzioneId": "consegnare-consegna",
+        "verbo": {
+          "id": "F01-v",
+          "segmenti": [
+            "F01-p05"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F01-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p02",
+                "F01-p04"
+              ]
+            }
+          },
+          {
+            "id": "F01-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p06",
+                "F01-p07"
+              ]
+            }
+          },
+          {
+            "id": "F01-a3",
+            "posto": 3,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F01-p08",
+                "F01-p09"
+              ]
+            }
+          }
+        ],
+        "circostanti": [
+          {
+            "id": "F01-circ1",
+            "segmenti": [
+              "F01-p03"
+            ],
+            "bersaglioId": "F01-p04"
+          }
+        ],
+        "espansioni": [
+          {
+            "id": "F01-exp1",
+            "segmenti": [
+              "F01-p01"
+            ]
+          }
+        ]
+      },
+      "note": [
+        "Giovane specifica maestra: è un circostante. Oggi colloca l’intero evento nel tempo: è un’espansione. Gli articoli restano uniti ai nomi nei nodi.",
+        "Quale parola si collega soltanto a maestra? Giovane: specifica il nome e non aggiunge un argomento al verbo.",
+        "Oggi: Avverbio di tempo, invariabile.",
+        "la: Articolo determinativo, femminile singolare.",
+        "giovane: Aggettivo qualificativo, grado positivo, femminile singolare nel contesto.",
+        "maestra: Nome comune di persona, femminile singolare.",
+        "consegna: Consegnare, 1ª coniug.; indicativo presente, 3ª sing.; transitivo, attivo.",
+        "il: Articolo determinativo, maschile singolare.",
+        "quaderno: Nome comune di cosa, maschile singolare.",
+        "a: Preposizione semplice, invariabile.",
+        "Luca: Nome proprio di persona, maschile singolare.",
+        "Oggi: Complemento di tempo determinato.",
+        "la giovane maestra: Soggetto; giovane è attributo del soggetto.",
+        "consegna: Predicato verbale.",
+        "il quaderno: Complemento oggetto.",
+        "a Luca: Complemento di termine."
+      ]
+    },
+    {
+      "id": "F02",
+      "revisione": 1,
+      "titolo": "Soggetto sottinteso",
+      "testo": "Oggi consegno il quaderno a Luca.",
+      "contesto": "Parla chi compie la consegna. [io] è ricostruito dalla forma consegno e non è scritto nella frase.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F02"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S3"
+      ],
+      "segmenti": [
+        {
+          "id": "F02-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 4,
+          "testo": "Oggi"
+        },
+        {
+          "id": "F02-p02",
+          "tipo": "parola",
+          "inizio": 5,
+          "fine": 13,
+          "testo": "consegno"
+        },
+        {
+          "id": "F02-p03",
+          "tipo": "parola",
+          "inizio": 14,
+          "fine": 16,
+          "testo": "il"
+        },
+        {
+          "id": "F02-p04",
+          "tipo": "parola",
+          "inizio": 17,
+          "fine": 25,
+          "testo": "quaderno"
+        },
+        {
+          "id": "F02-p05",
+          "tipo": "parola",
+          "inizio": 26,
+          "fine": 27,
+          "testo": "a"
+        },
+        {
+          "id": "F02-p06",
+          "tipo": "parola",
+          "inizio": 28,
+          "fine": 32,
+          "testo": "Luca"
+        },
+        {
+          "id": "F02-p07",
+          "tipo": "punteggiatura",
+          "inizio": 32,
+          "fine": 33,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F02-p01",
+          "lemma": "oggi",
+          "categoria": "avverbio",
+          "tratti": {
+            "tipoAvverbio": "tempo",
+            "invariabile": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F02-p02",
+          "lemma": "consegnare",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 1,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 1,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "transitivo"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F02-p03",
+          "lemma": "il",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "determinativo",
+            "genere": "maschile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F02-p04",
+          "lemma": "quaderno",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "cosa"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F02-p05",
+          "lemma": "a",
+          "categoria": "preposizione",
+          "tratti": {
+            "tipoPreposizione": "semplice",
+            "invariabile": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F02-p06",
+          "lemma": "Luca",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F02-l1",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "sottintesa",
+              "testoRicostruito": "io",
+              "indizi": [
+                "F02-p02"
+              ]
+            }
+          },
+          {
+            "id": "F02-l2",
+            "ruolo": "complemento_tempo_determinato",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F02-p01"
+              ]
+            }
+          },
+          {
+            "id": "F02-l3",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F02-p02"
+              ]
+            }
+          },
+          {
+            "id": "F02-l4",
+            "ruolo": "complemento_oggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F02-p03",
+                "F02-p04"
+              ]
+            }
+          },
+          {
+            "id": "F02-l5",
+            "ruolo": "complemento_termine",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F02-p05",
+                "F02-p06"
+              ]
+            }
+          }
+        ],
+        "attributi": []
+      },
+      "valenziale": {
+        "costruzioneId": "consegnare-consegna",
+        "verbo": {
+          "id": "F02-v",
+          "segmenti": [
+            "F02-p02"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F02-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "sottintesa",
+              "testoRicostruito": "io",
+              "indizi": [
+                "F02-p02"
+              ]
+            }
+          },
+          {
+            "id": "F02-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F02-p03",
+                "F02-p04"
+              ]
+            }
+          },
+          {
+            "id": "F02-a3",
+            "posto": 3,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F02-p05",
+                "F02-p06"
+              ]
+            }
+          }
+        ],
+        "circostanti": [],
+        "espansioni": [
+          {
+            "id": "F02-exp1",
+            "segmenti": [
+              "F02-p01"
+            ]
+          }
+        ]
+      },
+      "note": [
+        "Il soggetto sottinteso resta un argomento. Nella tabella grammaticale si analizzano soltanto le parole effettivamente scritte; [io] compare nelle altre due analisi.",
+        "La frase ha due o tre argomenti? Tre: [io], il quaderno, a Luca. Non si contano soltanto i gruppi scritti.",
+        "Oggi: Avverbio di tempo, invariabile.",
+        "consegno: Consegnare, 1ª coniug.; indicativo presente, 1ª sing.; transitivo, attivo.",
+        "il: Articolo determinativo, maschile singolare.",
+        "quaderno: Nome comune di cosa, maschile singolare.",
+        "a: Preposizione semplice, invariabile.",
+        "Luca: Nome proprio di persona, maschile singolare.",
+        "[io]: Soggetto sottinteso, ricavato dalla 1ª persona singolare.",
+        "Oggi: Complemento di tempo determinato.",
+        "consegno: Predicato verbale.",
+        "il quaderno: Complemento oggetto.",
+        "a Luca: Complemento di termine."
+      ]
+    },
+    {
+      "id": "F03",
+      "revisione": 1,
+      "titolo": "Luogo come argomento",
+      "testo": "Luca abita a Lugano.",
+      "contesto": "Abitare è usato nel significato di risiedere in un luogo.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F03"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S4"
+      ],
+      "segmenti": [
+        {
+          "id": "F03-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 4,
+          "testo": "Luca"
+        },
+        {
+          "id": "F03-p02",
+          "tipo": "parola",
+          "inizio": 5,
+          "fine": 10,
+          "testo": "abita"
+        },
+        {
+          "id": "F03-p03",
+          "tipo": "parola",
+          "inizio": 11,
+          "fine": 12,
+          "testo": "a"
+        },
+        {
+          "id": "F03-p04",
+          "tipo": "parola",
+          "inizio": 13,
+          "fine": 19,
+          "testo": "Lugano"
+        },
+        {
+          "id": "F03-p05",
+          "tipo": "punteggiatura",
+          "inizio": 19,
+          "fine": 20,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F03-p01",
+          "lemma": "Luca",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F03-p02",
+          "lemma": "abitare",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 1,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 3,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "intransitivo"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F03-p03",
+          "lemma": "a",
+          "categoria": "preposizione",
+          "tratti": {
+            "tipoPreposizione": "semplice",
+            "invariabile": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F03-p04",
+          "lemma": "Lugano",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "referente": "luogo"
+          },
+          "nonValutati": [
+            "genere"
+          ]
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F03-l1",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F03-p01"
+              ]
+            }
+          },
+          {
+            "id": "F03-l2",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F03-p02"
+              ]
+            }
+          },
+          {
+            "id": "F03-l3",
+            "ruolo": "complemento_stato_in_luogo",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F03-p03",
+                "F03-p04"
+              ]
+            }
+          }
+        ],
+        "attributi": []
+      },
+      "valenziale": {
+        "costruzioneId": "abitare-risiedere",
+        "verbo": {
+          "id": "F03-v",
+          "segmenti": [
+            "F03-p02"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F03-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F03-p01"
+              ]
+            }
+          },
+          {
+            "id": "F03-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F03-p03",
+                "F03-p04"
+              ]
+            }
+          }
+        ],
+        "circostanti": [],
+        "espansioni": []
+      },
+      "note": [
+        "Il luogo completa lo schema di abitare nel senso dichiarato. È un argomento locativo: una preposizione non rende automaticamente il gruppo un’espansione.",
+        "A Lugano appartiene al nucleo? Sì: è il secondo argomento, locativo, selezionato da abitare = risiedere.",
+        "Luca: Nome proprio di persona, maschile singolare.",
+        "abita: Abitare, 1ª coniug.; indicativo presente, 3ª sing.; qui intransitivo, attivo.",
+        "a: Preposizione semplice, invariabile.",
+        "Lugano: Nome proprio di luogo: città. Singolare; genere non valutato qui.",
+        "Luca: Soggetto.",
+        "abita: Predicato verbale.",
+        "a Lugano: Complemento di stato in luogo."
+      ]
+    },
+    {
+      "id": "F04",
+      "revisione": 1,
+      "titolo": "Luogo come espansione",
+      "testo": "Luca legge un libro a Lugano.",
+      "contesto": "Si descrive la lettura di un libro e si aggiunge il luogo in cui avviene.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F04"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S5"
+      ],
+      "segmenti": [
+        {
+          "id": "F04-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 4,
+          "testo": "Luca"
+        },
+        {
+          "id": "F04-p02",
+          "tipo": "parola",
+          "inizio": 5,
+          "fine": 10,
+          "testo": "legge"
+        },
+        {
+          "id": "F04-p03",
+          "tipo": "parola",
+          "inizio": 11,
+          "fine": 13,
+          "testo": "un"
+        },
+        {
+          "id": "F04-p04",
+          "tipo": "parola",
+          "inizio": 14,
+          "fine": 19,
+          "testo": "libro"
+        },
+        {
+          "id": "F04-p05",
+          "tipo": "parola",
+          "inizio": 20,
+          "fine": 21,
+          "testo": "a"
+        },
+        {
+          "id": "F04-p06",
+          "tipo": "parola",
+          "inizio": 22,
+          "fine": 28,
+          "testo": "Lugano"
+        },
+        {
+          "id": "F04-p07",
+          "tipo": "punteggiatura",
+          "inizio": 28,
+          "fine": 29,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F04-p01",
+          "lemma": "Luca",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F04-p02",
+          "lemma": "leggere",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 2,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 3,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "transitivo"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F04-p03",
+          "lemma": "un",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "indeterminativo",
+            "genere": "maschile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F04-p04",
+          "lemma": "libro",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "cosa"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F04-p05",
+          "lemma": "a",
+          "categoria": "preposizione",
+          "tratti": {
+            "tipoPreposizione": "semplice",
+            "invariabile": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F04-p06",
+          "lemma": "Lugano",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "referente": "luogo"
+          },
+          "nonValutati": [
+            "genere"
+          ]
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F04-l1",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F04-p01"
+              ]
+            }
+          },
+          {
+            "id": "F04-l2",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F04-p02"
+              ]
+            }
+          },
+          {
+            "id": "F04-l3",
+            "ruolo": "complemento_oggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F04-p03",
+                "F04-p04"
+              ]
+            }
+          },
+          {
+            "id": "F04-l4",
+            "ruolo": "complemento_stato_in_luogo",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F04-p05",
+                "F04-p06"
+              ]
+            }
+          }
+        ],
+        "attributi": []
+      },
+      "valenziale": {
+        "costruzioneId": "leggere-testo",
+        "verbo": {
+          "id": "F04-v",
+          "segmenti": [
+            "F04-p02"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F04-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F04-p01"
+              ]
+            }
+          },
+          {
+            "id": "F04-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F04-p03",
+                "F04-p04"
+              ]
+            }
+          }
+        ],
+        "circostanti": [],
+        "espansioni": [
+          {
+            "id": "F04-exp1",
+            "segmenti": [
+              "F04-p05",
+              "F04-p06"
+            ]
+          }
+        ]
+      },
+      "note": [
+        "Luca e un libro sono gli argomenti. A Lugano colloca l’evento ed è un’espansione: conserva la stessa etichetta tradizionale di F03, ma cambia la relazione con il verbo.",
+        "Il luogo aumenta la valenza a tre? No: in questa lettura a Lugano è un’espansione; il verbo ha due argomenti.",
+        "Luca: Nome proprio di persona, maschile singolare.",
+        "legge: Leggere, 2ª coniug.; indicativo presente, 3ª sing.; transitivo, attivo.",
+        "un: Articolo indeterminativo, maschile singolare.",
+        "libro: Nome comune di cosa, maschile singolare.",
+        "a: Preposizione semplice, invariabile.",
+        "Lugano: Nome proprio di luogo: città. Singolare; genere non valutato qui.",
+        "Luca: Soggetto.",
+        "legge: Predicato verbale.",
+        "un libro: Complemento oggetto.",
+        "a Lugano: Complemento di stato in luogo."
+      ]
+    },
+    {
+      "id": "F05",
+      "revisione": 1,
+      "titolo": "Presentare una persona",
+      "testo": "La maestra presenta Luca a Sara.",
+      "contesto": "La maestra fa conoscere Luca a Sara.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F05"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S6",
+        "S7"
+      ],
+      "segmenti": [
+        {
+          "id": "F05-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 2,
+          "testo": "La"
+        },
+        {
+          "id": "F05-p02",
+          "tipo": "parola",
+          "inizio": 3,
+          "fine": 10,
+          "testo": "maestra"
+        },
+        {
+          "id": "F05-p03",
+          "tipo": "parola",
+          "inizio": 11,
+          "fine": 19,
+          "testo": "presenta"
+        },
+        {
+          "id": "F05-p04",
+          "tipo": "parola",
+          "inizio": 20,
+          "fine": 24,
+          "testo": "Luca"
+        },
+        {
+          "id": "F05-p05",
+          "tipo": "parola",
+          "inizio": 25,
+          "fine": 26,
+          "testo": "a"
+        },
+        {
+          "id": "F05-p06",
+          "tipo": "parola",
+          "inizio": 27,
+          "fine": 31,
+          "testo": "Sara"
+        },
+        {
+          "id": "F05-p07",
+          "tipo": "punteggiatura",
+          "inizio": 31,
+          "fine": 32,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F05-p01",
+          "lemma": "la",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "determinativo",
+            "genere": "femminile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F05-p02",
+          "lemma": "maestra",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "femminile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F05-p03",
+          "lemma": "presentare",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 1,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 3,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "transitivo"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F05-p04",
+          "lemma": "Luca",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F05-p05",
+          "lemma": "a",
+          "categoria": "preposizione",
+          "tratti": {
+            "tipoPreposizione": "semplice",
+            "invariabile": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F05-p06",
+          "lemma": "Sara",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "femminile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F05-l1",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F05-p01",
+                "F05-p02"
+              ]
+            }
+          },
+          {
+            "id": "F05-l2",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F05-p03"
+              ]
+            }
+          },
+          {
+            "id": "F05-l3",
+            "ruolo": "complemento_oggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F05-p04"
+              ]
+            }
+          },
+          {
+            "id": "F05-l4",
+            "ruolo": "complemento_termine",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F05-p05",
+                "F05-p06"
+              ]
+            }
+          }
+        ],
+        "attributi": []
+      },
+      "valenziale": {
+        "costruzioneId": "presentare-persona",
+        "verbo": {
+          "id": "F05-v",
+          "segmenti": [
+            "F05-p03"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F05-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F05-p01",
+                "F05-p02"
+              ]
+            }
+          },
+          {
+            "id": "F05-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F05-p04"
+              ]
+            }
+          },
+          {
+            "id": "F05-a3",
+            "posto": 3,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F05-p05",
+                "F05-p06"
+              ]
+            }
+          }
+        ],
+        "circostanti": [],
+        "espansioni": []
+      },
+      "note": [
+        "In questo significato presentare collega chi presenta, la persona presentata e la persona a cui viene fatta la presentazione. Gli argomenti sono tre.",
+        "Che cosa identifica il terzo argomento? A Sara: la persona a cui Luca viene presentato.",
+        "La: Articolo determinativo, femminile singolare.",
+        "maestra: Nome comune di persona, femminile singolare.",
+        "presenta: Presentare, 1ª coniug.; indicativo presente, 3ª sing.; transitivo, attivo.",
+        "Luca: Nome proprio di persona, maschile singolare.",
+        "a: Preposizione semplice, invariabile.",
+        "Sara: Nome proprio di persona, femminile singolare.",
+        "La maestra: Soggetto.",
+        "presenta: Predicato verbale.",
+        "Luca: Complemento oggetto.",
+        "a Sara: Complemento di termine."
+      ]
+    },
+    {
+      "id": "F06",
+      "revisione": 1,
+      "titolo": "Presentare un vantaggio",
+      "testo": "Il progetto presenta un vantaggio.",
+      "contesto": "Presenta significa ha, comporta: si descrive una caratteristica del progetto.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F06"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S6",
+        "S7"
+      ],
+      "segmenti": [
+        {
+          "id": "F06-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 2,
+          "testo": "Il"
+        },
+        {
+          "id": "F06-p02",
+          "tipo": "parola",
+          "inizio": 3,
+          "fine": 11,
+          "testo": "progetto"
+        },
+        {
+          "id": "F06-p03",
+          "tipo": "parola",
+          "inizio": 12,
+          "fine": 20,
+          "testo": "presenta"
+        },
+        {
+          "id": "F06-p04",
+          "tipo": "parola",
+          "inizio": 21,
+          "fine": 23,
+          "testo": "un"
+        },
+        {
+          "id": "F06-p05",
+          "tipo": "parola",
+          "inizio": 24,
+          "fine": 33,
+          "testo": "vantaggio"
+        },
+        {
+          "id": "F06-p06",
+          "tipo": "punteggiatura",
+          "inizio": 33,
+          "fine": 34,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F06-p01",
+          "lemma": "il",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "determinativo",
+            "genere": "maschile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F06-p02",
+          "lemma": "progetto",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "maschile"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F06-p03",
+          "lemma": "presentare",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 1,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 3,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "transitivo"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F06-p04",
+          "lemma": "un",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "indeterminativo",
+            "genere": "maschile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F06-p05",
+          "lemma": "vantaggio",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "maschile",
+            "astratto": true
+          },
+          "nonValutati": []
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F06-l1",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F06-p01",
+                "F06-p02"
+              ]
+            }
+          },
+          {
+            "id": "F06-l2",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F06-p03"
+              ]
+            }
+          },
+          {
+            "id": "F06-l3",
+            "ruolo": "complemento_oggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F06-p04",
+                "F06-p05"
+              ]
+            }
+          }
+        ],
+        "attributi": []
+      },
+      "valenziale": {
+        "costruzioneId": "presentare-caratteristica",
+        "verbo": {
+          "id": "F06-v",
+          "segmenti": [
+            "F06-p03"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F06-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F06-p01",
+                "F06-p02"
+              ]
+            }
+          },
+          {
+            "id": "F06-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F06-p04",
+                "F06-p05"
+              ]
+            }
+          }
+        ],
+        "circostanti": [],
+        "espansioni": []
+      },
+      "note": [
+        "Nel senso ha o comporta, presentare collega il progetto alla sua caratteristica. Non si deve aggiungere un destinatario sottinteso importando lo schema di F05.",
+        "Manca un terzo argomento da ricostruire? No: nel significato dichiarato lo schema è bivalente.",
+        "Il: Articolo determinativo, maschile singolare.",
+        "progetto: Nome comune, maschile singolare.",
+        "presenta: Presentare, 1ª coniug.; indicativo presente, 3ª sing.; transitivo, attivo.",
+        "un: Articolo indeterminativo, maschile singolare.",
+        "vantaggio: Nome comune astratto, maschile singolare.",
+        "Il progetto: Soggetto.",
+        "presenta: Predicato verbale.",
+        "un vantaggio: Complemento oggetto."
+      ]
+    },
+    {
+      "id": "F07",
+      "revisione": 1,
+      "titolo": "La come articolo",
+      "testo": "Luca saluta la maestra.",
+      "contesto": "La introduce il nome maestra nel gruppo nominale la maestra.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F07"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S8",
+        "S9"
+      ],
+      "segmenti": [
+        {
+          "id": "F07-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 4,
+          "testo": "Luca"
+        },
+        {
+          "id": "F07-p02",
+          "tipo": "parola",
+          "inizio": 5,
+          "fine": 11,
+          "testo": "saluta"
+        },
+        {
+          "id": "F07-p03",
+          "tipo": "parola",
+          "inizio": 12,
+          "fine": 14,
+          "testo": "la"
+        },
+        {
+          "id": "F07-p04",
+          "tipo": "parola",
+          "inizio": 15,
+          "fine": 22,
+          "testo": "maestra"
+        },
+        {
+          "id": "F07-p05",
+          "tipo": "punteggiatura",
+          "inizio": 22,
+          "fine": 23,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F07-p01",
+          "lemma": "Luca",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F07-p02",
+          "lemma": "salutare",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 1,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 3,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "transitivo"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F07-p03",
+          "lemma": "la",
+          "categoria": "articolo",
+          "tratti": {
+            "tipoArticolo": "determinativo",
+            "genere": "femminile",
+            "numero": "singolare"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F07-p04",
+          "lemma": "maestra",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "comune",
+            "numero": "singolare",
+            "genere": "femminile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F07-l1",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F07-p01"
+              ]
+            }
+          },
+          {
+            "id": "F07-l2",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F07-p02"
+              ]
+            }
+          },
+          {
+            "id": "F07-l3",
+            "ruolo": "complemento_oggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F07-p03",
+                "F07-p04"
+              ]
+            }
+          }
+        ],
+        "attributi": []
+      },
+      "valenziale": {
+        "costruzioneId": "salutare-persona",
+        "verbo": {
+          "id": "F07-v",
+          "segmenti": [
+            "F07-p02"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F07-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F07-p01"
+              ]
+            }
+          },
+          {
+            "id": "F07-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F07-p03",
+                "F07-p04"
+              ]
+            }
+          }
+        ],
+        "circostanti": [],
+        "espansioni": []
+      },
+      "note": [
+        "L’articolo è una parte del gruppo la maestra. Non è, da solo, un argomento distinto dal nome.",
+        "La, da sola, è il complemento oggetto? No: in F07 il complemento oggetto è l’intero gruppo la maestra.",
+        "Luca: Nome proprio di persona, maschile singolare.",
+        "saluta: Salutare, 1ª coniug.; indicativo presente, 3ª sing.; transitivo, attivo.",
+        "la: Articolo determinativo, femminile singolare.",
+        "maestra: Nome comune di persona, femminile singolare.",
+        "Luca: Soggetto.",
+        "saluta: Predicato verbale.",
+        "la maestra: Complemento oggetto: si considera l’intero gruppo."
+      ]
+    },
+    {
+      "id": "F08",
+      "revisione": 1,
+      "titolo": "La come pronome",
+      "testo": "Luca la saluta.",
+      "contesto": "La riprende la maestra della frase F07: le due frasi descrivono lo stesso saluto.",
+      "origine": {
+        "tipo": "esempio_costruito",
+        "riferimentoCampione": "F08"
+      },
+      "riferimentiRegola": [
+        "S1",
+        "S8",
+        "S9"
+      ],
+      "segmenti": [
+        {
+          "id": "F08-p01",
+          "tipo": "parola",
+          "inizio": 0,
+          "fine": 4,
+          "testo": "Luca"
+        },
+        {
+          "id": "F08-p02",
+          "tipo": "parola",
+          "inizio": 5,
+          "fine": 7,
+          "testo": "la"
+        },
+        {
+          "id": "F08-p03",
+          "tipo": "parola",
+          "inizio": 8,
+          "fine": 14,
+          "testo": "saluta"
+        },
+        {
+          "id": "F08-p04",
+          "tipo": "punteggiatura",
+          "inizio": 14,
+          "fine": 15,
+          "testo": "."
+        }
+      ],
+      "grammaticale": [
+        {
+          "segmentoId": "F08-p01",
+          "lemma": "Luca",
+          "categoria": "nome",
+          "tratti": {
+            "tipoNome": "proprio",
+            "numero": "singolare",
+            "genere": "maschile",
+            "referente": "persona"
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F08-p02",
+          "lemma": "la",
+          "categoria": "pronome",
+          "tratti": {
+            "tipoPronome": "personale",
+            "persona": 3,
+            "genere": "femminile",
+            "numero": "singolare",
+            "atono": true
+          },
+          "nonValutati": []
+        },
+        {
+          "segmentoId": "F08-p03",
+          "lemma": "salutare",
+          "categoria": "verbo",
+          "tratti": {
+            "coniugazione": 1,
+            "modo": "indicativo",
+            "tempo": "presente",
+            "persona": 3,
+            "numero": "singolare",
+            "forma": "attiva",
+            "transitivita": "transitivo"
+          },
+          "nonValutati": []
+        }
+      ],
+      "logica": {
+        "unita": [
+          {
+            "id": "F08-l1",
+            "ruolo": "soggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F08-p01"
+              ]
+            }
+          },
+          {
+            "id": "F08-l2",
+            "ruolo": "complemento_oggetto",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F08-p02"
+              ]
+            }
+          },
+          {
+            "id": "F08-l3",
+            "ruolo": "predicato_verbale",
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F08-p03"
+              ]
+            }
+          }
+        ],
+        "attributi": []
+      },
+      "valenziale": {
+        "costruzioneId": "salutare-persona",
+        "verbo": {
+          "id": "F08-v",
+          "segmenti": [
+            "F08-p03"
+          ]
+        },
+        "argomenti": [
+          {
+            "id": "F08-a1",
+            "posto": 1,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F08-p01"
+              ]
+            }
+          },
+          {
+            "id": "F08-a2",
+            "posto": 2,
+            "realizzazione": {
+              "tipo": "espressa",
+              "segmenti": [
+                "F08-p02"
+              ]
+            }
+          }
+        ],
+        "circostanti": [],
+        "espansioni": []
+      },
+      "note": [
+        "La è un argomento espresso, non sottinteso. La posizione prima del verbo non ne cambia la funzione di oggetto diretto. La maestra è il referente, non un ulteriore nodo.",
+        "L’oggetto è scomparso rispetto a F07? No: è espresso dal pronome la. Salutare mantiene due argomenti.",
+        "Luca: Nome proprio di persona, maschile singolare.",
+        "la: Pronome personale atono, 3ª persona, femminile singolare; complemento oggetto.",
+        "saluta: Salutare, 1ª coniug.; indicativo presente, 3ª sing.; transitivo, attivo.",
+        "Luca: Soggetto.",
+        "la: Complemento oggetto espresso da pronome; rinvia a la maestra.",
+        "saluta: Predicato verbale."
+      ]
+    }
+  ],
+  "confronti": [
+    {
+      "id": "C1",
+      "frasi": [
+        "F01",
+        "F02"
+      ],
+      "focus": "Il soggetto può essere espresso o sottinteso; consegnare mantiene tre argomenti.",
+      "spiegazione": "Cambia anche la persona del verbo; non cambia lo schema trivalente."
+    },
+    {
+      "id": "C2",
+      "frasi": [
+        "F03",
+        "F04"
+      ],
+      "focus": "La stessa espressione di luogo può essere argomento oppure espansione.",
+      "spiegazione": "Stato in luogo nell’analisi logica non significa sempre la stessa funzione valenziale."
+    },
+    {
+      "id": "C3",
+      "frasi": [
+        "F05",
+        "F06"
+      ],
+      "focus": "Stessa forma presenta, significato e valenza diversi.",
+      "spiegazione": "La valenza riguarda il verbo nel suo significato e nella sua costruzione."
+    },
+    {
+      "id": "C4",
+      "frasi": [
+        "F07",
+        "F08"
+      ],
+      "focus": "Il gruppo la maestra può essere ripreso dal pronome la.",
+      "spiegazione": "Cambia la categoria di la; resta la funzione del gruppo che riprende."
+    }
+  ]
+}

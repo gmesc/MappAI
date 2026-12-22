@@ -1,0 +1,23 @@
+#passi-offline {
+    margin: 1rem 0 0;
+    padding-left: 1.5em;
+    font-size: 1.0625rem;
+    line-height: 1.4;
+}
+#passi-offline li + li { margin-top: .75rem; }
+#passi-offline li::marker { font-weight: 700; }
+/* Lascia intero il bordo bianco del codice, anche sugli schermi più stretti. */
+#conferma {
+    width: 100%;
+    height: auto;
+    max-width: min(100%, 26rem);
+    margin: auto;
+    padding: 4px;
+    border-radius: var(--ui-r-riquadro);
+    background: var(--ui-fondo);
+    image-rendering: pixelated;
+}
+#conferma:not([hidden]) + video { display: none; }
+@media (orientation: landscape) and (min-width: 32rem) {
+    #conferma { max-width: min(100%, 100svh - 7rem); }
+}

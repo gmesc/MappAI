@@ -52,7 +52,7 @@ VENDOR = os.path.join(RADICE, 'public', 'js', 'vendor')
 SORG   = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sorgenti')
 
 TESTME = 'https://raw.githubusercontent.com/molotro/TestMe02/master/'
-ATKIN  = 'https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/'
+ATKIN = 'https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible-next/7925f50f649b3813257faf2f4c0b381011f434f1/'
 
 # ── IL DONATORE DEI GLIFI SCIENTIFICI ────────────────────────────────────────
 # DejaVu Sans: copre da solo greco, matematica, frecce, filetti, forme e spunte,
@@ -86,7 +86,7 @@ MODULI = {
                     'TestMeSans-Regular.ttf', 'TestMeSans-Bold.ttf'),
     'testme-alt':  ('TM Alt',                'MappAIFont_testme_alt',
                     'TestMeAlt-Regular.ttf',  'TestMeAlt-Bold.ttf'),
-    'atkinson':    ('Atkinson Hyperlegible', 'MappAIFont_atkinson',
+    'atkinson':    ('Atkinson Hyperlegible Next', 'MappAIFont_atkinson',
                     'Atkinson-Regular.ttf',   'Atkinson-Bold.ttf'),
 }
 
@@ -101,15 +101,13 @@ CATALOGO = {
         'TestMeAlt-Bold.ttf':    (TESTME + 'TestMeAlt02-Bold.otf',    True),
     },
     'atkinson': {
-        'Atkinson-Regular.ttf':    (ATKIN + 'AtkinsonHyperlegible-Regular.ttf',    False),
-        'Atkinson-Bold.ttf':       (ATKIN + 'AtkinsonHyperlegible-Bold.ttf',       False),
-        'Atkinson-Italic.ttf':     (ATKIN + 'AtkinsonHyperlegible-Italic.ttf',     False),
-        'Atkinson-BoldItalic.ttf': (ATKIN + 'AtkinsonHyperlegible-BoldItalic.ttf', False),
+        'Atkinson-' + stile + '.ttf': (ATKIN + 'fonts/ttf/AtkinsonHyperlegibleNext-' + stile + '.ttf', False)
+        for stile in ('Regular', 'Bold', 'Italic', 'BoldItalic')
     },
 }
 LICENZE = {
     'OFL-TestMe.txt':   TESTME + 'OFL-TestMe.txt',
-    'OFL-Atkinson.txt': 'https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/OFL.txt',
+    'OFL-Atkinson.txt': ATKIN + 'OFL.txt',
 }
 
 def scarica(url, dest):
@@ -300,7 +298,7 @@ def _annota(f):
 # ── il corpus: il testo VERO dei vault, se c'è ───────────────────────────────
 def corpus():
     titoli, descs = [], []
-    base = os.path.expanduser('~/Documents/MappAI - file/Mappe/**/Nodi/*.md')
+    base = os.path.expanduser('~/Documents/MappAI - file/**/Nodi/*.md')
     for p in glob.glob(base, recursive=True):
         try: txt = open(p, encoding='utf-8').read()
         except Exception: continue
@@ -490,7 +488,12 @@ def main():
                 print(f'   {dest:26s} ← {os.path.basename(url)}')
 
     for nome, url in LICENZE.items():
-        scarica(url, os.path.join(FONTS, nome))
+        if nome == 'OFL-Atkinson.txt':
+            sorgente = scarica(url, os.path.join(SORG, 'AtkinsonNext-OFL.txt'))
+            with open(sorgente, 'rb') as src, open(os.path.join(FONTS, nome), 'wb') as dst:
+                dst.write(src.read())
+        else:
+            scarica(url, os.path.join(FONTS, nome))
         print(f'   {nome:26s} ← licenza')
 
     # ── 1-bis. i glifi scientifici, cuciti dentro ogni carattere ─────────────

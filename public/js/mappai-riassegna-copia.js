@@ -48,7 +48,7 @@
     function _classi() { try { var CL = window.MappAIClasses; return (CL && CL.list && CL.list()) || []; } catch (e) { return []; } }
     function _allievi() {
         var s = _st();
-        return ((s && s.allProfiles) || []).filter(function (p) { return p && p.nickname; });
+        return (window.MappAIClasses?.students?.() || s?.allProfiles || []).filter(p => p && p.nickname);
     }
     function _materieDi(scelta) {
         if (!scelta) return [];
@@ -86,7 +86,7 @@
             titolo: ctx.testi.titolo, sottotitolo: ctx.testi.sottotitolo, icona: ctx.testi.icona,
             taglia: 'm', veste: 'grande',
             sezioni: [
-                { dati: [{ etichetta: t('rc_ora', 'Ora'), valore: C().dove(ctx.attuale, ctx.nome, ctx.nomiBasi) || ctx.vaultPath }] },
+                { dati: [{ etichetta: t('rc_ora', 'Ora'), valore: ctx.annuale ? ctx.vaultPath : C().dove(ctx.attuale, ctx.nome, ctx.nomiBasi) || ctx.vaultPath }] },
                 {
                     campi: [
                         { id: 'chi', tipo: 'scelta', etichetta: t('rc_chi', 'Classe o allievo'), obbligatorio: true, valore: scelta ? scelta.valore : '',
@@ -98,13 +98,22 @@
                               .concat(materie.map(function (m) { return { valore: m, etichetta: m }; })) }
                     ]
                 },
-                { dati: [{ etichetta: t('rc_andra', 'Andrà in'), valore: dest ? C().dove(dest, ctx.nome, ctx.nomiBasi) : '—' }] }
+                { dati: [{ etichetta: t('rc_andra', 'Andrà in'), valore: dest
+                    ? (ctx.annuale ? [mat, scelta.etichetta].join(' · ') : C().dove(dest, ctx.nome, ctx.nomiBasi)) : '—' }] }
             ],
             azioni: [
                 { id: 'no', etichetta: t('mm_annulla', 'Annulla') },
                 { id: 'ok', etichetta: ctx.testi.bottone, ruolo: 'primario', spento: !v.ok, fumetto: v.ok ? undefined : _motivo(v.motivo) }
             ]
         };
+    }
+
+    function _profiloScelto(scelta) {
+        if (scelta.tipo !== 'allievo') return null;
+        if (scelta.profiloId) return window.MappAIClasses?.profiloPerId?.(scelta.profiloId);
+        // Compatibilità con la sola destinazione pre-annuale.
+        const profili = _allievi().filter(p => p.nickname === scelta.nome);
+        return profili.length === 1 ? profili[0] : null;
     }
 
     /* il contesto attivo segue la destinazione: la console la mostra e, per la mappa
@@ -114,9 +123,9 @@
             var CL = window.MappAIClasses;
             if (!CL) return;
             if (scelta.tipo === 'allievo') {
-                var p = _allievi().filter(function (x) { return x.nickname === scelta.nome; })[0];
+                var p = _profiloScelto(scelta);
                 if (CL.setActive) CL.setActive('', { silenzioso: true });
-                if (p && CL.setActiveStudent) CL.setActiveStudent(p);
+                if (CL.setActiveStudent) CL.setActiveStudent(p || null);
             } else {
                 if (CL.setActiveStudent) CL.setActiveStudent(null);
                 if (CL.setActive) CL.setActive(scelta.id, { silenzioso: true });
@@ -143,10 +152,19 @@
         }
         var basi = null;
         try { basi = api.filesRootGet ? await api.filesRootGet() : null; } catch (e) { basi = null; }
+        const info = basi;
         basi = { maps: (basi && basi.mapsBaseDir) || '', students: (basi && basi.studentsBaseDir) || '' };
+        const classi = _ordina(_classi(), 'name');
+        const scelte = CORE.scelteChi(classi, _ordina(_allievi(), 'nickname'));
+        // Il core usa il nome originale per destinazioni e riferimenti.
+        for (const s of scelte) {
+            const c = s.tipo === 'classe' && classi.find(c => c.id === s.id);
+            if (c) s.etichetta = window.MappAIAccesso?.etichettaClasse?.(c, classi) ?? s.etichetta;
+        }
         var ctx = {
+            annuale: !!info?.projectsBaseDir,
             testi: TESTI[modo](), vaultPath: p.vaultPath, nome: p.nome || _nome(p.vaultPath),
-            scelte: CORE.scelteChi(_ordina(_classi(), 'name'), _ordina(_allievi(), 'nickname')),
+            scelte,
             attuale: CORE.posizioneDi(p.vaultPath, basi),
             nomiBasi: { maps: _nome(basi.maps) || 'Classi', students: _nome(basi.students) || 'Allievi' }
         };
@@ -165,6 +183,27 @@
         var v = CORE.valida(scelta, materia, ctx.attuale);
         if (!v.ok) { toast(_motivo(v.motivo), 'warning'); return false; }
         var dest = CORE.destinazione(scelta, materia);
+        let annuale;
+        if (ctx.annuale) {
+            const inventario = await api.getAllVaults();
+            const origine = inventario.find(v => _stesso(v.fullPath, p.vaultPath) && v.projectId === p.projectId);
+            if (!origine?.progetto) return false;
+            const classe = scelta.tipo === 'classe' ? _classi().find(c => c.id === scelta.id) : null;
+            if (!classe && !dest.allievo) return false;
+            try {
+                annuale = await window.destinazioneProgetto(info, {
+                    titolo: origine.progetto.titolo, materia, classe, allievo: dest.allievo, profiloId: dest.profiloId,
+                    origine: modo === 'copia' ? null : origine.fullPath
+                }, inventario.filter(v => modo === 'copia' || v !== origine));
+            } catch (e) {
+                if (e.message !== 'annullato') toast(e.message, 'error');
+                return false;
+            }
+            if (!await window.MappAIModal.conferma({ titolo: ctx.testi.titolo, testo: annuale.folderPath,
+                conferma: ctx.testi.bottone })) return false;
+            dest.base = 'maps';
+            dest.parti = [annuale.progetto.anno];
+        }
         if (window.mappaiOccupato && window.mappaiOccupato()) return false;
 
         /* la mappa aperta si scrive PRIMA: si sposta o si copia quello che c'è a schermo */
@@ -180,13 +219,18 @@
         /* verso un allievo la sua scheda, verso una classe la scheda vuota — quella che
            `_setActiveStudent(null)` mette in appState (mappai-live-classes.js): aprire la
            mappa rimette la scheda di index.yaml, e la briciola deve dire dove sta */
-        var allievo = scelta.tipo === 'allievo' ? _allievi().filter(function (x) { return x.nickname === scelta.nome; })[0] : null;
+        let allievo;
+        try {
+            allievo = annuale ? window.profiloDestinazioneProgetto(annuale.progetto) : _profiloScelto(scelta);
+        } catch (e) { toast(e.message, 'warning'); return false; }
         var dichiara = { classe: dest.classeNome, materia: dest.materia,
             userProfile: allievo ? Object.assign({}, allievo) : { nickname: '', age: '', grade: '', system: 'Ticino' } };
+        delete dichiara.userProfile.nomeProgettiPreId;
         var res = null, fullPath = '';
         if (modo === 'riassegna') {
             var idCartella = (aperta && sm && sm.idInCartella && _stesso(sm.idInCartella.percorso, p.vaultPath) && sm.idInCartella.id) || p.projectId || null;
-            try { res = await api.vaultRelocate({ folderPath: p.vaultPath, base: dest.base, parti: dest.parti, dichiara: dichiara, projectId: idCartella }); } catch (e) { res = null; }
+            try { res = await api.vaultRelocate({ folderPath: p.vaultPath, base: dest.base, parti: dest.parti, dichiara: dichiara, projectId: idCartella,
+                ...(annuale && { progetto: annuale.progetto, nome: annuale.folderName }) }); } catch (e) { res = null; }
             if (!res || !res.success) { toast(t('rc_riassegna_ko', 'Non è stato possibile spostare il progetto.') + (res && res.error ? ' (' + res.error + ')' : ''), 'error'); return false; }
             fullPath = res.fullPath;
             var idRiga = p.idRiga || (aperta && sm ? sm.currentProjectId : null);
@@ -202,6 +246,7 @@
                 }
             } catch (e) { /* la riga si riallinea al primo salvataggio */ }
             if (aperta) {
+                if (annuale && sm?.idInCartella) sm.idInCartella.progetto = annuale.progetto;
                 st.activeVaultClassDir = dest.classDir;
                 st.activeVaultDiscDir = dest.discDir;
                 st.vaultClasse = dichiara.classe;
@@ -211,7 +256,8 @@
             toast(t('rc_riassegnato', 'Spostato in {d}.').replace('{d}', CORE.dove(dest, res.folderName || ctx.nome, ctx.nomiBasi)), 'success');
         } else {
             var nuovoId = 'proj_' + Date.now();
-            try { res = await api.vaultCopy({ src: p.vaultPath, base: dest.base, parti: dest.parti, nome: ctx.nome, projectId: nuovoId, dichiara: dichiara }); } catch (e) { res = null; }
+            try { res = await api.vaultCopy({ src: p.vaultPath, base: dest.base, parti: dest.parti, nome: annuale?.folderName || ctx.nome, projectId: nuovoId, dichiara: dichiara,
+                ...(annuale && { progetto: annuale.progetto, sourceId: p.projectId }) }); } catch (e) { res = null; }
             if (!res || !res.ok) { toast(t('rc_copia_ko', 'Non è stato possibile copiare il progetto.') + (res && res.error ? ' (' + res.error + ')' : ''), 'error'); return false; }
             fullPath = res.folderPath;
             try { if (window.MappAIVaults) window.MappAIVaults.segnala('mappa-creata', { vaultPath: fullPath }); } catch (e) { }

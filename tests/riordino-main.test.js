@@ -1,8 +1,6 @@
 'use strict';
-/* 0104 (ADR 0023) — la riorganizzazione VERA di «MappAI - file», estratta da main.js
-   (basi, walkMappe/walkAllievi/get-all-vaults, il blocco della riorganizzazione,
-   class-doc-save e student-folder-ensure) ed eseguita su una casa temporanea con una
-   copia ridotta del «MappAI - file» di Giacomo al 16/10. */
+/* ADR 0039. Il setup e i riavvii ignorano i vault precedenti, anche se
+   nelle impostazioni rimane una vecchia richiesta di migrazione. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -17,21 +15,28 @@ const NomeCartellaCore = require('../public/js/mappai-nome-cartella-core.js');
 const RiordinoCore = require('../public/js/mappai-riordino-core.js');
 const ReviewStore = require('../public/js/mappai-review-store.js');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+const CABINA = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'mappai-cabina.js'), 'utf8');
 
-function pezzo(da, a) {
-  const i = SRC.indexOf(da); assert.ok(i >= 0, da);
-  const j = SRC.indexOf(a, i); assert.ok(j > i, a);
-  return SRC.slice(i, j);
+function ritaglia(src, da, a) {
+  const i = src.indexOf(da); assert.ok(i >= 0, da);
+  const j = src.indexOf(a, i); assert.ok(j > i, a);
+  return src.slice(i, j);
 }
+const pezzo = (da, a) => ritaglia(SRC, da, a);
 
 /* main.js in una vm: impostazioni in memoria, documenti nella casa. */
 function mainIn(casa, impostazioni) {
   const handlers = {};
+  let avvio;
   const ctx = vm.createContext({
-    fs, path, yaml, FilesCore, NomeCartellaCore, RiordinoCore, ReviewStore, Buffer, Date, JSON, Set, Object, Array, String,
+    fs, path, yaml, FilesCore, NomeCartellaCore, RiordinoCore, ReviewStore, Buffer, Date, JSON, Set, Object, Array, String, crypto, process,
     console: { log() {}, warn() {}, error() {} },
     ipcMain: { handle: (n, fn) => { handlers[n] = fn; } },
     shell: { openPath: async () => '' },
+    app: { getVersion: () => 'test', getPath: () => casa, on() {}, whenReady: () => ({ then: fn => { avvio = fn; } }) },
+    impostaPermessi() {}, bootPrimaryWindow() {},
+    __dirname: path.join(__dirname, '..'),
+    dentroRadici: dir => path.resolve(dir) === path.join(casa, FilesCore.ROOT_FOLDER),
     _imp: impostazioni
   });
   vm.runInContext(`
@@ -41,12 +46,50 @@ function mainIn(casa, impostazioni) {
     function filesOrganized() { const s = readSettings(); return s.filesOrganized === true && !!s.filesRoot; }
     function mappaiRootDir() { return path.join(readSettings().filesRoot || documentsDir(), FilesCore.ROOT_FOLDER); }
     function subDir(kind) { return path.join(mappaiRootDir(), FilesCore.SUB[kind]); }
-  ` + pezzo('function strutturaAccesa()', '\n// Cartella di UNA sessione di studio')
+  ` + pezzo('function cartellaReale(', '\n// Cartella di UNA sessione di studio')
+    + pezzo('function copyRecursiveSync(', '// In dev mode')
+    + pezzo('function completaSpostamento(', 'function spostaAnnuale(')
+    + pezzo('function errorsBaseDir()', '/* ── ⌘Q salva prima')
+    + pezzo('function classiFile()', 'function slugLive(')
+    + pezzo('function scriviAtomico(', "\n/* Un file dell'utente")
+    + pezzo("ipcMain.handle('live-classes-load',", '// class-doc-save (2/8):')
     + pezzo("ipcMain.handle('class-doc-save',", '// class-doc-open:')
-    + pezzo('/* Cammina Mappe/ e restituisce', '// Restituisce l\'elenco di cartelle vault')
-    + pezzo('// 0104 (ADR 0023) — LA RIORGANIZZAZIONE', '// Apre la cartella madre')
-    + '\nthis.api = { riorganizzaStruttura, tornaIndietroStruttura, leggiRegistroRiordino, mapsBaseDir, activityBaseDir, usageBaseDir: typeof usageBaseDir === "function" ? usageBaseDir : null, strutturaV2 };', ctx);
-  return Object.assign({ handlers }, ctx.api);
+    + pezzo("ipcMain.handle('get-all-vaults'", "ipcMain.handle('pick-folder'")
+    + pezzo("ipcMain.handle('files-migrate-preview'", '// Apre la cartella madre')
+    + pezzo('function studyRootsForListing()', '// Apre un file di report nel browser')
+    + pezzo('app.whenReady().then(() => {', "app.on('window-all-closed',")
+    + '\nthis.api = { mapsBaseDir, activityBaseDir, usageBaseDir: typeof usageBaseDir === "function" ? usageBaseDir : null, strutturaV2, apriSessione, chiudiSessione, errorAppend, errorsBaseDir };', ctx);
+  return Object.assign({ handlers, avvia: () => avvio() }, ctx.api);
+}
+
+/* 0143: dal vero stato IPC alla vera sezione della Cabina, senza ridisegnare il DOM. */
+function sezioneCartelle(stato) {
+  const ctx = vm.createContext({
+    window: { MappAIFilesCore: FilesCore, MappAIRiordinoCore: RiordinoCore },
+    localStorage: { getItem: () => null },
+    t: (_chiave, fallback) => fallback,
+    _st: { cart: { stato: 'pronto', organizzata: true, root: stato.rootDir, riordino: stato } }
+  });
+  vm.runInContext(ritaglia(CABINA, 'function _sottocartelle()', 'function _azionePota()')
+    + ritaglia(CABINA, 'function _snelloAcceso()', '/* 0076:')
+    + ritaglia(CABINA, 'function _anteprimaCassetto()', '/* ── SVILUPPO')
+    + '\nthis.sezione = _sezCartelle();', ctx);
+  return ctx.sezione;
+}
+
+function casaNuova(t, imp = {}) {
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'mappai-0143-'));
+  t.after(() => fs.rmSync(casa, { recursive: true, force: true }));
+  return { casa, R: path.join(casa, FilesCore.ROOT_FOLDER), imp };
+}
+
+function senzaFalsoRiordino(stato) {
+  const sez = sezioneCartelle(stato);
+  assert.deepEqual({
+    rigaRiordino: sez.dati.some(x => x.etichetta === 'Riorganizzazione'),
+    comandoRitorno: sez.azioni.some(x => x.id === 'cart-indietro')
+  }, { rigaRiordino: false, comandoRitorno: false });
+  assert.equal(stato.registro, null);
 }
 
 const PID = 'proj_1790000000001';
@@ -89,196 +132,171 @@ const c = (R, ...seg) => path.join(R, ...seg);
 const J = x => JSON.parse(JSON.stringify(x));   // gli oggetti nati nella vm hanno un altro prototipo
 const c_ = (R, ...seg) => fs.existsSync(c(R, ...seg));
 
-/* impronte di tutti i file: percorso relativo → sha1 (pipeline.json senza la versione) */
-function impronte(dir, base) {
-  base = base || dir;
+for (const crash of [false, true]) for (const eventi of [false, true]) {
+  test('0144 A4: primo avvio e setup senza orfani; crash:' + crash + ', eventi preesistenti:' + eventi, async t => {
+    const h = casaNuova(t), m = mainIn(h.casa, h.imp);
+    const vecchiaDiag = c(h.casa, 'MappAI - Diagnostica');
+    if (eventi) scrivi(c(vecchiaDiag, 'mio.log'), 'diagnostica da conservare');
+    m.avvia();
+    assert.equal(c_(h.casa, 'MappAI - Vault'), false, 'un vault vuoto non nasce prima dell’uso');
+    assert.equal(c_(vecchiaDiag, 'sessione-aperta.json'), true, 'la sessione è attiva prima del setup');
+    const r = await m.handlers['files-setup']({}, { filesRoot: h.casa, migrate: false });
+    assert.equal(r.success, true, r.error);
+    assert.equal(c_(vecchiaDiag, 'sessione-aperta.json'), false, 'nessun segnaposto orfano al cambio della base');
+    assert.equal(fs.existsSync(vecchiaDiag), eventi, 'restano solo i dati diagnostici veri');
+    if (eventi) assert.equal(fs.readFileSync(c(vecchiaDiag, 'mio.log'), 'utf8'), 'diagnostica da conservare');
+    const nuovaDiag = c(h.R, FilesCore.SUB.system, FilesCore.DIAGNOSTICA);
+    assert.equal(c_(nuovaDiag, 'sessione-aperta.json'), true);
+    if (!crash) m.chiudiSessione();
+    const boot = mainIn(h.casa, h.imp);
+    boot.avvia();
+    const log = c(nuovaDiag, 'errori.jsonl');
+    const righe = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse) : [];
+    assert.equal(righe.filter(x => x.dove === 'chiusura-improvvisa').length, crash ? 1 : 0);
+    senzaFalsoRiordino(await boot.handlers['struttura-stato']());
+    boot.chiudiSessione();
+    assert.equal(c_(nuovaDiag, 'sessione-aperta.json'), false);
+  });
+}
+
+test('0144 A4: setup rifiutato conserva la sessione iniziale fino alla chiusura pulita', async t => {
+  const h = casaNuova(t), m = mainIn(h.casa, h.imp);
+  m.avvia();
+  const r = await m.handlers['files-setup']({}, { filesRoot: c(h.casa, 'inesistente'), migrate: false });
+  assert.equal(r.success, false);
+  assert.equal(c_(h.casa, 'MappAI - Diagnostica', 'sessione-aperta.json'), true);
+  m.chiudiSessione();
+  assert.equal(c_(h.casa, 'MappAI - Diagnostica', 'sessione-aperta.json'), false);
+});
+
+test('0144 A4: una scrittura del nuovo segnaposto fallita conserva quello attivo e si riprova senza falso crash', async t => {
+  const h = casaNuova(t), m = mainIn(h.casa, h.imp);
+  m.avvia();
+  const vecchio = c(h.casa, 'MappAI - Diagnostica', 'sessione-aperta.json');
+  const nuovo = c(h.R, 'Sistema', 'Diagnostica', 'sessione-aperta.json');
+  const write = fs.writeFileSync;
+  let fallita = false;
+  fs.writeFileSync = function (file, ...args) {
+    if (String(file) === nuovo && !fallita) { fallita = true; throw Object.assign(new Error('negato'), { code: 'EACCES' }); }
+    return write.call(this, file, ...args);
+  };
+  try {
+    const r = await m.handlers['files-setup']({}, { filesRoot: h.casa, migrate: false });
+    assert.equal(r.success, true, r.error);
+  } finally { fs.writeFileSync = write; }
+  assert.equal(fallita, true);
+  assert.equal(fs.existsSync(vecchio), true, 'il fallimento non cancella il solo segnaposto valido');
+  m.apriSessione();
+  assert.equal(fs.existsSync(nuovo), true); assert.equal(fs.existsSync(vecchio), false);
+  assert.equal(c_(h.R, 'Sistema', 'Diagnostica', 'errori.jsonl'), false);
+  m.chiudiSessione();
+});
+
+test('0144 A4: stesso PID ma avvio diverso nel nuovo percorso resta una chiusura improvvisa reale', async t => {
+  const h = casaNuova(t), m = mainIn(h.casa, h.imp);
+  m.avvia();
+  scrivi(c(h.R, 'Sistema', 'Diagnostica', 'sessione-aperta.json'), JSON.stringify({ pid: process.pid, avvio: '2020-01-01T00:00:00Z' }));
+  const r = await m.handlers['files-setup']({}, { filesRoot: h.casa, migrate: false });
+  assert.equal(r.success, true, r.error);
+  const righe = fs.readFileSync(c(h.R, 'Sistema', 'Diagnostica', 'errori.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(righe.filter(x => x.dove === 'chiusura-improvvisa').length, 1);
+  m.chiudiSessione();
+});
+
+test('0144 C5-R1: Cambia posizione due volte sulla stessa base, poi un crash resta rilevabile una volta', async t => {
+  const h = casaNuova(t), m = mainIn(h.casa, h.imp); m.avvia();
+  for (let i = 0; i < 3; i++) {
+    const r = await m.handlers['files-setup']({}, { filesRoot: h.casa, migrate: false });
+    assert.equal(r.success, true, r.error);
+    assert.equal(c_(h.R, 'Sistema', 'Diagnostica', 'sessione-aperta.json'), true);
+  }
+  const boot = mainIn(h.casa, h.imp); boot.avvia(); // niente chiudiSessione: crash
+  const righe = fs.readFileSync(c(boot.errorsBaseDir(), 'errori.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(righe.filter(x => x.dove === 'chiusura-improvvisa').length, 1);
+  boot.chiudiSessione();
+});
+
+for (const interruttore of ['0', '1']) {
+  test('0144 C5-R9: la Diagnostica della radice non si elimina alla chiusura, interruttore ' + interruttore, t => {
+    const h = casaNuova(t, { mappai_struttura_v2: interruttore });
+    Object.assign(h.imp, { filesRoot: h.casa, filesOrganized: true, struttura: Number(interruttore) + 1 });
+    fs.mkdirSync(h.R);
+    const m = mainIn(h.casa, h.imp); m.avvia();
+    const base = m.errorsBaseDir();
+    m.chiudiSessione();
+    assert.equal(c_(base, 'sessione-aperta.json'), false);
+    assert.equal(fs.existsSync(base), true);
+    assert.deepEqual(fs.readdirSync(base), []);
+  });
+}
+
+for (const struttura of [undefined, 1, 2]) {
+  test('Radice configurata assente, nessuna ricreazione implicita, struttura ' + struttura, async t => {
+    const h = casaNuova(t);
+    Object.assign(h.imp, { filesRoot:h.casa, filesOrganized:true, struttura });
+    for (let i=0; i<2; i++) {
+      const m = mainIn(h.casa,h.imp);
+      m.avvia();
+      await assert.rejects(m.handlers['get-all-vaults'](), /non disponibile/);
+      assert.equal(fs.existsSync(h.R),false);
+    }
+  });
+}
+
+function impronte(root) {
   const out = {};
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) Object.assign(out, impronte(p, base));
-    else {
-      let testo = fs.readFileSync(p);
-      if (e.name === 'pipeline.json') { const m = JSON.parse(testo); delete m._storageVersion; testo = JSON.stringify(m); }
-      out[path.relative(base, p)] = crypto.createHash('sha1').update(testo).digest('hex');
+  for (const folder of ['Classi','Mappe','Allievi','Archivio','Attività di studio']) {
+    const d = path.join(root,folder);
+    for (const file of fs.readdirSync(d,{recursive:true})) {
+      const p = path.join(d,file);
+      out[path.relative(root,p)] = fs.statSync(p).isDirectory() ? 'dir' :
+        crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
     }
   }
   return out;
 }
 
-test('riorganizza: la struttura nuova, il registro, struttura 2', t => {
-  const h = casaDiGiacomo(t), m = mainIn(h.casa, h.imp), R = h.R;
-  const esito = m.riorganizzaStruttura();
-  assert.ok(esito.giro.fatti.length > 0);
-  assert.equal(h.imp.struttura, 2);
-  // progetti
-  assert.ok(c_(R, 'Classi', '4R', 'Scienze', 'Elettricità', 'index.yaml'));
-  assert.ok(c_(R, 'Classi', '4R', 'Il Nazismo', 'index.yaml'));
-  assert.ok(c_(R, 'Classi', 'Senza classe', 'Scienze', 'Il Sale', 'index.yaml'));
-  assert.ok(c_(R, 'Classi', 'Senza classe', 'Svizzera', 'index.yaml'));
-  assert.ok(c_(R, 'Allievi', 'Marco', 'Matematica', 'Frazioni', 'index.yaml'));
-  // credenziali, classi.json, sistema
-  for (const f of ['credenziali-4R.pdf', 'credenziali-1A.pdf', 'credenziali-Marco.pdf']) assert.ok(c_(R, 'Classi', 'Credenziali', f), f);
-  assert.ok(c_(R, 'Sistema', 'classi.json'));
-  for (const n of ['Diagnostica', 'Registro consumi AI', 'Attività di studio', 'Archivio', 'Chat']) assert.ok(c_(R, 'Sistema', n), n);
-  assert.ok(c_(R, 'Sistema', 'Copie delle mappe', 'mm_1a_guerra_mondiale.json'));
-  // vuote tolte, cartella dell'allievo tenuta
-  assert.ok(!c_(R, 'Giardini'));
-  assert.ok(!c_(R, 'Classi', '1A'), 'la classe senza progetti, rimasta vuota, se ne va');
-  assert.ok(!c_(R, 'Allievi', 'Marco', 'Mappe'));
-  assert.ok(!c_(R, 'Allievi', 'Anna', 'Mappe'));
-  assert.ok(c_(R, 'Allievi', 'Anna'), 'la cartella dell\'allieva resta');
-  // sconosciuti non toccati; Mappe resta solo per il file che l'app non conosce
-  for (const n of ['Analisi', 'ESEMPI', 'APERTUS prova.log']) assert.ok(c_(R, n), n);
-  assert.ok(c_(R, 'Mappe', 'altro.txt'));
-  assert.deepEqual(fs.readdirSync(c(R, 'Mappe')).sort(), ['altro.txt']);
-  // registro
-  const reg = m.leggiRegistroRiordino(R);
-  assert.ok(c_(R, 'Sistema', 'Diagnostica', 'riorganizzazione-beta8.json'));
-  assert.equal(reg.giri.length, 1);
-  assert.equal(reg.giri[0].verso, 'avanti');
-  assert.ok(reg.giri[0].fatti.some(s => s.projectId === PID));
-  assert.ok(reg.giri[0].intatti.some(x => x.join('/') === 'Analisi'));
-  // le basi seguono
-  assert.equal(m.mapsBaseDir(), c(R, 'Classi'));
-  assert.equal(m.activityBaseDir(), c(R, 'Sistema', 'Attività di studio'));
-});
-
-test('riferimenti su disco: pipeline.json e vault.json seguono il progetto', t => {
-  const h = casaDiGiacomo(t), m = mainIn(h.casa, h.imp), R = h.R;
-  m.riorganizzaStruttura();
-  const nuovo = c(R, 'Classi', '4R', 'Scienze', 'Elettricità');
-  const pj = JSON.parse(fs.readFileSync(path.join(nuovo, 'pipeline.json'), 'utf8'));
-  assert.equal(pj.vaultPath, nuovo);
-  assert.equal(pj.modelliGiro.chiamate[0].vaultPath, nuovo);
-  assert.equal(pj._storageVersion, 4);
-  const vj = JSON.parse(fs.readFileSync(c(R, 'Sistema', 'Attività di studio', 'materiali-mappa-15-10-2026', 'vault.json'), 'utf8'));
-  assert.equal(vj.dir, nuovo);
-});
-
-test('pipeline.json che porta in cima un percorso di un\'altra cartella (copiata a mano): segue anche quello, come nello 0095', t => {
-  const h = casaDiGiacomo(t), m = mainIn(h.casa, h.imp), R = h.R;
-  const altrove = '/Users/altro/Documents/MappAI - file/Mappe/4R/Scienze/Elettricità';
-  fs.writeFileSync(path.join(h.el, 'pipeline.json'), JSON.stringify({ vaultPath: altrove, review: null, modelliGiro: { chiamate: [{ vaultPath: altrove }] }, _storageVersion: 3 }, null, 2));
-  m.riorganizzaStruttura();
-  const nuovo = c(R, 'Classi', '4R', 'Scienze', 'Elettricità');
-  const pj = JSON.parse(fs.readFileSync(path.join(nuovo, 'pipeline.json'), 'utf8'));
-  assert.equal(pj.vaultPath, nuovo);
-  assert.equal(pj.modelliGiro.chiamate[0].vaultPath, nuovo);
-});
-
-test('una volta sola: il secondo avvio non sposta niente e non scrive un giro', t => {
-  const h = casaDiGiacomo(t), m = mainIn(h.casa, h.imp), R = h.R;
-  m.riorganizzaStruttura();
-  const prima = impronte(R);
-  assert.deepEqual(J(m.riorganizzaStruttura()), { giro: null });
-  assert.deepEqual(impronte(R), prima);
-  assert.equal(m.leggiRegistroRiordino(R).giri.length, 1);
-});
-
-test('get-all-vaults trova gli stessi progetti prima e dopo, e uno rimasto in Mappe/', async t => {
-  const h = casaDiGiacomo(t), R = h.R;
-  const occupato = c(R, 'Classi', 'Senza classe', 'Svizzera');   // conflitto: la destinazione esiste già
-  vault(occupato, 'Svizzera (altra)');
-  const m = mainIn(h.casa, h.imp);
-  h.imp.struttura = 1;
-  const chiave = v => [v.folderName, v.classDir || '', v.studentDir || ''].join('|');
-  // le due basi si leggono sempre: anche prima, la cartella occupante in Classi/ è elencata
-  const tuttiPrima = await m.handlers['get-all-vaults']();
-  assert.ok(tuttiPrima.some(v => v.fullPath === occupato));
-  const prima = tuttiPrima.filter(v => v.fullPath !== occupato).map(chiave).sort();
-  m.riorganizzaStruttura();
-  const dopo = await m.handlers['get-all-vaults']();
-  assert.deepEqual(dopo.filter(v => v.fullPath !== occupato).map(chiave).sort(), prima);
-  assert.ok(c_(R, 'Mappe', 'Svizzera', 'index.yaml'), 'il progetto in conflitto resta dov\'era');
-  assert.ok(dopo.some(v => v.fullPath === c(R, 'Mappe', 'Svizzera')), 'e si legge ancora');
-  const el = dopo.find(v => v.folderName === 'Elettricità');
-  assert.equal(el.classDir, '4R'); assert.equal(el.discDir, 'Scienze'); assert.equal(el.projectId, PID);
-  assert.equal(dopo.find(v => v.folderName === 'Il Sale').classDir, undefined, 'Senza classe → nessuna classe');
-  const fr = dopo.find(v => v.folderName === 'Frazioni');
-  assert.equal(fr.studentDir, 'Marco'); assert.equal(fr.discDir, 'Matematica');
-  const reg = m.leggiRegistroRiordino(R);
-  assert.ok(reg.giri[0].conflitti.some(x => x.da.join('/') === 'Mappe/Svizzera' && x.motivo === 'destinazione-esiste'));
-});
-
-test('andata e ritorno: «Torna alla struttura di prima» rimette tutto, impronte uguali, interruttore a 0', t => {
-  const h = casaDiGiacomo(t), m = mainIn(h.casa, h.imp), R = h.R;
-  const prima = impronte(R);
-  m.riorganizzaStruttura();
-  const r = m.tornaIndietroStruttura();
-  assert.equal(r.ok, true);
-  assert.equal(r.conflitti, 0); assert.equal(r.falliti, 0);
-  const dopo = impronte(R);
-  const reg = 'Diagnostica/riorganizzazione-beta8.json';
-  assert.ok(dopo[reg], 'il registro è tornato con Diagnostica');
-  delete dopo[reg];
-  assert.deepEqual(dopo, prima);
-  assert.ok(!c_(R, 'Sistema'), 'Sistema vuota se ne va');
-  assert.equal(h.imp.struttura, 1);
-  assert.equal(h.imp.mappai_struttura_v2, '0');
-  assert.equal(m.mapsBaseDir(), c(R, 'Mappe'));
-  assert.equal(m.riorganizzaStruttura(), null, 'con l\'interruttore a 0 non riparte');
-  const vj = JSON.parse(fs.readFileSync(c(R, 'Attività di studio', 'materiali-mappa-15-10-2026', 'vault.json'), 'utf8'));
-  assert.equal(vj.dir, h.el);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(h.el, 'pipeline.json'), 'utf8')).vaultPath, h.el);
-  // «Riorganizza la cartella»: riacceso, riparte e aggiunge un giro allo stesso registro
-  h.imp.mappai_struttura_v2 = '1';
-  m.riorganizzaStruttura();
-  const giri = m.leggiRegistroRiordino(R).giri.map(g => g.verso);
-  assert.deepEqual(giri, ['avanti', 'indietro', 'avanti']);
-});
-
-test('un progetto nato in Classi/ dopo la riorganizzazione si legge ancora dopo il ritorno indietro (gate del 16/10)', async t => {
-  const h = casaDiGiacomo(t), m = mainIn(h.casa, h.imp), R = h.R;
-  m.riorganizzaStruttura();
-  vault(c(R, 'Classi', '4R', 'Storia', 'Nato dopo'), 'Nato dopo', 'projectId: proj_1790000000077\n');
-  m.tornaIndietroStruttura();
-  assert.equal(m.mapsBaseDir(), c(R, 'Mappe'));
-  const v = (await m.handlers['get-all-vaults']()).find(x => x.folderName === 'Nato dopo');
-  assert.ok(v, 'elencato');
-  assert.equal(v.classDir, '4R'); assert.equal(v.discDir, 'Storia');
-  assert.ok(c_(R, 'Classi', '4R', 'Storia', 'Nato dopo', 'index.yaml'), 'non spostato, non perso');
-});
-
-test('interruttore a 0 prima: niente si sposta', t => {
-  const h = casaDiGiacomo(t), R = h.R;
-  h.imp.mappai_struttura_v2 = '0';
-  const m = mainIn(h.casa, h.imp);
-  const prima = impronte(R);
-  assert.equal(m.riorganizzaStruttura(), null);
-  assert.deepEqual(impronte(R), prima);
-  assert.equal(m.mapsBaseDir(), c(R, 'Mappe'));
-});
-
-test('cartella non organizzata (cartelle storiche in Documenti): non tocca a lei (N6)', t => {
-  const h = casaDiGiacomo(t);
-  const m = mainIn(h.casa, {});
-  assert.equal(m.riorganizzaStruttura(), null);
-  assert.ok(c_(h.R, 'Mappe', '4R'));
-});
-
-test('uno spostamento che non riesce (altro disco) resta dov\'era e si riprova all\'avvio dopo', t => {
-  const h = casaDiGiacomo(t), R = h.R;
-  const vero = fs.renameSync;
-  let rompi = true;
-  fs.renameSync = function (a, b) {
-    if (rompi && a === c(R, 'Mappe', '4R', 'Il Nazismo')) { const e = new Error('EXDEV'); e.code = 'EXDEV'; throw e; }
-    return vero.apply(fs, arguments);
-  };
-  t.after(() => { fs.renameSync = vero; });
-  const m = mainIn(h.casa, h.imp);
-  const primo = m.riorganizzaStruttura();
-  assert.ok(primo.giro.falliti.some(f => f.da.join('/') === 'Mappe/4R/Il Nazismo' && f.errore === 'EXDEV'));
-  assert.ok(c_(R, 'Mappe', '4R', 'Il Nazismo', 'index.yaml'));
-  rompi = false;
-  const secondo = m.riorganizzaStruttura();
-  assert.deepEqual(J(secondo.giro.fatti.map(s => s.a.join('/'))), ['Classi/4R/Il Nazismo']);
-  assert.ok(!c_(R, 'Mappe', '4R'));
-  assert.equal(m.leggiRegistroRiordino(R).giri.length, 2);
-});
-
+for (const struttura of [undefined,1,2]) for (const flag of ['0','1']) {
+  for (const migrate of [false,true]) for (const configurata of [false,true]) {
+    test('ADR 0039 setup e riavvio ' + JSON.stringify({struttura,flag,migrate,configurata}), async t => {
+      const h = casaDiGiacomo(t);
+      const imp = { ...h.imp, filesOrganized:configurata, struttura, mappai_struttura_v2:flag };
+      const originale = impronte(h.R);
+      const esterno = c(h.casa,'MappAI - Vault','Altro');
+      vault(esterno,'Altro');
+      const primo = mainIn(h.casa,imp);
+      primo.avvia();
+      const api = primo.handlers;
+      assert.deepEqual(J(await api['get-all-vaults']()),[]);
+      assert.equal((await api['files-migrate-preview']()).total,0);
+      const setup = await api['files-setup']({}, { filesRoot:h.casa, migrate });
+      assert.equal(setup.success,true,setup.error);
+      assert.equal(setup.moved,0);
+      assert.equal(primo.mapsBaseDir(),c(h.R,'Progetti'));
+      const p = FilesCore.datiProgetto({titolo:'Elettricità',anno:'2025/26'});
+      const dir = c(h.R, 'Progetti',p.anno,'Titolo in Finder');
+      vault(dir,'Radice','projectId: '+PID+'\n'+yaml.dump({progetto:p}));
+      primo.chiudiSessione();
+      for (let i=0;i<2;i++) {
+        const m = mainIn(h.casa,imp); m.avvia();
+        const stato = await m.handlers['struttura-stato']();
+        assert.equal(stato.struttura,3);
+        senzaFalsoRiordino(stato);
+        const progetti = await m.handlers['get-all-vaults']();
+        assert.deepEqual(J(progetti.map(v=>[v.projectId,v.progetto.titolo,v.fullPath])),[[PID,'Elettricità',dir]]);
+        for (const azione of ['struttura-torna-indietro','struttura-riprova'])
+          assert.equal((await m.handlers[azione]()).ok,false);
+        assert.deepEqual(impronte(h.R),originale);
+        assert.equal(fs.readFileSync(c(esterno,'index.yaml'),'utf8'),'extractionMode: mindmap\nrootNodeLabel: Altro\n');
+        m.chiudiSessione();
+      }
+    });
+  }
+}
 test('credenziali con la struttura nuova: Classi/Credenziali; la cartella dell\'allievo senza «Mappe»', async t => {
-  const h = casaDiGiacomo(t), m = mainIn(h.casa, h.imp), R = h.R;
-  m.riorganizzaStruttura();
+  const h = casaDiGiacomo(t), R = h.R;
+  const m = mainIn(h.casa, { ...h.imp, struttura:2 });
+  m.avvia();
   const b64 = Buffer.from('%PDF').toString('base64');
   const cl = await m.handlers['class-doc-save']({}, { scope: 'class', name: '2B', fileName: 'credenziali-2B.pdf', base64: b64 });
   assert.equal(cl.path, c(R, 'Classi', 'Credenziali', 'credenziali-2B.pdf'));

@@ -218,6 +218,7 @@
             etichetta: String(b.etichetta || '').trim(),
             ruolo: ruolo,
             icona: b.icona || '',
+            ...(b.menuPdf ? { menuPdf: true } : {}),
             /* Bottone di sola icona: l'etichetta non sparisce, diventa il NOME
                ACCESSIBILE (aria-label + fumetto). È la condizione per averlo —
                l'audit del 31/7 ha contato 26 bottoni solo-icona muti, e da qui
@@ -352,6 +353,7 @@
                         bollino: x.bollino ? String(x.bollino) : '',
                         titolo: x.titolo ? String(x.titolo) : ''
                     };
+                    if (x.icona) cella.icona = String(x.icona);
                     if (Object.prototype.hasOwnProperty.call(x, 'ordine')) cella.ordine = typeof x.ordine === 'number' && isFinite(x.ordine) ? x.ordine : null;
                     return cella;
                 }

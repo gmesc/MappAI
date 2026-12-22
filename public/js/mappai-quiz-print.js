@@ -283,8 +283,13 @@ window.buildQuizSetHtml = function (set, opts) {
     const now = opts.now || _qpData();
     const accentColor = '#4f46e5';
     const includeBar = opts.includeBar !== false;
-    const includeAnswers = opts.includeAnswers !== false;
     set = Object.assign({}, set, { items: _qpPrintItems(set) });
+    const sondaggio = window.MappAIDocEdit?.isPoll?.(set.items);
+    const mostraAlternative = set.stampaNascondiRisposte !== true;
+    const includeAnswers = !sondaggio && set.stampaNascondiSoluzioni !== true && opts.includeAnswers !== false;
+    const incorporaSorgente = opts.includeAnswers !== false && (includeAnswers || opts.sorgenteArchivio === true);
+    const tipo = sondaggio ? _qpText('qp_poll', 'Sondaggio', 'Poll') : 'Quiz';
+    const unita = sondaggio && set.items.length === 1 ? _qpText('de_question', 'domanda', 'question') : 'domande';
 
     const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
     const T = _qpTipo('quiz');
@@ -312,7 +317,7 @@ window.buildQuizSetHtml = function (set, opts) {
                 line-height:${T.lh(1.55)};">
                 ${escHtmlQP(item.question)}
             </h3>
-            <ol type="A" role="list" class="quiz-options" aria-labelledby="qp-question-${idx + 1}" style="display:flex; flex-direction:column; gap:8px; list-style:none; padding:0; margin:0;">
+            ${mostraAlternative ? `<ol type="A" role="list" class="quiz-options" aria-labelledby="qp-question-${idx + 1}" style="display:flex; flex-direction:column; gap:8px; list-style:none; padding:0; margin:0;">
                 ${(item.options || []).map((opt, oi) => `
                 <li style="
                     display:flex; align-items:flex-start;
@@ -330,7 +335,7 @@ window.buildQuizSetHtml = function (set, opts) {
                         ${escHtmlQP(opt)}
                     </span>
                 </li>`).join('')}
-            </ol>
+            </ol>` : ''}
         </section>`;
     });
 
@@ -338,6 +343,7 @@ window.buildQuizSetHtml = function (set, opts) {
     // senza imporre che tutte le risposte stiano su una sola pagina.
     let answerKeyHtml = '';
     set.items.forEach((item, idx) => {
+        if (item.modalitaCartoncini === 'sondaggio') return;
         const ci = item.correctIndex;
         const opts = item.options || [];
         const corrText = (ci >= 0 && opts[ci] != null) ? opts[ci] : (item.answer != null ? item.answer : '—');
@@ -354,7 +360,7 @@ window.buildQuizSetHtml = function (set, opts) {
 <html lang="${(window.MappAIDocHead && window.MappAIDocHead.lingua) ? window.MappAIDocHead.lingua() : 'it'}">
 <head>
     <meta charset="UTF-8">
-    <title>Quiz — ${escHtmlQP(set.title)}</title>
+    <title>${escHtmlQP(tipo)} — ${escHtmlQP(set.title)}</title>
     <style>
         ${_fontDoc(opts.font)}
         ${QP_PAGE_STYLES}
@@ -371,12 +377,12 @@ window.buildQuizSetHtml = function (set, opts) {
     </style>
 </head>
 <body>
-    ${includeBar ? QP_PRINT_BAR(accentColor, 'Quiz') : ''}
+    ${includeBar ? QP_PRINT_BAR(accentColor, tipo) : ''}
 
     ${_qpTestata({
-        titolo: set.title, tipo: 'Quiz', mappa: mapName,
+        titolo: set.title, tipo: sondaggio ? '' : tipo, mappa: mapName,
         classe: opts.classe, materia: opts.materia, data: now,
-        badge: set.items.length + ' domande'
+        badge: set.items.length + ' ' + unita
     })}
 
     <main>
@@ -394,7 +400,7 @@ window.buildQuizSetHtml = function (set, opts) {
          ricorrere alla mappa che l'ha generato. Non viene mai renderizzata.
          SOLO nella copia del docente: nella copia per gli allievi — che viaggia
          via QR — le risposte non devono esistere nemmeno nel sorgente HTML. -->
-    ${includeAnswers ? `<script type="application/json" id="qp-set">${JSON.stringify(Object.assign({}, set, {
+    ${incorporaSorgente ? `<script type="application/json" id="qp-set">${JSON.stringify(Object.assign({}, set, {
         id: set.id || '', title: set.title || '', type: set.type || '', mode: set.mode || 'quiz', items: set.items
     })).replace(/<\//g, '<\\/')}<\/script>` : ''}
 
@@ -948,8 +954,6 @@ window.buildFlashcardSetHtml = function (set, opts) {
         .fc-screen-sub { font-size:10px; color:#64748b; margin-top:4px; }
         .fc-screen-badge { display:inline-block; margin-top:8px; background:#dcfce7; color:${accentColor};
                     border-radius:999px; padding:2px 12px; font-size:10px; font-weight:bold; }
-        .fc-screen-foot { text-align:center; margin-top:32px; font-size:9px; color:#94a3b8;
-                    border-top:1px solid #f1f5f9; padding-top:12px; }
         /* Pagina: stesse misure del foglio dei nodi (A4, margini 15/10 mm). */
         @page { size: A4 ${G.landscape ? 'landscape' : 'portrait'}; margin: ${G.marginY}mm ${G.marginX}mm; }
         body { max-width:none; margin:0; padding:0; background:#eef2f7; }
@@ -1034,7 +1038,6 @@ window.buildFlashcardSetHtml = function (set, opts) {
         </div>
     </div>
 
-    <div class="fc-screen-foot no-print">MappAI by insegnai.ch · ${now}</div>
 
     <main class="fc-sheet">
         <div class="fc-grid">

@@ -117,6 +117,111 @@ function insegna(caso) {
 }
 const flush = () => new Promise(r => setImmediate(r));
 
+// ADR 0040. Un nuovo allievo ha ripreso il nome precedente del primo.
+function profiliAnnuali() {
+  const a = { profiloId: '6635f346-1241-4e49-949f-111111111111', nickname: 'Alba' };
+  const b = { profiloId: '6635f346-1241-4e49-949f-222222222222', nickname: 'Luna' };
+  let attivo = a;
+  const personale = (n, titolo, profiloId, destinatario = 'Luna') => cartella('/R/Progetti/2026-2027/' + titolo, {
+    projectId: ID(n), classDir: null, discDir: null, studentDir: destinatario,
+    progetto: { versione: 1, anno: '2026-2027', tipo: 'allievo', titolo, destinatario,
+      classe: '', classDir: '', sede: '', materia: '', ...(profiloId && { profiloId }) }
+  });
+  const cartelle = [
+    personale(1, 'Primo', a.profiloId), personale(2, 'Secondo', b.profiloId),
+    personale(3, 'Orfano', '6635f346-1241-4e49-949f-333333333333'),
+    personale(4, 'Ambiguo'), personale(5, 'Adottato', undefined, 'Univoco'),
+    cartella('/M/4R/Storia/Condiviso', { projectId: ID(6) })
+  ];
+  const h = insegna({ cartelle });
+  h.g.MappAIClasses = {
+    getActive: () => null, list: () => [], activeDiscipline: () => '',
+    setActive() {}, setActiveDiscipline() {}, setActiveStudent(p) { attivo = p; },
+    activeStudentName: () => attivo?.nickname || '', activeStudentId: () => attivo?.profiloId || '',
+    profiloProgetto: p => Object.hasOwn(p, 'profiloId') ? [a, b].find(x => x.profiloId === p.profiloId) || null
+      : p.destinatario === 'Univoco' ? a : null
+  };
+  return { ...h, a, b, cartelle };
+}
+
+test('0040: ELABORA e INSEGNA rispettano il profilo anche dopo rinomina, riuso del nome e cambio di contesto', async () => {
+  const { g, a, b } = profiliAnnuali();
+  const titoli = async () => Array.from(await g.MappAITeach.mappeDelContesto(), m => m.nome);
+  assert.deepEqual(await titoli(), ['Primo', 'Adottato', 'Condiviso']);
+  assert.equal(await g.MappAITeach.mappeTotali(), 3);
+  let schema, filtri;
+  g.MappAIModal = { open(s) { schema = s; return new Promise(() => {}); } };
+  g.MappAIConsoleBento = { specContesto(cb) { filtri = cb; return []; }, montaPercorso() {} };
+  g.MappAITeach.setMode('teach', 'path:/R/Progetti/2026-2027/Secondo');
+  const box = { querySelector: () => null, querySelectorAll: () => [] };
+  schema.suApertura(box, s => { schema = s; return box; });
+  await flush();
+  const visibili = () => Array.from(schema.nav.filter(v => v.id?.startsWith('v:')), v => v.etichetta);
+  assert.deepEqual(visibili(), ['Primo', 'Adottato', 'Condiviso']);
+  assert.equal(schema.nav.some(v => v.attiva), false, 'il segnalibro di un altro allievo non si riapre');
+  filtri.onAllievo(b);
+  assert.deepEqual(visibili(), ['Secondo', 'Condiviso']);
+  assert.deepEqual(await titoli(), visibili());
+  assert.equal(await g.MappAITeach.mappeTotali(), 2);
+  filtri.onGenerico();
+  assert.deepEqual(visibili(), ['Condiviso']);
+  filtri.onAllievo(a);
+  assert.deepEqual(visibili(), ['Primo', 'Adottato', 'Condiviso']);
+});
+
+test('0040: il solo indice locale conserva l’identità, il contesto mostra il nome attuale', async () => {
+  const { g, storage, a, b, cartelle } = profiliAnnuali();
+  const righe = g.MappAITeachCore.indiceAnnuale(cartelle.slice(0, 5), [], g.MappAIFilesCore);
+  assert.equal(righe[0].profiloId, a.profiloId);
+  assert.equal(Object.hasOwn(righe[4], 'profiloId'), false);
+  const aggiornate = g.MappAITeachCore.indiceAnnuale(cartelle.slice(0, 5), righe,
+    g.MappAIFilesCore, g.MappAIClasses.profiloProgetto);
+  assert.equal(aggiornate[0].studentDir, a.nickname);
+  assert.equal(aggiornate[1].studentDir, b.nickname);
+  assert.equal(aggiornate[2].profiloId, cartelle[2].progetto.profiloId);
+  assert.equal(Object.hasOwn(aggiornate[3], 'profiloId'), false);
+  assert.equal(aggiornate[4].profiloId, a.profiloId);
+  assert.equal(aggiornate[4].studentDir, a.nickname);
+  storage.set('tutor_ai_projects', JSON.stringify(righe));
+  const contesto = g.MappAITeach.contestoDelleMappe(cartelle);
+  assert.equal(contesto.byKey[ID(1)].allievo, a.nickname);
+  assert.equal(contesto.byKey[ID(1)].profiloId, a.profiloId);
+  assert.equal(contesto.byKey[ID(2)].allievo, b.nickname);
+  g.electronAPI = null;
+  assert.deepEqual(Array.from(await g.MappAITeach.mappeDelContesto(), m => m.nome), ['Primo', 'Adottato']);
+  g.MappAIClasses.setActiveStudent(b);
+  assert.deepEqual(Array.from(await g.MappAITeach.mappeDelContesto(), m => m.nome), ['Secondo']);
+});
+
+test('0040: scegliendo il secondo omonimo la console marca solo lui e CREA propone le materie della sua classe', () => {
+  const { g, a, b, $ } = profiliAnnuali();
+  Object.assign(a, { nickname: 'Luna', classId: '1A', grade: '1' });
+  Object.assign(b, { classId: '2B', grade: '2' });
+  const profili = [a, b], eventi = {};
+  g.appState = { allProfiles: profili };
+  Object.assign(g.MappAIClasses, {
+    students: () => profili, profiloPerId: id => profili.find(p => p.profiloId === id),
+    get: id => ({ id }), disciplineChoices: c => c.id === '2B' ? ['Storia'] : ['Scienze']
+  });
+  $('body').append('<select id="mp-chi"></select><select id="mp-disc"></select>');
+  const chi = g.document.getElementById('mp-chi');
+  Object.defineProperty(chi, 'value', { get: () => $('#mp-chi option[selected]').val() });
+  g.document.documentElement = { classList: { contains: c => c === 'manifesto' } };
+  g.document.addEventListener = (nome, fn) => { eventi[nome] = fn; };
+  vm.runInContext(JS('mappai-console-bento.js'), g);
+  vm.runInContext(JS('mappai-costruisci-manifesto.js'), g);
+  const menu = () => g.MappAIConsoleBento.specContesto({ onAllievo: g.MappAIClasses.setActiveStudent },
+    { sempre: true })[0].menu.colonne[2].voci;
+  menu().find(v => v.et === 'Luna — 2').onPick();
+  assert.deepEqual(Array.from(menu().filter(v => v.on), v => v.et), ['Luna — 2']);
+  for (const ordine of [profili, profili.slice().reverse()]) {
+    g.MappAIClasses.students = () => ordine;
+    eventi['mappai-profili-cambiati']();
+    assert.equal(chi.value, 's:' + b.profiloId);
+    assert.equal($('#mp-disc option[selected]').text(), 'Storia');
+  }
+});
+
 /* «Riprendi» sulla riga della mappa `titolo` in «Progetti esistenti», come al clic.
    Ogni caso ha una cartella sola: in tutta la sezione c'è un solo «Riprendi». */
 async function riprendi(h, titolo) {

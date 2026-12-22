@@ -231,6 +231,7 @@ window.sendSidebarTutorMessage = async function () {
     const inputEl = document.getElementById('ai-sidebar-input');
     const customQuery = inputEl.value.trim();
     if (!customQuery) return;
+    if (window.verificaAccessoAI && !window.verificaAccessoAI()) return;
 
     inputEl.value = '';
     const chatHistory = document.getElementById('sidebar-tutor-chat-history');
@@ -238,7 +239,7 @@ window.sendSidebarTutorMessage = async function () {
     // 0122 (Giacomo, 21/10): bolle a 15, bordi senza colore; quella dell'allievo col verde della
     // card «Genera» (--man-verde, vive su html.manifesto: il ripiego serve a veste spenta) e il testo scuro
     chatHistory.innerHTML += `
-        <div class="bg-[var(--man-verde,#41e6aa)] text-[var(--mm-testo,#404040)] p-3 rounded-lg text-[15px] leading-normal rounded-tr-none border border-transparent self-end shadow-sm max-w-[90%]">
+        <div class="bg-[var(--man-verde,#6ee7b7)] text-[var(--mm-testo,#404040)] p-3 rounded-lg text-[15px] leading-normal rounded-tr-none border border-transparent self-end shadow-sm max-w-[90%]">
             <p>${_escTutor(customQuery)}</p>
         </div>
     `;
@@ -518,6 +519,7 @@ window.sendNodeTutorMessage = async function (presetText) {
         ? presetText.trim()
         : inputEl.value.trim();
     if (!customQuery) return;
+    if (window.verificaAccessoAI && !window.verificaAccessoAI()) return;
 
     inputEl.value = '';
     const chatHistory = document.getElementById('node-tutor-chat-history');
@@ -694,6 +696,7 @@ window.sendNodeTutorMessage = async function (presetText) {
 
 window.generateAIQuiz = async function () {
     if (!currentNode) return;
+    if (window.verificaAccessoAI && !window.verificaAccessoAI()) return;
 
     const aModal = document.getElementById('ai-modal'), aBox = document.getElementById('ai-modal-content-box');
     document.getElementById('ai-modal-title').innerText = "Generazione Quiz in corso...";

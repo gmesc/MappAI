@@ -32,6 +32,23 @@ const FORMA = 'Risposta priva degli elenchi di controllo previsti';
 const full = batch => JSON.stringify(clean(batch));
 const INF = { aiContext: { provider: 'infomaniak', model: 'google/gemma-4-31B-it' } };
 const counted = (value, out, reason) => ({ ...response(value, reason), usageMetadata: { promptTokenCount: 10818, candidatesTokenCount: out } });
+test('la chat ammette una traccia senza rubrica; il Banco da mappa conserva la sua verifica', async () => {
+    const item = open('senza-rubrica');
+    delete item.criteria;
+    assert.equal(MR.validate([item]).ok, false);
+    assert.equal(MR.validate([item], { chatMaterials: true }).ok, true);
+    assert.equal(MR.validate([{ ...item, criteria: [''] }], { chatMaterials: true }).ok, false);
+    const opts = { chatMaterials: true, chatDecisions: [{ issueId: 'rilievo', origin: 'teacher', choice: 'keep',
+        target: { kind: 'item', id: item.id, field: 'question' }, before: item.question, after: item.question }] };
+    const r = runtime();
+    const fromChat = await r.check([item], opts);
+    assert.equal(fromChat.coverage.checkedIds[0], item.id);
+    assert.equal(fromChat.reference.teacherDecisionCount, 1);
+    assert.equal(fromChat.issues.some(i => i.target.field === 'criteria'), false);
+    const fromMap = await r.check([item], { chatDecisions: opts.chatDecisions });
+    assert.equal(fromMap.reference.teacherDecisionCount, 0);
+    assert.equal(fromMap.issues.some(i => i.target.field === 'criteria'), true);
+});
 // `extra` si fonde nel contesto: `{ MappAIJudgeCore: undefined }` toglie judge-core.
 function runtime(answer, extra) {
     const context = vm.createContext({ console, MappAIGroundingCore: G, MappAIJudgeCore: require('../public/js/mappai-judge-core.js'),

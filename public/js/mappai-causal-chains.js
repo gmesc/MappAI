@@ -165,23 +165,12 @@
         const p = String(cartella || mapName || '').replace(/[\\/:*?"<>|]+/g, '-').trim();
         return (p ? p + ' - ' : '') + t('ec_cc_file', 'catena perché');
     }
-    /* IL CORPO E L'INTERLINEA SCELTI DAL DOCENTE (0128, allargamento 7; Giacomo, 27/10: «Sì, allarga il perimetro a […]
-       mappai-causal-chains.js e porta dimensione e interlinea in tutti gli editor»). Il foglio è in px: il corpo di serie è
-       12 px = 9 pt. Con una scelta si aggiungono le regole che scalano i corpi del documento in proporzione e l'interlinea
-       delle righe; senza scelta non si aggiunge niente e il foglio esce identico. */
     function _tipoCatena() {
-        const PL = (typeof window !== 'undefined' && window.MappAIPrintLayout) || null;
-        const T = (PL && PL.tipografia) ? PL.tipografia('causal') : null;
-        if (!T || (!T.scelto.corpo && !T.scelto.interlinea)) return '';
-        const px = (v) => Math.round(v * T.k * 100) / 100 + 'px';
-        return (T.scelto.corpo
-            ? 'body{font-size:' + px(12) + '}.cc-sec-title{font-size:' + px(14) + '}.cc-conn{font-size:' + px(11) + '}' +
-              '.cc-legend,.cc-trunc{font-size:' + px(10) + '}.cc-badge{font-size:' + px(8.5) + '}'
-            : '') +
-            (T.scelto.interlinea ? '.cc-line{line-height:' + Math.round(1.7 * T.lk * 100) / 100 + '}' : '');
+        return window.MappAIPrintLayout?.tipografia?.('causal') || {corpo: 12, interlinea: 1.7};
     }
 
     function _docHtml(chains, mapName, fontId) {
+        const tipo = _tipoCatena();
         const fams = ['trasformazione', 'dipendenza', 'sequenza', 'opposizione'];
         const legend = fams.map(f => {
             const fm = _famMeta(f);
@@ -210,7 +199,7 @@
     /* Data del documento: GG/MM/AAAA senza ora — la scrive la cornice
        (mappai-doc-head.js), una regola per tutti i fogli. */
         const now = _ccDH() ? _ccDH().data(new Date()) : new Date().toLocaleDateString('it-IT');
-        return '<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8">' +
+        return '<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
             '<title>' + _esc(_nomeFile(mapName)) + '</title>' +
             '<style>' + _fontDoc(fontId) +
             '*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}' +
@@ -227,23 +216,26 @@
             '.cc-sec-cross{border:2px dashed #a5b4fc}' +
             '.cc-sec-title{font-size:14px;font-weight:900;color:#4f46e5;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #eef2ff}' +
             '.cc-row{padding:7px 0;border-bottom:1px dashed var(--mm-bordo, #cbd5e1)}.cc-row:last-child{border-bottom:0}' +
-            '.cc-line{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;line-height:1.7}' +
-            '.cc-side{color:var(--mm-testo, #404040)}' +
-            '.cc-conn{display:inline-flex;align-items:baseline;gap:5px;border:1.5px solid;border-radius:9999px;padding:1px 9px;font-size:11px;font-weight:700;white-space:nowrap}' +
+            '.cc-line{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:' + tipo.corpo + 'pt;line-height:' + tipo.interlinea + '}' +
+            '.cc-side{color:var(--mm-testo, #404040);min-width:0;overflow-wrap:anywhere}' +
+            '.cc-conn{display:inline-flex;align-items:baseline;gap:5px;border:1.5px solid;border-radius:9999px;padding:1px 9px;font-size:inherit;font-weight:700;max-width:100%;min-width:0}.cc-conn-txt{min-width:0;overflow-wrap:anywhere}' +
             '.cc-badge{display:inline-block;margin-top:2px;font-size:8.5px;color:var(--mm-testo-3, #64748b);text-transform:uppercase;letter-spacing:.05em}' +
             '.cc-badge-txt{color:#a8a29e}' +
             '.cc-trunc{margin-top:6px;font-size:10px;color:var(--mm-testo-3, #64748b);font-style:italic}' +
             /* modalità esercizio: connettivo nascosto → casella da completare */
             'body.cc-ex .cc-conn-txt{color:transparent!important;border-bottom:1.5px dotted #94a3b8;min-width:64px;display:inline-block}' +
             'body.cc-ex .cc-badge{visibility:hidden}' +
+            (window.MappAIDocBar?.stileComando?.('.cc-toolbar button') || '') +
+            '.cc-toolbar{display:flex;gap:8px;flex-wrap:wrap}.cc-toolbar button{font:inherit}#cc-doc-toolbar-space{height:60px}' +
+            '@media screen and (max-width:480px){#cc-doc-toolbar{flex-wrap:wrap;gap:8px}.cc-toolbar{flex-basis:100%;justify-content:flex-end}#cc-doc-toolbar-space{height:84px}}' +
             '.no-print{display:block}@media print{.no-print{display:none!important}body{background:#fff;padding:10px}}' +
-            _tipoCatena() + '</style></head><body>' +
-            '<div class="no-print" style="position:fixed;top:0;left:0;right:0;background:#fff;border-bottom:1px solid var(--mm-bordo, #cbd5e1);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;z-index:100;font-family:\'Space Mono\',monospace;font-size:12px">' +
+            '</style></head><body>' +
+            '<div id="cc-doc-toolbar" class="no-print" style="position:fixed;top:0;left:0;right:0;background:#fff;border-bottom:1px solid var(--mm-bordo, #cbd5e1);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;z-index:100;font-family:\'Space Mono\',monospace;font-size:12px">' +
             '<b>' + _esc(t('cc_doc_title', 'Catena dei perché')) + '</b>' +
-            '<span><button data-t="' + _esc(_nomeFile(mapName)) + '" data-te="' + _esc(_nomeFile(mapName) + ' - ' + t('ec_cc_file_es', 'esercizio')) + '"' +
-            ' onclick="var b=document.body;b.classList.toggle(\'cc-ex\');document.title=b.classList.contains(\'cc-ex\')?this.dataset.te:this.dataset.t" style="font-family:inherit;margin-right:8px;padding:6px 14px;border:1px solid var(--mm-bordo, #cbd5e1);background:#fff;border-radius:8px;cursor:pointer">' + _esc(t('cc_exercise', 'Modalità esercizio')) + '</button>' +
-            '<button onclick="window.print()" style="font-family:inherit;padding:6px 14px;border:0;background:#4f46e5;color:#fff;border-radius:8px;cursor:pointer;font-weight:700">' + _esc(t('cc_print', 'Stampa')) + '</button></span></div>' +
-            '<div style="height:44px" class="no-print"></div>' +
+            '<span class="cc-toolbar"><button type="button" aria-pressed="false" data-t="' + _esc(_nomeFile(mapName)) + '" data-te="' + _esc(_nomeFile(mapName) + ' - ' + t('ec_cc_file_es', 'esercizio')) + '"' +
+            ' onclick="var on=document.body.classList.toggle(\'cc-ex\');this.setAttribute(\'aria-pressed\',on);document.title=on?this.dataset.te:this.dataset.t">' + _esc(t('cc_exercise', 'Modalità esercizio')) + '</button>' +
+            '<button type="button" onclick="window.print()" aria-label="' + _esc(t('cc_print', 'Stampa')) + '" title="' + _esc(t('cc_print', 'Stampa')) + '">' + (window.MappAIDocBar?.icona('printer') || '') + '</button></span></div>' +
+            '<div id="cc-doc-toolbar-space" class="no-print"></div>' +
             _ccTestata(mapName, now) +
             '<div class="cc-legend">' + legend + '</div>' + body +
             _ccPie(mapName) +
@@ -276,18 +268,21 @@
         return (a && (a.rootNodeLabel || (a.db && a.db.rootNodeLabel))) || 'MappAI';
     }
 
-    function openDoc(chainsOverride) {
+    function openDoc(chainsOverride, opts = {}) {
         const chains = chainsOverride || chainsForOutput();
         if (!chains || !chains.total) {
             if (window.showToast) window.showToast(t('cc_empty', 'Nessun nesso causa-effetto trovato: servono verbi significativi sui link o connettivi (perché, quindi…) nelle descrizioni.'), 'warning');
             return;
         }
         const mName = mapName();
-        const html = _docHtml(chains, mName);
-        const w = window.open('', '_blank');
+        const html = _docHtml(chains, mName, opts.font);
+        const stampa = opts.autoPrint && window.MappAIStudyExport?.openPrintable;
+        const w = stampa ? stampa(html, { autoPrint: true }) : window.open('', '_blank');
         if (!w) { if (window.showToast) window.showToast(t('cc_popup', 'Sblocca i popup per aprire il documento'), 'error'); return; }
-        w.document.write(html);
-        w.document.close();
+        if (!stampa) {
+            w.document.write(html); w.document.close();
+            if (opts.autoPrint) { w.focus(); w.print(); }
+        }
         // Archivio documenti (005): riapribile da «Documenti salvati» senza rigenerare.
         try {
             if (window.MappAIStudyDocs && window.MappAIStudyDocs.save) {
@@ -303,6 +298,9 @@
         if (!chains || !chains.total) return false;
         const M = 14, W = 297 - M * 2, BOTTOM = 196;
         const font = fontName || 'courier';
+        const tipo = _tipoCatena();
+        const passo = tipo.corpo * (window.MappAIPrintLayout?.PT2MM || 0.352778) * tipo.interlinea;
+        const stileNesso = () => { doc.setFont(font, 'normal'); doc.setFontSize(tipo.corpo); doc.setTextColor(51, 65, 85); };
         let y;
         const newPage = () => {
             doc.addPage();
@@ -318,16 +316,16 @@
             if (y > BOTTOM - 18) newPage();
             doc.setFont(font, 'bold'); doc.setFontSize(12); doc.setTextColor(79, 70, 229);
             doc.text(String(sec.label), M, y); y += 7;
-            doc.setFont(font, 'normal'); doc.setFontSize(9.5); doc.setTextColor(51, 65, 85);
+            stileNesso();
             for (const x of sec.items) {
                 const arr = x.type === 'contrast' ? '<->' : '->';
                 const a = x.type === 'contrast' ? x.a : x.cause;
                 const b = x.type === 'contrast' ? x.b : x.effect;
                 const line = a + '  ' + arr + ' ' + (x.type === 'contrast' ? x.conn : (x.connShow || x.conn)) + ' ' + arr + '  ' + b;
                 const wrapped = doc.splitTextToSize(line, W);
-                if (y + wrapped.length * 4.6 > BOTTOM) { newPage(); doc.setFont(font, 'normal'); doc.setFontSize(9.5); doc.setTextColor(51, 65, 85); }
-                doc.text(wrapped, M, y);
-                y += wrapped.length * 4.6 + 2.6;
+                if (y + wrapped.length * passo > BOTTOM) { newPage(); stileNesso(); }
+                doc.text(wrapped, M, y, {lineHeightFactor: tipo.interlinea});
+                y += wrapped.length * passo + 2.6;
             }
             if (sec.truncated) {
                 doc.setTextColor(148, 163, 184);

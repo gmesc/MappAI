@@ -52,6 +52,17 @@
         '.qmc .verd-ko { background: #fee2e2; border: 2px solid #dc2626; color: #7f1d1d; }',
         '.qmc .verd b { font-weight: 800; }',
         '.qmc .verd .sp { display: block; margin-top: 6px; font-size: 14px; color: var(--mm-testo, #404040); }',
+        /* Variante delle pagine LIVE. La misura rimane invariata durante la
+           correzione, quando i pulsanti diventano disabilitati. */
+        '.qmc-live .qmc button.tts { min-height:44px; width:44px; font-size:18px; border:0; border-radius:var(--mm-r-btn); background:var(--qmc-voce, var(--mm-neutro)); }',
+        '.qmc-live .qmc button.tts.on { background:var(--mm-accent-soft); box-shadow:inset 0 0 0 2px var(--mm-accent); }',
+        '.qmc-live .qmc .opt-row { gap:var(--mm-toolbar-gap-affini); margin-bottom:var(--mm-toolbar-gap-affini); }',
+        '.qmc-live .qmc .opt { padding:var(--mm-btn-pad-testo); border:0; border-radius:var(--mm-r-btn); min-height:44px; }',
+        '.qmc-live .qmc .opt::before { content:""; box-sizing:border-box; display:inline-block; width:12px; height:12px; margin-right:8px; border-radius:50%; border:1px solid currentColor; vertical-align:middle; }',
+        '.qmc-live .qmc .opt.sel::before { background:var(--mm-accent); border-color:var(--mm-accent); box-shadow:inset 0 0 0 2px #fff; }',
+        '@media (hover:hover) {',
+        '  .qmc-live .qmc button:is(.tts:not(.on),.opt:not(.sel)):enabled:hover { color:var(--mm-toolbar-hover-testo); background:var(--mm-toolbar-hover-fondo); }',
+        '}',
         /* il telefono coricato: meno altezza, stessi margini */
         '@media (orientation: landscape) and (max-height: 560px) {',
         '  .qmc .q-head { margin-bottom: 12px; }',

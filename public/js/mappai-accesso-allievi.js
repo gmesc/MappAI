@@ -38,6 +38,48 @@
         nome: 'Scrivi il nome del gruppo.'
     };
 
+    // Solo etichette. Anche il registro storico può contenere «1ª A».
+    // I nomi liberi, gli ID e i nomi sul disco non vanno ricostruiti dal grado.
+    function nomeClasse(nome) {
+        if (typeof nome !== 'string') return nome;
+        var parti = /^(\d{1,2})\s*([ªᵃº°]|a(?=\s+[A-Z]))?\s*([a-zA-ZÀ-ÖØ-öø-ÿ][a-zA-ZÀ-ÖØ-öø-ÿ0-9]{0,3})?$/.exec(nome.trim());
+        if (!parti || (!parti[2] && !parti[3])) return nome;
+        // Una sezione composta è già maiuscola nel registro. Una parola
+        // come «Rosa» o «Blu» invece fa parte del nome libero.
+        var sezione = parti[3] || '';
+        if (sezione.length > 1 && sezione !== sezione.toUpperCase()) return nome;
+        return parti[1] + sezione.toUpperCase();
+    }
+
+    // Alcuni elenchi mostrano sempre la sede o raggruppano già per anno.
+    // La numerazione va applicata soltanto alle etichette finali identiche.
+    function etichettaClasse(c, classi, formato) {
+        var nome = nomeClasse(c.name);
+        var omonime = (classi || []).filter(function (altra) {
+            return altra && nomeClasse(altra.name) === nome;
+        });
+        function stessa(altra) { return altra === c || (c.id && c.id === altra.id); }
+        var ambigua = omonime.some(function (altra) { return !stessa(altra); });
+        if (!ambigua) return formato ? formato(c, nome, false) : nome;
+        var files = typeof window !== 'undefined' ? window.MappAIFilesCore :
+            typeof require === 'function' && require('./mappai-files-core.js');
+        function completa(v) {
+            if (formato) return formato(v, nome, true);
+            var anno = files && files.annoVisibile ? files.annoVisibile(v.year) : v.year;
+            return [nome, v.sede, anno].filter(Boolean).join(' · ');
+        }
+        var etichetta = completa(c);
+        var uguali = omonime.filter(function (altra) { return completa(altra) === etichetta; });
+        // In un registro misto possono coincidere anche sede e anno. Usa
+        // l'ordine del registro, mai gli identificativi interni come testo.
+        if (uguali.length > 1) {
+            for (var i = 0; i < uguali.length; i++) {
+                if (stessa(uguali[i])) return etichetta + ' (' + (i + 1) + ')';
+            }
+        }
+        return etichetta;
+    }
+
     function esc(s) {
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
             .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -56,8 +98,8 @@
             '@supports (width:1svh){.ma-accesso{--ma-l:min(75svw, 75svh)}}',
             '.ma-accesso *{box-sizing:border-box}',
             '.ma-progetto{margin:0;font-size:22px;font-weight:700;line-height:1.25;max-width:var(--ma-l);overflow-wrap:anywhere}',
-            '.ma-classe{margin:0;font-size:15px;font-weight:700;color:#4f46e5}',
-            '.ma-attivita{margin:0;font-size:13px;color:#64748b}',
+            '.ma-classe{margin:0;max-width:var(--ma-l);overflow-wrap:anywhere;font-size:15px;font-weight:700;color:#4f46e5}',
+            '.ma-attivita{margin:0;max-width:var(--ma-l);overflow-wrap:anywhere;font-size:13px;color:#64748b}',
             /* la regola di larghezza, UNA (D4) */
             '.ma-griglia,.ma-gruppi,.ma-campo,.ma-anteprima,.ma-entra{width:var(--ma-l)}',
             '.ma-griglia{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}',
@@ -68,15 +110,26 @@
             'background:#fff;cursor:pointer;line-height:1;font-size:calc((var(--ma-l) - 30px) / 8);',
             'font-family:var(--emoji,\'MappAI Emoji\',\'Noto Color Emoji\',\'Apple Color Emoji\',\'Segoe UI Emoji\',sans-serif)}',
             '.ma-accesso .ma-cella[aria-pressed="true"]{border-color:#4f46e5;background:#eef2ff}',
-            '.ma-accesso .ma-campo{margin:0;padding:13px 16px;border-radius:12px;border:2px solid var(--mm-bordo,#cbd5e1);',
-            'background:#fff;color:var(--mm-testo,#404040);font:inherit;font-size:16px;text-align:center;outline:none}',
+            '.ma-accesso .ma-campo{margin:0;min-height:48px;padding:10px;border-radius:10px;border:2px solid var(--mm-bordo,#cbd5e1);',
+            'background:#fff;color:var(--mm-testo,#404040);font:inherit;font-size:16px;font-weight:400;text-align:center;outline:none}',
             '.ma-accesso .ma-campo:focus{border-color:#6366f1}',
             '.ma-accesso .ma-anteprima{min-height:40px;display:flex;align-items:center;justify-content:center;',
             'font-size:28px;line-height:1;',
             'font-family:var(--emoji,\'MappAI Emoji\',\'Noto Color Emoji\',\'Apple Color Emoji\',\'Segoe UI Emoji\',sans-serif)}',
-            '.ma-accesso .ma-entra{margin:0;min-height:48px;padding:13px;border:0;border-radius:12px;background:#4f46e5;',
+            '.ma-accesso .ma-entra{margin:0;min-height:48px;padding:10px;border:0;border-radius:10px;background:var(--mm-accent,#4f46e5);',
             'color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer}',
-            '.ma-errore{max-width:var(--ma-l);font-size:13px;color:#dc2626}.ma-errore:empty{display:none}'
+            '.ma-errore{max-width:var(--ma-l);font-size:13px;color:#dc2626}.ma-errore:empty{display:none}',
+            '.ma-pagina--singolo{background:var(--mm-fondo,#fff)}',
+            '.ma-accesso.ma-accesso--singolo{--ma-l:min(72vw,28rem);gap:12px;max-width:100%}',
+            '@supports (width:1svh){.ma-accesso.ma-accesso--singolo{--ma-l:min(65svh,72svw,28rem)}}',
+            '.ma-accesso--singolo .ma-progetto{font-weight:800}',
+            '.ma-accesso--singolo .ma-cella,.ma-accesso--singolo .ma-campo{border-width:1px;border-radius:10px}',
+            '.ma-accesso .ma-campo:focus-visible,.ma-accesso button:focus-visible{outline:2px solid var(--mm-focus,#ea580c);outline-offset:2px}',
+            '.ma-accesso button:disabled{opacity:.6;cursor:default}',
+            '@media(hover:hover){.ma-accesso .ma-entra:enabled:hover{background:var(--man-verde,#6ee7b7);color:var(--mm-testo,#404040)}',
+            '.ma-accesso .ma-cella:enabled:hover{border-color:var(--mm-accent,#4f46e5);box-shadow:inset 0 0 0 1px var(--mm-accent,#4f46e5)}}',
+            '.ma-label{display:grid;gap:5px;text-align:start;width:var(--ma-l);font-weight:700}',
+            '.ma-accesso .ma-anno{letter-spacing:.12em;font-variant-numeric:tabular-nums}'
         ].join('');
     }
 
@@ -102,11 +155,14 @@
     function html(o) {
         o = o || {};
         var pre = o.preseleziona || {}, out = [], i, k;
-        out.push('<div class="ma-accesso">');
+        out.push('<div class="ma-accesso' + (o.modo === 'singolo' ? ' ma-accesso--singolo' : '') + '">');
         if (o.progetto) out.push('<h1 class="ma-progetto">' + esc(o.progetto) + '</h1>');
-        if (o.classe) out.push('<p class="ma-classe">' + esc(o.classe) + '</p>');
+        if (o.classe) out.push('<p class="ma-classe">' + esc(nomeClasse(o.classe)) + '</p>');
         if (o.attivita) out.push('<p class="ma-attivita">' + esc(o.attivita) + '</p>');
         if (o.modo === 'singolo') {
+            if (o.richiedeCodiceAnno && !o.codiceQr) {
+                out.push('<label class="ma-label">Codice accanto al QR<input class="ma-campo ma-anno" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4"></label>');
+            }
             out.push('<div class="ma-griglia" role="group" aria-label="La tua emoji">');
             for (i = 0; i < (o.emoji || []).length; i++) out.push(cella(o.emoji[i], o.emoji[i].key === pre.emojiKey));
             out.push('</div>');
@@ -154,9 +210,14 @@
     function monta(contenitore, o) {
         o = o || {};
         var doc = contenitore.ownerDocument, pre = o.preseleziona || {};
+        if (o.richiedeCodiceAnno) {
+            var frammento = (doc.defaultView || {}).location;
+            var qr = /^#anno=(\d{4})$/.exec(frammento && frammento.hash || '');
+            o.codiceQr = qr ? qr[1] : '';
+        }
         var stato = { emojiKey: pre.emojiKey || null, combo: (pre.combo || []).slice() };
         mettiStile(doc);
-        contenitore.innerHTML = '<div class="ma-pagina">' + html(o) + '</div>';
+        contenitore.innerHTML = '<div class="ma-pagina' + (o.modo === 'singolo' ? ' ma-pagina--singolo' : '') + '">' + html(o) + '</div>';
         var radice = contenitore.querySelector('.ma-accesso');
         corrente = radice;
 
@@ -182,7 +243,12 @@
                 if (!stato.emojiKey) return errore(AVVISI.emoji);
                 if (!num) return errore(AVVISI.numero);
                 errore('');
-                return o.entra && o.entra({ emojiKey: stato.emojiKey, num: num });
+                var scelta = { emojiKey: stato.emojiKey, num: num };
+                if (o.richiedeCodiceAnno) {
+                    scelta.codiceAnno = o.codiceQr || radice.querySelector('.ma-anno').value.trim();
+                    if (!/^\d{4}$/.test(scelta.codiceAnno)) return errore('Inserisci le 4 cifre mostrate accanto al QR.');
+                }
+                return o.entra && o.entra(scelta);
             }
             if (o.modo === 'gruppo-emoji') {
                 for (j = 0; j < (o.gruppi || []).length; j++) if (!stato.combo[j]) return errore(AVVISI.combo);
@@ -211,7 +277,8 @@
         if (testo && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
     }
 
-    var API = { stile: stile, html: html, monta: monta, errore: errore, NUMERO: NUMERO };
+    var API = { stile: stile, html: html, monta: monta, errore: errore, NUMERO: NUMERO,
+        nomeClasse: nomeClasse, etichettaClasse: etichettaClasse };
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
     if (typeof window === 'undefined') return;
     window.MappAIAccesso = API;

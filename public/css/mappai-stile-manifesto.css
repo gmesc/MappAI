@@ -26,16 +26,8 @@
    la card esce TRASPARENTE: il banco misurava i corpi del browser invece dei
    nostri, cioè mentiva proprio su ciò che deve controllare. */
 html.manifesto, .manifesto {
-    /* ⚠️ Il verde NON è quello campionato dal PDF (#2fdc3c): è l'EMERALD che
-       l'app usa già ovunque (style.css:505, e l'hover di ogni bottone-card
-       della landing) — decisione di Giacomo, 3/8. Un secondo verde a due passi
-       dal primo si legge come un errore di stampa, non come un accento.
-       Nero su emerald = 10,92:1 ✓ · bianco su emerald = 1,92:1 ✗ → il testo
-       sul verde resta SCURO. */
-    /* Il verde di TUTTO ciò che è attivo o si accende al passaggio (4/8):
-       modalità attiva, hover dei bottoni-card, «Genera materiali». Un valore
-       solo — due verdi a due passi si leggono come un errore di stampa. */
-    --man-verde: #41e6aa;
+    /* Accento di azione sulle superfici piene: emerald-300 con testo scuro. */
+    --man-verde: #6ee7b7;
     --man-verde-scuro: #26c78c;
     --man-viola: #ac72fe;
     --man-viola-cassetto: #8100f4;
@@ -54,7 +46,7 @@ html.manifesto, .manifesto {
     --man-card: var(--mm-neutro, #f1f4f8);
     /* ⚠️ Il «nero» di COSTRUISCI è #404040, non #0b0b0b (5/8, scelta di Giacomo):
        un unico grigio scuro per i bottoni e per ogni testo scuro della pagina.
-       Contrasti misurati: su verde #41e6aa 6,48:1 · sulle card #f1f4f8 9,4:1 ·
+       Contrasti misurati: su verde #6ee7b7 6,80:1 · sulle card #f1f4f8 9,4:1 ·
        sul giallo #fff700 9,16:1 — tutti sopra 4,5. Come FONDO (moduli senza uno
        stile proprio) tiene il bianco sopra a 10,37:1.
        Dove NON si applica: sul blu farebbe 2,27:1, quindi là il segno resta
@@ -71,6 +63,11 @@ html.manifesto, .manifesto {
     --bn-fs-titolo: 14px;   --bn-fw-titolo: 700;   /* titolo del modulo */
     --bn-fs-voce: 12px;     --bn-fw-voce: 600;     /* opzioni, campi, esito */
     --bn-fs-azione: 15px;   --bn-fw-azione: 700;   /* le due card che concludono */
+
+    --bn-fw-testo: 400;
+    --bn-fw-campo: var(--bn-fw-testo);
+    --bn-campo-bg: color-mix(in srgb, currentColor 14%, transparent);
+    --bn-output-bg-hover: var(--mm-fondo);
 
     /* ── L'ALTEZZA MODULARE delle righe di COSTRUISCI (5/8) ──────────────
        Il bottone di caricamento e l'elenco dei file devono essere alti come un
@@ -108,18 +105,15 @@ html.manifesto, .manifesto {
     --mn-gap: 14px;
 }
 
-/* ── la barra alta: bianca, fissa, col bordo sottile (nella prima pagina il
-      bordo non c'è: la landing vuota è un manifesto, non una schermata) ───── */
+/* ── la barra alta: bianca e fissa ──────────────────────────────────────── */
 html.manifesto #landing-view::before {
     content: '';
     position: fixed;
     top: 0; left: 0; right: 0;
     height: var(--mn-topbar-h, 76px);
     background: #fff;
-    border-bottom: 1px solid #ebebeb;
     z-index: 55;
 }
-/* il filetto c'è anche sulla prima pagina vuota (Giacomo): stessa banda 76px · 1px #ebebeb */
 
 /* pallino + chip in alto a SINISTRA, fissi. row-reverse perché renderChip
    monta il chip come primo figlio: nel disegno il pallino sta prima. */
@@ -435,35 +429,16 @@ html.manifesto #sources-container .source-entry { font-size: 12px; }
 /* col solo `mn-src-file` dentro, il contenitore non deve lasciare aria */
 html.manifesto #sources-container:not(:has(.source-entry:not(.mn-src-file))) { padding-top: 0; }
 
-/* la tabella riusa il contenitore del motore: stessa veste degli elenchi
-   delle console — bordo, raggio, intestazione sticky */
-/* ── L'ELENCO DEI FILE: due colonne, alto come il bottone, e scorre ──────────
-      Era una `<table>` col contenitore del motore. Ora è un elenco di righe
-      compatte senza intestazione (5/8): il box è alto quanto il bottone accanto,
-      e una fila «NOME FILE · DIMENSIONE» costerebbe un quinto di quello spazio
-      per dire ciò che un nome e un «33,1 MB» dicono da soli — e scorrendo
-      sparirebbe comunque.
-      L'altezza NON è dichiarata: `align-items: stretch` sulla riga la prende dal
-      bottone-fonte, così non c'è un numero da tenere allineato a mano. */
-/* ⚠️ L'elenco è POSIZIONATO (assoluto dentro un `#mn-files` relativo), e questo è
-   il pezzo che fa funzionare «alto come il bottone»: un contenitore con
-   `overflow:auto` ha comunque l'altezza intrinseca del suo contenuto, quindi
-   contribuisce a dimensionare la riga della griglia. Misurato: con otto file il
-   box cresceva a 230px e si TRASCINAVA DIETRO il bottone accanto (stretch), invece
-   di scorrere. Fuori dal flusso non pesa più: l'altezza della riga la detta il
-   bottone-fonte, e i file scorrono dentro quello spazio. */
-/* stessa altezza modulare del bottone accanto: così la riga è un modulo, non
-   due pezzi che si inseguono. Senza file il box non c'è (il JS lascia vuoto
-   `#mn-files` e la colonna dei bottoni prende tutte e quattro le colonne). */
-html.manifesto #mn-files { position: relative; }
-html.manifesto #mn-files.ha-file { height: var(--mn-h-modulo); }
+/* La lista scorre nello spazio riservato alle fonti. Il posizionamento
+   assoluto evita che i nomi o il numero di file modifichino la griglia. */
+html.manifesto #mn-files { position: relative; height: var(--mn-h-modulo); }
 html.manifesto #mn-files .mn-files__box {
     position: absolute;
     inset: 0;
     min-width: 0;
     background: var(--man-card);
     border-radius: var(--mm-r-box);
-    padding: 10px 12px;
+    padding: 10px var(--crea-pad, 12px);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -507,13 +482,12 @@ html.manifesto #mn-files .mn-togli {
     cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
     opacity: .85;
-    transition: opacity .12s, color .12s, transform .12s;
+    transition: opacity .12s, color .12s;
 }
 html.manifesto #mn-files .mn-togli:hover,
 html.manifesto #mn-files .mn-togli:focus-visible {
     opacity: 1;
     color: var(--mm-danger);
-    transform: scale(1.08);
 }
 html.manifesto #mn-files .mn-togli svg { width: 20px; height: 20px; display: block; }
 
@@ -557,7 +531,7 @@ html.manifesto #mn-genere-dx {
     background: var(--man-card);
     border: 1px solid var(--man-card);
     border-radius: var(--mm-r-card);  /* come .mn-card (DECISIONE E, 13/9/26): era 22px */
-    padding: 14px 18px;
+    padding: 14px calc(var(--crea-pad, 19px) - 1px); /* il bordo occupa 1 px */
     color: var(--man-su-verde);
 }
 html.manifesto #mn-genere-dx > * { margin: 0 !important; width: 100%; }
@@ -735,27 +709,6 @@ html.manifesto #generate-btn { display: none !important; }
     text-align: left;
     font-family: inherit;
 }
-/* un'azione messa DENTRO un modulo (non da sola): resta un bottone, con la
-   veste del contenitore — eredita colore e si stacca dal fondo quel tanto che
-   basta a leggersi come cliccabile */
-.manifesto .mn-azione-int {
-    font-family: inherit;
-    font-size: var(--bn-fs-azione); font-weight: var(--bn-fw-azione);
-    color: inherit;
-    background: color-mix(in srgb, currentColor 14%, transparent);
-    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-    border-radius: var(--mm-r-btn);
-    padding: 10px 14px; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 9px;
-}
-.manifesto .mn-azione-int:hover { background: color-mix(in srgb, currentColor 26%, transparent); }
-.manifesto .mn-azione-int svg { width: 20px; height: 20px; }
-
-/* le due azioni chiudono la griglia, affiancate: sono la conclusione della
-   pagina, non l'ennesima opzione. Senza, «Genera materiali» restava da sola su
-   una terza riga, stretta un quarto (misurato). Lo span glielo dà il modulo
-   `azioni` della composizione — qui resta solo la larghezza di ciascuna. */
-.manifesto #mn-solo-mappa, .manifesto #mn-genera { grid-column: span 2; }
 .manifesto .mn-card__t {
     display: flex; align-items: center; gap: 9px;
     font-size: var(--bn-fs-titolo); font-weight: var(--bn-fw-titolo);
@@ -792,13 +745,6 @@ html.manifesto #landing-view .mn-sel, html.manifesto #landing-view .mn-num {
     font-size: var(--bn-fs-voce) !important;
     font-weight: var(--bn-fw-voce) !important;
 }
-.manifesto .mn-card--azione, .manifesto .mn-card--azione span,
-.manifesto .mn-card--genera, .manifesto .mn-card--genera span,
-html.manifesto #landing-view .mn-card--azione, html.manifesto #landing-view .mn-card--azione span,
-html.manifesto #landing-view .mn-card--genera, html.manifesto #landing-view .mn-card--genera span {
-    font-size: var(--bn-fs-azione) !important;
-    font-weight: var(--bn-fw-azione) !important;
-}
 
 /* ⚠️ I figli EREDITANO il colore della card (`color: inherit`), non ne hanno uno
    proprio. Prima ogni pezzo dichiarava il suo (#e6e6e6, #b9b9b9, #cfcfcf…),
@@ -819,7 +765,7 @@ html.manifesto #landing-view .mn-card--genera, html.manifesto #landing-view .mn-
        riga che su un fondo chiaro fa 1,23:1 e non si percepisce comunque.
        Il posto resta occupato (border trasparente): senza, il campo salterebbe
        di 2px quando prende il fuoco. */
-    background: color-mix(in srgb, currentColor 14%, transparent);
+    background: var(--bn-campo-bg);
     color: inherit;
     border: 1px solid transparent;
     border-radius: var(--mm-r-campo);
@@ -840,67 +786,14 @@ html.manifesto #landing-view .mn-card--genera, html.manifesto #landing-view .mn-
     font-size: var(--bn-fs-voce); font-weight: var(--bn-fw-voce);
     color: inherit;
     background: color-mix(in srgb, currentColor 14%, transparent);
-    border: 1px solid transparent;
+    border: 0;
     border-radius: var(--mm-r-btn); padding: 6px 11px; cursor: pointer;
 }
-.manifesto .mn-btn:hover { background: var(--man-verde); color: var(--man-su-verde); border-color: var(--man-verde); }
+.manifesto .mn-btn:hover:where(:not(:disabled,[aria-disabled="true"])) { background: var(--man-verde); color: var(--man-su-verde); }
 .manifesto .mn-est { font-size: var(--bn-fs-voce); font-weight: var(--bn-fw-voce); color: var(--man-verde); line-height: 1.6; }
 
-/* le due azioni: «solo la mappa» resta scura, «genera materiali» è l'azione
-   che conclude → è la sola card verde della griglia */
-.manifesto .mn-card--azione, .manifesto .mn-card--genera {
-    color: var(--mn-fondo, currentColor);   /* a riposo il testo sparisce nel fondo */
-    align-items: center; justify-content: center;
-    gap: 14px; cursor: pointer; min-height: 132px;
-    font-size: var(--bn-fs-azione); font-weight: var(--bn-fw-azione);
-    transition: color .12s;
-}
-/* icona più grande e centrata nello spazio; l'etichetta scende di un filo, così
-   il blocco icona+testo resta centrato ma il testo non tocca il glifo */
-.manifesto .mn-card--azione svg, .manifesto .mn-card--genera svg {
-    width: 64px; height: 64px;      /* +45% (5/8): come i bottoni-fonte */
-    display: block;              /* niente spazio da riga di testo attorno al glifo */
-    color: var(--mn-seg, currentColor);
-}
-.manifesto .mn-card--azione span, .manifesto .mn-card--genera span { margin-top: 4px; }
-
-/* ⚠️ Su questi due il passaggio NON cambia il fondo (è già colorato): compare
-   solo l'etichetta, col colore del segno. A riposo il testo ha il colore del
-   fondo — c'è, si legge da tastiera e dagli assistivi, ma non si vede.
-   `:focus-visible` fa lo stesso: chi naviga da tastiera non ha un hover. */
-.manifesto .mn-card--azione:hover, .manifesto .mn-card--genera:hover,
-.manifesto .mn-card--azione:focus-visible, .manifesto .mn-card--genera:focus-visible {
-    color: var(--mn-seg, currentColor);
-}
-.manifesto .mn-card--genera { background: var(--man-verde); }
-
-/* ── La SECONDA faccia dello stesso bottone: nessun materiale = «Genera Mappa» ──
-      Il modulo blu affiancato non esiste più (5/8): è questo bottone che cambia
-      colore, glifo ed etichetta secondo quello che è stato chiesto, così quel che
-      si legge e quel che succede premendolo sono la stessa cosa.
-      ⚠️ Blu #3f6bf2 e segno BIANCO: #404040 sul blu farebbe 2,27:1 — è l'unico
-      posto di COSTRUISCI dove il grigio scuro del progetto non si può usare.
-      Bianco: 4,57:1. Le due tinte passano dalle variabili (non da `color`
-      inline), altrimenti l'hover del foglio non potrebbe vincerle.
-      ⚠️ `!important` è NECESSARIO, non pigrizia: fondo e tinte del modulo
-      arrivano dallo stile INLINE scritto da `stileAttr()` (sono scelte
-      per-modulo dell'Officina), e lo stile inline batte qualunque regola non
-      important — senza, il verde resterebbe e il bottone «Genera Mappa» sarebbe
-      verde con l'etichetta invisibile. Vale anche per le due variabili. */
-.manifesto .mn-card--genera.mn-card--mappa {
-    background: #3f6bf2 !important;
-    --mn-seg: #ffffff !important;
-    --mn-fondo: #3f6bf2 !important;
-}
-
-/* ── GATE: «Genera materiali» spento finché il destinatario non è completo ──
-      Serve (classe + materia) oppure (allievo). Non è un vezzo grafico: la
-      generazione partiva su un contesto incompleto e si fermava a metà senza
-      dire dove — meglio non farla partire, e dire nel bottone perché.
-      `pointer-events:none` sul bottone spento, così il clic non finisce nemmeno
-      sul contenitore; il motivo vive in `title` + `aria-label` (scritti dal JS),
-      perché su questa card l'etichetta si rivela solo al passaggio e chi naviga
-      da tastiera non avrebbe modo di saperlo. */
+/* Il comando di generazione segue la famiglia crea.genera della Regia.
+   Il motivo del blocco è disponibile anche nel nome accessibile. */
 .manifesto .mn-card--spento {
     opacity: .5;
     cursor: not-allowed;
@@ -930,62 +823,9 @@ html.manifesto #landing-view .mn-card--genera, html.manifesto #landing-view .mn-
 html.manifesto .source-entry .text-white { color: #047857; }
 html.manifesto .source-entry > button { color: var(--mm-danger); }
 
-/* ── «Nuovo progetto» e gli altri avvii: GRIGI con hover emerald, come ogni
-      bottone-card della landing (§10.16) — non sono l'azione di questa
-      pagina, sono alternative. ─────────────────────────────────────────── */
-html.manifesto #landing-quick-actions > div {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-}
-/* ⚠️ Nella vista ridotta i due «Apri…» erano nascosti (tokens.css, blocco
-   .mappai-ridotta). Con lo stile manifesto restano: sono le tre alternative a
-   generare, e nasconderne due lasciava «Nuovo Progetto» solo in mezzo alla riga.
-   Serve `!important` perché quel blocco dichiara display:none con priorità. */
-html.mappai-ridotta.manifesto #qa-apri-vault,
-html.mappai-ridotta.manifesto #qa-apri-json { display: flex !important; }
-
-/* stessa taglia di «Genera materiali» e «Genera Mappa»: sono comandi dello
-   stesso rango, e tre corpi diversi in fondo alla stessa pagina si leggono
-   come tre importanze diverse che nessuno ha deciso */
-html.manifesto .btn_quick_action {
-    background: var(--man-card);
-    color: var(--mm-testo-2);
-    border-radius: var(--mm-r-card);   /* DECISIONE E (13/9/26): era --mm-r-box */
-    letter-spacing: normal;
-    font-size: var(--bn-fs-azione);
-    font-weight: var(--bn-fw-azione);
-    height: 130px;
-    gap: 14px;
-}
-html.manifesto .btn_quick_action span { margin-top: 4px; }
-html.manifesto .btn_quick_action svg { width: 44px; height: 44px; display: block; }
-/* ⚠️ Il testo sta in uno <span> che ha un corpo SUO (20px, spaziatura 5px):
-   il contenitore obbediva e lui no — stessa trappola di `.source_btn_text`.
-   Va imposto sull'etichetta, con id + !important per battere style.css. */
-html.manifesto .btn_quick_action span,
-html.manifesto #landing-view .btn_quick_action span {
-    font-size: var(--bn-fs-azione) !important;
-    font-weight: var(--bn-fw-azione) !important;
-    letter-spacing: normal !important;
-    color: inherit;
-    transition: color .12s;
-}
-/* A riposo si vede SOLO L'ICONA: l'etichetta prende il colore del fondo e
-   scompare; al passaggio (e col fuoco da tastiera) torna leggibile sul verde.
-   ⚠️ Il testo resta nel DOM — chi usa uno screen reader lo legge comunque — ma
-   per chi vede l'informazione starebbe tutta nell'icona: per questo il bottone
-   porta anche `title`, che lo dice senza bisogno del passaggio. */
-html.manifesto .btn_quick_action { color: var(--man-card); }
-html.manifesto .btn_quick_action svg { color: #404040; }
-html.manifesto .btn_quick_action:hover,
-html.manifesto .btn_quick_action:focus-visible {
-    background: var(--man-verde);
-    color: var(--man-su-verde);
-}
-html.manifesto .btn_quick_action:hover svg,
-html.manifesto .btn_quick_action:focus-visible svg { color: var(--man-su-verde); }
-
+/* Nel bento le importazioni sono nella briciola Output e l'editor vuoto
+   si apre da Manuale. La vista senza bento conserva i propri avvii. */
+html.manifesto.mn-bento-app #landing-quick-actions { display: none; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    IL MEGA-BENTO: un solo passo verticale (5/8)
@@ -1014,14 +854,6 @@ html.manifesto #generation-details-card {
     border: none !important;
     gap: var(--mn-gap) !important;
 }
-
-/* I tre avvii finali stanno FUORI dal form: il passo lo devono avere comunque,
-   altrimenti l'ultima riga del mega-bento galleggia a 48px dal resto. */
-html.manifesto #landing-quick-actions {
-    margin-top: var(--mn-gap) !important;
-    margin-bottom: 0 !important;
-}
-html.manifesto #landing-quick-actions > div { gap: var(--mn-gap) !important; }
 
 /* Il titolo di passo («Carica le tue Fonti», «Cosa desideri generare?») e le
    intestazioni numerate non esistono in questa veste: la griglia si spiega da sé,
@@ -1085,16 +917,6 @@ html.manifesto #landing-view #mn-genere-dx .text-slate-400 {
     font-size: var(--bn-fs-voce) !important;
     font-weight: var(--bn-fw-voce) !important;
     margin: 0 !important;
-}
-
-/* I tre avvii chiudono il mega-bento: alti come le due scelte del genere di mappa
-   (5/8, richiesta di Giacomo). Erano alti come un modulo intero (145) — tre fasce
-   in fondo alla pagina che pesavano quanto un riquadro di opzioni, per tre comandi
-   che si usano una volta sola. `--mn-h-scelta` è lo stesso token di MM/KG: chi lo
-   cambia li muove insieme, invece di scoprire dopo che sono divergenti. */
-html.manifesto #landing-quick-actions .btn_quick_action {
-    height: var(--mn-h-scelta) !important;
-    min-height: var(--mn-h-scelta) !important;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1187,17 +1009,15 @@ html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) .mn-spostato button {
 html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) .mn-spostato select,
 html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) .mn-spostato input[type="text"],
 html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) .mn-spostato input[type="number"] {
-    background: color-mix(in srgb, currentColor 14%, transparent) !important;
+    background: var(--bn-campo-bg) !important;
     border: 1px solid transparent !important;
-    border-radius: 10px !important;
+    border-radius: var(--mm-r-campo) !important;
     font-size: var(--bn-fs-voce) !important;
-    font-weight: var(--bn-fw-voce) !important;
+    font-weight: var(--bn-fw-campo) !important;
     color: var(--man-su-verde) !important;
     box-shadow: none !important;
 }
-/* i bottoni che arrivano da fuori (Apri Vault, Analisi…) diventano bottoni del
-   bento: fondo neutro, hover verde, corpo dell'azione */
-html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) .mn-spostato.btn_quick_action,
+/* Gli strumenti spostati nel bento condividono il corpo dell'azione. */
 html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) button.mn-spostato {
     background: color-mix(in srgb, currentColor 14%, transparent) !important;
     border-radius: 12px !important;
@@ -1207,7 +1027,6 @@ html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) button.mn-spostato {
     font-size: var(--bn-fs-voce) !important;
     font-weight: var(--bn-fw-voce) !important;
 }
-html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) .mn-spostato.btn_quick_action:hover,
 html.manifesto #mn-bento .mn-card:not(.mn-card--nuda) button.mn-spostato:hover {
     background: var(--man-verde) !important;
 }
@@ -1747,13 +1566,11 @@ html.manifesto #mn-bento .mn-card--cresce .mn-card__b > .mn-str {
 
 
 /* Al passaggio il fondo diventa verde: là il testo torna SCURO — è la regola del
-   3/8 (bianco su #41e6aa fa 1,6:1). Senza questa riga, ereditando il bianco del box
+   3/8 (bianco su #6ee7b7 fa 1,52:1). Senza questa riga, ereditando il bianco del box
    nero, l'etichetta sul verde sarebbe illeggibile: si sposterebbe il difetto invece
    di risolverlo. */
-html.manifesto #mn-bento .mn-str > .mn-spostato:hover,
-html.manifesto #mn-bento .mn-str > .mn-spostato:hover *,
-html.manifesto #mn-bento button.mn-spostato:hover,
-html.manifesto #mn-bento button.mn-spostato:hover * {
+html.manifesto #mn-bento :is(.mn-str > .mn-spostato, button.mn-spostato):not(:where(.mode-buttons-container, #mn-files, #btn-src-doc)):hover,
+html.manifesto #mn-bento :is(.mn-str > .mn-spostato, button.mn-spostato):not(:where(.mode-buttons-container, #mn-files, #btn-src-doc)):hover * {
     color: var(--man-su-verde) !important;
 }
 
@@ -1815,7 +1632,6 @@ html.manifesto #mn-bento .mn-card--nuda .mn-str:not(.mn-str--pieno) {
    ma la scelta non c'era. `!important` è necessario, non pigrizia: le regole che
    vestono gli elementi spostati sono già `!important`, e queste devono vincerle. */
 html.manifesto #mn-bento .mn-card[data-btn] .mn-btn,
-html.manifesto #mn-bento .mn-card[data-btn] .mn-azione-int,
 html.manifesto #mn-bento .mn-card[data-btn] .mn-str > .mn-spostato,
 html.manifesto #mn-bento .mn-card[data-btn] button.mn-spostato {
     background: var(--mn-btn-bg, color-mix(in srgb, currentColor 14%, transparent)) !important;
@@ -1824,16 +1640,12 @@ html.manifesto #mn-bento .mn-card[data-btn] button.mn-spostato {
 /* i figli hanno un colore loro (è la trappola ricorrente §6.4): senza questa
    riga il fondo cambierebbe e l'etichetta resterebbe del colore di prima */
 html.manifesto #mn-bento .mn-card[data-btn] .mn-str > .mn-spostato *,
-html.manifesto #mn-bento .mn-card[data-btn] button.mn-spostato *,
-html.manifesto #mn-bento .mn-card[data-btn] .mn-azione-int * {
+html.manifesto #mn-bento .mn-card[data-btn] button.mn-spostato * {
     color: var(--mn-btn-txt, currentColor) !important;
 }
 /* `:focus-visible` insieme a `:hover`: chi naviga da tastiera non ha un hover, e
    con l'etichetta che si rivela al passaggio resterebbe senza niente da leggere */
-html.manifesto #mn-bento .mn-card[data-btn] .mn-btn:hover,
-html.manifesto #mn-bento .mn-card[data-btn] .mn-btn:focus-visible,
-html.manifesto #mn-bento .mn-card[data-btn] .mn-azione-int:hover,
-html.manifesto #mn-bento .mn-card[data-btn] .mn-azione-int:focus-visible,
+html.manifesto #mn-bento .mn-card[data-btn] .mn-btn:is(:hover,:focus-visible):where(:not(:disabled,[aria-disabled="true"])),
 html.manifesto #mn-bento .mn-card[data-btn] .mn-str > .mn-spostato:hover,
 html.manifesto #mn-bento .mn-card[data-btn] .mn-str > .mn-spostato:focus-visible,
 html.manifesto #mn-bento .mn-card[data-btn] button.mn-spostato:hover,
@@ -1970,9 +1782,9 @@ html.manifesto #mn-bento .mn-card--extra.mn-card--str .mn-str > .mn-spostato:hov
 html.manifesto #mn-bento .mn-card--extra.mn-card--str .mn-str > .mn-spostato > :is(span, label):first-child,
 html.manifesto #mn-bento .mn-card--extra.mn-card--str .mn-str--et.mn-str--pieno > .mn-str__att,
 html.manifesto #mn-bento .mn-card--extra.mn-card--str .mn-spostato :is(.lenses-group-label, #step-l1-desc, .landing_label_secondary) {
-    color: #fff !important;
+    color: var(--mm-fondo) !important;
     opacity: 1 !important;
-    font-weight: 700 !important;
+    font-weight: var(--bn-fw-titolo) !important;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2195,27 +2007,15 @@ html.manifesto .mm-box--console .mm-head .mm-head__ico {
    ⚠️ `:focus-visible` accanto a `:hover` sempre: da tastiera un hover non esiste,
    e senza, l'etichetta non comparirebbe mai.
    ═══════════════════════════════════════════════════════════════════════════ */
-html.manifesto .btn_selezione_input,
-html.manifesto .btn_quick_action,
-.manifesto .mn-card--azione,
-.manifesto .mn-card--genera {
+html.manifesto .btn_selezione_input {
     position: relative;
     overflow: hidden;
 }
-html.manifesto .btn_selezione_input > svg,
-html.manifesto .btn_quick_action > svg,
-.manifesto .mn-card--azione > svg,
-.manifesto .mn-card--genera > svg {
+html.manifesto .btn_selezione_input > svg {
     transition: opacity .18s ease .09s;
 }
 html.manifesto .btn_selezione_input:hover > svg,
-html.manifesto .btn_selezione_input:focus-visible > svg,
-html.manifesto .btn_quick_action:hover > svg,
-html.manifesto .btn_quick_action:focus-visible > svg,
-.manifesto .mn-card--azione:hover > svg,
-.manifesto .mn-card--azione:focus-visible > svg,
-.manifesto .mn-card--genera:hover > svg,
-.manifesto .mn-card--genera:focus-visible > svg {
+html.manifesto .btn_selezione_input:focus-visible > svg {
     opacity: 0;
 }
 /* ⚠️ La variante con `#landing-view` c'è per forza: le etichette hanno già una
@@ -2224,11 +2024,7 @@ html.manifesto .btn_quick_action:focus-visible > svg,
    questa perdeva — misurato: `transition: color .12s`, cioè la dissolvenza non
    esisteva e il testo appariva di scatto. */
 html.manifesto .btn_selezione_input > .source_btn_text,
-html.manifesto #landing-view .btn_selezione_input > .source_btn_text,
-html.manifesto .btn_quick_action > span,
-html.manifesto #landing-view .btn_quick_action > span,
-.manifesto .mn-card--azione > span,
-.manifesto .mn-card--genera > span {
+html.manifesto #landing-view .btn_selezione_input > .source_btn_text {
     position: absolute;
     left: 8px; right: 8px;
     top: 50%;
@@ -2241,21 +2037,10 @@ html.manifesto #landing-view .btn_quick_action > span,
 html.manifesto .btn_selezione_input:hover > .source_btn_text,
 html.manifesto .btn_selezione_input:focus-visible > .source_btn_text,
 html.manifesto #landing-view .btn_selezione_input:hover > .source_btn_text,
-html.manifesto #landing-view .btn_selezione_input:focus-visible > .source_btn_text,
-html.manifesto .btn_quick_action:hover > span,
-html.manifesto .btn_quick_action:focus-visible > span,
-html.manifesto #landing-view .btn_quick_action:hover > span,
-html.manifesto #landing-view .btn_quick_action:focus-visible > span,
-.manifesto .mn-card--azione:hover > span,
-.manifesto .mn-card--azione:focus-visible > span,
-.manifesto .mn-card--genera:hover > span,
-.manifesto .mn-card--genera:focus-visible > span {
+html.manifesto #landing-view .btn_selezione_input:focus-visible > .source_btn_text {
     opacity: 1;
 }
-/* Nei BOX SCURI i bottoni-fonte sono pillole da 30px con l'icona a 16px: lì lo
-   scambio icona→etichetta non ha senso (Giacomo, 4/9: «testo che non si vede»),
-   l'etichetta sta accanto all'icona, sempre. Lo scambio resta ai bottoni grandi
-   (Documenti, Genera, i tre avvii), dove l'icona ha spazio per essere il pezzo. */
+/* Nei box compatti i pulsanti per le fonti mostrano icona ed etichetta insieme. */
 html.manifesto #mn-bento .mn-card--extra .btn_selezione_input > .source_btn_text {
     position: static;
     transform: none;
@@ -2270,13 +2055,7 @@ html.manifesto #mn-bento .mn-card--extra .btn_selezione_input:focus-visible > sv
 /* chi ha chiesto meno animazioni vede lo scambio, non la dissolvenza */
 @media (prefers-reduced-motion: reduce) {
     html.manifesto .btn_selezione_input > svg,
-    html.manifesto .btn_quick_action > svg,
-    .manifesto .mn-card--azione > svg,
-    .manifesto .mn-card--genera > svg,
-    html.manifesto .btn_selezione_input > .source_btn_text,
-    html.manifesto .btn_quick_action > span,
-    .manifesto .mn-card--azione > span,
-    .manifesto .mn-card--genera > span {
+    html.manifesto .btn_selezione_input > .source_btn_text {
         transition: none !important;
     }
 }
@@ -2327,15 +2106,16 @@ html.manifesto .mn-briciole__l {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+html.manifesto { --mn-bric-op: .8; }
 html.manifesto .mn-briciole button.mn-briciole__l {
-    opacity: .55;
+    opacity: var(--mn-bric-op);
     cursor: pointer;
     transition: opacity .12s, color .12s;
 }
 html.manifesto .mn-briciole button.mn-briciole__l:hover,
 html.manifesto .mn-briciole button.mn-briciole__l:focus-visible { opacity: 1; }
 /* la briciola del livello «Cosa» (la prima) è SEMPRE piena #404040 (Giacomo):
-   non sbiadita al 55% come i livelli successivi. */
+   i livelli successivi hanno contrasto ridotto. */
 html.manifesto .mn-briciole button.mn-briciole__l:first-child { opacity: 1; }
 /* ⚠️ A stringersi è SOLO l'ultimo livello — il nome del file, l'unico che può
    essere lungo. Con l'ellissi su tutti, in un'area stretta il percorso diventava
@@ -2344,6 +2124,21 @@ html.manifesto .mn-briciole button.mn-briciole__l:first-child { opacity: 1; }
    e sono comandi: si leggono per intero. */
 html.manifesto .mn-briciole__l { flex: 0 0 auto; overflow: visible; }
 html.manifesto .mn-briciole__l.is-qui { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+html.mn-bento-app .mn-briciole button:focus-visible {
+    outline: 2px solid var(--mm-focus);
+    outline-offset: -2px;
+}
+@media (max-width: 700px) {
+    html.mn-bento-app #header-utils { max-inline-size: calc(100% - 56px); }
+    html.mn-bento-app .mn-briciole { gap: 4px; }
+    html.mn-bento-app .mn-briciole__sep { font-size: 16px; }
+    html.mn-bento-app .mn-briciole__l {
+        flex: 0 1 auto;
+        min-inline-size: 1.15em;
+        overflow: hidden;
+    }
+    html.mn-bento-app .mn-briciole__l:first-child { min-inline-size: 2em; }
+}
 html.manifesto .mn-briciole__sep {
     font-size: var(--mn-tit-fs);
     font-weight: 400;
@@ -2426,7 +2221,7 @@ html.manifesto #mn-bento .mn-attesa {
     border-radius: var(--mm-r-box);
     color: var(--mm-testo-3);
     font-size: var(--bn-fs-voce);
-    font-weight: 700;
+    font-weight: var(--bn-fw-titolo);
     text-transform: uppercase;
     letter-spacing: .08em;
     text-align: center;
@@ -2456,7 +2251,7 @@ html.manifesto[data-crea-output="metacomprensione"] #mn-bento .mn-card:has([data
 html.manifesto #mn-bento .mn-card--nuda:has([data-sposta="#lettura-crea-host"]) > .mn-card__b {
     background: var(--man-card);
     border-radius: var(--mm-r-card);
-    padding: 18px 20px;          /* come .mn-card */
+    padding: 18px var(--crea-pad, 20px);
     color: var(--mm-testo);
     box-sizing: border-box;
 }
@@ -2504,12 +2299,12 @@ html.manifesto #mn-bento #lettura-crea-host .lettura-plan-context > label {
 }
 html.manifesto #mn-bento #lettura-crea-host .lettura-plan-context > label > select {
     --bn-fs-voce: var(--mm-ctl-fs);
-    --bn-fw-voce: 400;           /* il tondo delle tendine, regola (2) qui sotto */
+    --bn-fw-voce: var(--bn-fw-campo);
 }
 /* 3a) descrizioni in tondo, titoli in neretto: ogni <p> del planner (le descrizioni dei tre
    percorsi, la nota, le descrizioni delle attività, il piede) prende il peso normale; h2,
    h3, summary e strong restano al peso del titolo. */
-html.manifesto #mn-bento #lettura-crea-host .lettura-planner--bento p { --bn-fw-voce: 400; }
+html.manifesto #mn-bento #lettura-crea-host .lettura-planner--bento p { --bn-fw-voce: var(--bn-fw-testo); }
 /* 3b) i tre percorsi pronti sono sotto-box bianchi nel grigio della card: fondo --mm-fondo e
    raggio --mm-r-box (i riquadri dentro una card); l'imballaggio resta quello del planner
    (--ui-pad = --mn-gap, 14). Il bottone sta in fondo, staccato dalla descrizione di --mm-gap,
@@ -2534,11 +2329,15 @@ html[data-app="docente"] #mn-bento #mn-output-campo {
     --mn-sp-h: var(--mm-ctl-h);
     --mn-sp-min-h: var(--mm-ctl-h);
     font-size: var(--mm-ctl-fs);
+    background-color: var(--bn-campo-bg) !important;
+}
+html[data-app="docente"] #mn-bento #mn-output-campo:hover {
+    background-color: var(--bn-output-bg-hover) !important;
 }
 /* «sì a tutti e due» (12/10): anche il campo numerico (.mn-num, «Quantità») va a 400 come le tendine */
 html[data-app="docente"] #mn-bento :is(.mn-sel, .mn-num, #mn-output-campo) {
-    --bn-fw-voce: 400;
-    font-weight: 400;
+    --bn-fw-voce: var(--bn-fw-campo);
+    font-weight: var(--bn-fw-campo);
 }
 /* Il piede su una riga sola (Giacomo, 12/10 notte: «puoi mettere le tre frasi su una riga sola e
    mettere in BOLD solo i numeri, ed eventualmente un alert se le soglie non sono bilanciate»):
@@ -2566,10 +2365,10 @@ html.manifesto #mn-bento #lettura-crea-host .lettura-plan-groups details {
     border: 0;
     border-radius: var(--mm-r-box);
 }
-html.manifesto #mn-bento #lettura-crea-host .lettura-plan-row > label { --bn-fw-voce: 400; }
+html.manifesto #mn-bento #lettura-crea-host .lettura-plan-row > label { --bn-fw-voce: var(--bn-fw-testo); }
 html.manifesto #mn-bento #lettura-crea-host .lettura-plan-status[data-stato="limite"],
 html.manifesto #mn-bento #lettura-crea-host .lettura-plan-status[data-stato="errore"] {
-    --bn-fw-voce: 700;
+    --bn-fw-voce: var(--bn-fw-titolo);
     -webkit-text-fill-color: var(--mm-danger);
 }
 
@@ -2608,3 +2407,955 @@ html.manifesto #mn-bento .mn-gruppo .mn-card {
 /* con Metacomprensione e Analisi iconografica quel posto è dei loro box (Giacomo, 13/10) */
 html.manifesto[data-crea-output="metacomprensione"] #mn-bento .mn-gruppo--materiali,
 html.manifesto[data-crea-output="iconografica"] #mn-bento .mn-gruppo--materiali { display: none; }
+
+.mn-materiali-chat { display: none; }
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento > .mn-card:has(#mn-output-campo, select#mp-chi, select#mp-disc) {
+    grid-column: span 2 !important;
+    min-width: 0;
+}
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento .mn-campo:has(> :is(#mp-chi, #mp-disc)) > span {
+    min-width: max-content;
+}
+/* I file della conversazione si scelgono dal +. I controlli delle altre
+   modalità possono condividere un box con classe, materia o altre opzioni. */
+html.manifesto[data-crea-output="materiali-chat"] #mn-solo-mappa,
+html.manifesto[data-crea-output="materiali-chat"] #mn-riga-fonti,
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento :is(.mn-fonte-generica, [data-sposta="#setup-form .mode-buttons-container"], [data-sposta="#mn-genere-dx"]),
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento .mn-card:has(> .mn-card__b:not(:empty)):not(:has(> .mn-card__b > :not(.mn-fonte-generica, [data-sposta="#setup-form .mode-buttons-container"], [data-sposta="#mn-genere-dx"]))),
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento .mn-gruppo--materiali > .mn-gruppo__b,
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento .mn-gruppo--materiali:has(.mn-materiali-chat) > .mn-gruppo__t,
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento .mn-gruppo--materiali:not(:has(.mn-materiali-chat)),
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento:has(.chat-materiali-composer) #mn-genera {
+    display: none;
+}
+
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento .mn-gruppo--materiali:has(.mn-materiali-chat),
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento > .mn-materiali-chat {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 12px 16px;
+}
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento .mn-gruppo__t { margin: 0; }
+html.manifesto[data-crea-output="materiali-chat"] .mn-gruppo > .mn-materiali-chat { display: contents; }
+html.manifesto[data-crea-output="materiali-chat"] #mn-bento > .mn-materiali-chat {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+.mn-materiali-chat > .mn-campo {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    justify-self: start;
+}
+.mn-materiali-chat > .mn-campo select { max-width: 100%; }
+#mn-chat-materiali-host { min-width: 0; grid-column: 1 / -1; }
+
+.chat-materiali {
+    container-type: inline-size;
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    color: var(--mm-testo);
+    font-size: var(--bn-fs-voce);
+    font-weight: var(--bn-fw-testo);
+    line-height: 1.5;
+}
+.chat-archivio-barra, .chat-archivio-testata { display: flex; align-items: center; gap: 7px; }
+.chat-archivio-testata { justify-content: space-between; }
+.chat-archivio-testata h3 { margin: 0; font-size: var(--mm-fs-titolo); font-weight: 800; }
+.chat-archivio-barra .chat-archivio-nome {
+    width: min(32ch, 100%); min-width: 0; color: var(--mm-testo); background: transparent;
+    border: 0; padding: 4px; font: inherit; font-size: 24px; font-weight: 800; text-overflow: ellipsis;
+}
+.chat-archivio-corpo, .chat-archivio-dialogo { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; gap: 8px; }
+.chat-archivio-dialogo {
+    flex-direction: column;
+    --chat-pad: 12px;
+    --chat-bordo: 1px;
+}
+.chat-archivio {
+    flex: 0 0 min(27%, 260px); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px;
+    padding: 12px; border-radius: var(--mm-r-btn); background: var(--mm-fondo); color: var(--mm-testo); overflow: auto;
+}
+.chat-archivio[hidden] { display: none; }
+.chat-archivio-elenco { display: grid; gap: 7px; }
+.chat-archivio-icona, .chat-archivio-voce {
+    display: inline-flex; align-items: center; gap: 7px; color: var(--mm-testo-2); background: var(--mm-toolbar-fondo);
+    border: 0; border-radius: var(--mm-r-btn); min-height: 40px; padding: 6px 10px; text-align: start; font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.chat-archivio-icona { flex: 0 0 40px; justify-content: center; }
+.chat-archivio-elabora {
+    display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 40px; margin-inline-start: auto;
+    padding-inline: 10px; border: 0; border-radius: var(--mm-r-btn); background: var(--mm-ok-soft, #d1fae5);
+    color: var(--mm-testo); font-weight: 700;
+}
+.chat-archivio-elabora[hidden] { display: none; }
+.chat-archivio-elabora[aria-disabled="true"] { opacity: .6; }
+.chat-archivio-elabora:not([aria-disabled="true"]):hover { background: var(--mm-toolbar-hover-fondo); color: var(--mm-toolbar-hover-testo); }
+.chat-archivio-icona[aria-expanded="false"] svg { transform: rotate(180deg); }
+.chat-archivio :is(svg) { flex-shrink: 0; }
+.chat-archivio-voce[aria-current="true"], .chat-archivio-voce:not([aria-disabled="true"]):hover,
+.chat-archivio-icona:not([aria-disabled="true"]):hover { background: var(--mm-toolbar-hover-fondo); color: var(--mm-toolbar-hover-testo); }
+.chat-archivio :is(button)[aria-disabled="true"] { opacity: .6; cursor: default; }
+.chat-archivio :focus-visible, .chat-archivio-barra :focus-visible { outline: 2px solid var(--mm-focus, #4f46e5); outline-offset: -2px; }
+@media (max-width: 700px) {
+    .chat-archivio-corpo { flex-direction: column; }
+    .chat-archivio { flex: 0 1 auto; max-height: min(210px, 30dvh); }
+    .chat-archivio-barra .chat-archivio-nome { font-size: 20px; }
+    .chat-archivio-elabora { font-size: var(--mm-fs-label); }
+}
+html.manifesto[data-crea-output="manuale"] #mn-bento > :not(:has(#mn-output-campo), #mn-materiale-manuale) { display: none; }
+#mn-materiale-manuale[hidden] { display: none; }
+#mn-materiale-manuale {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--crea-spazio, 14px);
+    grid-column: 1 / -1; justify-self: center; min-width: 0; color: var(--mm-testo);
+    width: min(100%, var(--crea-azione-w, 22rem));
+    container: manuale / inline-size;
+}
+.mn-manuale-scheda {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: 14px;
+    padding: var(--crea-pad, 14px); border-radius: var(--mm-r-box); background: var(--mm-fondo);
+}
+@container manuale (width < 270px) {
+    .mn-manuale-scheda { padding-inline: var(--mm-btn-pad-testo); }
+}
+#mn-materiale-manuale label { font-weight: 700; }
+#mn-materiale-manuale p { margin: 0; }
+#mn-materiale-manuale p:empty { display: none; }
+.mn-manuale-campo {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px;
+    width: max-content; max-width: 100%; min-width: 0;
+}
+.mn-manuale-campo > label { grid-area: 1 / 1; justify-self: start; }
+.mn-manuale-campo :is(.mn-manuale-misura, .de-ns-menu-btn) {
+    grid-area: 2 / 1; font-size: var(--mm-fs-testo); font-weight: 400;
+}
+.mn-manuale-misura {
+    display: grid; visibility: hidden; height: 0; overflow: hidden; white-space: nowrap;
+    padding-inline: var(--mm-btn-pad-testo) calc(var(--mm-btn-pad-testo) + var(--mm-toolbar-gap-affini) + .66em);
+}
+.mn-manuale-misura > span { grid-area: 1 / 1; }
+#mn-materiale-manuale input {
+    width: min(100%, 42ch); min-height: 40px; border: var(--mm-bordo-spessore) solid var(--mm-bordo);
+    border-radius: var(--mm-r-btn); color: var(--mm-testo); padding: 6px 10px;
+    font: inherit; background: var(--mm-fondo);
+}
+.mn-manuale-azione {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 10px;
+    border-radius: var(--mm-r-btn); color: var(--mm-testo-2); background: var(--mm-toolbar-fondo);
+    border: 0; font-weight: 700;
+}
+.mn-manuale-primaria { background: var(--mm-emerald-300, #6ee7b7); color: #0f172a; }
+.mn-manuale-azione:not(:disabled):hover { color: var(--mm-toolbar-hover-testo); background: var(--mm-toolbar-hover-fondo); }
+.mn-manuale-azione:disabled { opacity: .55; }
+#mn-materiale-manuale :focus-visible { outline: 2px solid var(--mm-focus, #4f46e5); outline-offset: -2px; }
+.chat-materiali-turni {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+    min-width: 0;
+    min-height: 0;
+    padding: 20px max(16px, calc((100% - 76ch) / 2));
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    overscroll-behavior-y: contain;
+    border-radius: var(--mm-r-box);
+    background: var(--mm-fondo-sez);
+}
+.chat-materiali-turni:empty { background: transparent; }
+.chat-materiali-turno { flex: none; min-width: 0; max-width: 100%; scroll-margin-block: 8px; }
+.chat-materiali-turno[data-role="model"] { width: 100%; }
+.chat-materiali-turno[data-role="user"] {
+    align-self: flex-end;
+    max-width: min(86%, 62ch);
+    padding: 10px 16px;
+    border-radius: 16px 16px 4px 16px;
+    background: var(--mm-neutro);
+}
+.chat-materiali-autore {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    color: var(--mm-testo-2);
+    font-size: var(--mm-fs-label);
+    font-weight: var(--bn-fw-titolo);
+}
+.chat-materiali-autore svg { width: 1rem; height: 1rem; }
+.chat-materiali-testo { max-width: 70ch; }
+.chat-materiali-testo > * { margin: 0; }
+.chat-materiali-testo > * + * { margin-top: .5em; }
+.chat-materiali-testo :is(ol, ul) { padding-inline-start: 1.5em; }
+.chat-materiali-testo ul { list-style: disc; }
+.chat-materiali-testo ol { list-style: decimal; }
+.chat-materiali-testo li + li { margin-top: .25em; }
+.chat-materiali-testo hr { border: 0; border-top: 1px solid var(--mm-bordo); }
+.chat-materiali-turno[data-role="user"] .chat-materiali-testo { margin: 0; white-space: pre-wrap; }
+
+.chat-materiali-documento { display: grid; gap: 12px; }
+.chat-materiali-testata {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+}
+.chat-materiali-testata h3 {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+    font-size: var(--bn-fs-titolo);
+    line-height: 1.25;
+    font-weight: var(--bn-fw-titolo);
+}
+.chat-materiali-formato, .chat-materiali-conteggio {
+    grid-column: 1;
+    color: var(--mm-testo-2);
+    font-size: var(--mm-fs-label);
+    font-variant-numeric: tabular-nums;
+}
+.chat-materiali-formato { grid-row: 1; font-weight: var(--bn-fw-voce); }
+.chat-materiali-conteggio { grid-row: 3; margin-top: 2px; }
+.chat-materiali-testata .chat-materiali-azioni { grid-column: 2; grid-row: 1 / span 3; }
+.chat-materiali-schede {
+    display: grid;
+    gap: 8px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+.chat-materiali-scheda {
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--mm-bordo);
+    border-radius: var(--mm-r-box);
+    background: var(--mm-fondo);
+}
+.chat-materiali-scheda[hidden] { display: none; }
+.chat-materiali-proposta { display: grid; gap: 12px; }
+.chat-materiali-proposta .chat-materiali-scheda > .chat-materiali-testo { max-width: 100%; }
+.chat-materiali-proposta ol[type="A"] { list-style-type: upper-alpha; }
+.chat-materiali-proposta ol[type="a"] { list-style-type: lower-alpha; }
+.chat-materiali-indice, .chat-materiali-etichetta {
+    display: block;
+    font-size: var(--mm-fs-label);
+    line-height: 1.4;
+    color: var(--mm-testo-2);
+    font-weight: var(--bn-fw-voce);
+}
+.chat-materiali-indice { margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.chat-materiali-domanda, .chat-materiali-risposta p { margin: 0; white-space: pre-wrap; }
+.chat-materiali-domanda { font-weight: var(--bn-fw-voce); }
+.chat-materiali-risposta {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--mm-bordo);
+}
+.chat-materiali-opzioni {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding-inline-start: 1.6em;
+    list-style: upper-alpha;
+}
+.chat-materiali-opzioni li { padding-inline-start: 4px; }
+.chat-materiali-corretta {
+    display: inline-block;
+    margin-inline-start: 6px;
+    color: var(--mm-testo-2);
+    font-size: var(--mm-fs-label);
+    font-weight: var(--bn-fw-titolo);
+}
+.chat-materiali-convertita, .chat-materiali-stato {
+    margin: 0;
+    color: var(--mm-testo-2);
+    font-size: .875rem;
+}
+.chat-materiali a.chat-materiali-convertita {
+    display: inline-block;
+    padding-block: 3px;
+    color: var(--mm-accent);
+    font-weight: var(--bn-fw-voce);
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+.chat-materiali a.chat-materiali-convertita:hover { color: var(--mm-accent-hover); }
+.chat-materiali-stato:empty, .chat-materiali-azioni:empty { display: none; }
+.chat-archivio-dialogo > .chat-materiali-stato {
+    padding-inline: calc(var(--chat-pad) + var(--chat-bordo));
+    overflow-wrap: anywhere;
+}
+.chat-materiali-stato.errore, .chat-materiali-errore { font-weight: var(--bn-fw-voce); color: var(--mm-danger); }
+.chat-materiali-errore { margin: 6px 0 0; }
+
+.chat-materiali-composer {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px var(--chat-pad, 12px);
+    border: var(--chat-bordo, 1px) solid var(--mm-bordo);
+    border-radius: 20px;
+    background: var(--mm-fondo);
+}
+.chat-materiali .chat-materiali-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.125em;
+    max-height: 10em;
+    field-sizing: content;
+    padding: 3px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--bn-fw-campo);
+    line-height: 1.5;
+    resize: none;
+}
+.chat-materiali-input::placeholder { color: var(--mm-testo-3); opacity: 1; }
+.chat-materiali .chat-materiali-azioni { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.chat-materiali-turno > .chat-materiali-azioni { margin-top: 8px; }
+.chat-materiali-composer > .chat-materiali-azioni { justify-content: flex-start; }
+.chat-materiali-composer .chat-materiali-genera { margin-inline-start: auto; }
+.chat-materiali button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--mm-bordo);
+    border-radius: var(--mm-r-btn);
+    background: var(--mm-fondo);
+    color: var(--mm-testo);
+    font: inherit;
+    font-size: var(--mm-btn-fs);
+    font-weight: var(--bn-fw-voce);
+    line-height: 1.35;
+    cursor: pointer;
+}
+.chat-materiali button svg { flex: none; width: 1rem; height: 1rem; }
+.chat-materiali button:not([aria-disabled="true"]):hover { background: var(--mm-neutro); border-color: var(--mm-testo-2); }
+.chat-materiali button:not([aria-disabled="true"]):active { background: var(--mm-bordo); }
+.chat-materiali .chat-materiali-apri {
+    background: var(--mm-accent);
+    border-color: var(--mm-accent);
+    color: var(--mm-fondo);
+}
+.chat-materiali .chat-materiali-apri:not([aria-disabled="true"]):hover {
+    background: var(--mm-accent-hover);
+    border-color: var(--mm-accent-hover);
+}
+.chat-materiali .chat-materiali-apri:not([aria-disabled="true"]):active { background: var(--mm-testo); }
+.chat-materiali button[aria-disabled="true"] { opacity: .58; cursor: default; }
+.chat-materiali-composer .chat-materiali-allega {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+}
+.chat-materiali-allegati {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.chat-materiali-allegati[hidden], .chat-materiali-allegati:empty { display: none; }
+.chat-materiali-allegato {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: flex-start;
+    gap: 6px;
+    width: 6rem;
+    max-width: 100%;
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px solid var(--mm-bordo);
+    border-radius: 12px;
+    background: var(--mm-fondo-sez);
+}
+.chat-materiali-file-icona {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: #9f292a;
+    font-size: .6875rem;
+    font-weight: var(--bn-fw-titolo);
+}
+.chat-materiali-allegato[data-formato="docx"] .chat-materiali-file-icona { color: #20579a; }
+.chat-materiali-file-icona svg { width: 1rem; height: 1rem; }
+.chat-materiali-file-nome {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: .75rem;
+    line-height: 1.25;
+}
+.chat-materiali .chat-materiali-rimuovi {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 24px;
+    height: 24px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+}
+.mn-materiali-chat :is(select, button, a, .chat-materiali-turno):focus-visible {
+    outline: 2px solid var(--mm-focus);
+    outline-offset: 2px;
+}
+
+@container (max-width: 30rem) {
+    .chat-materiali-turni { padding: 12px 8px; gap: 16px; }
+    .chat-materiali-scheda { padding: 12px; }
+    .chat-materiali-testata { grid-template-columns: 1fr; }
+    .chat-materiali-testata .chat-materiali-azioni { grid-row: 4; grid-column: 1; margin-top: 8px; }
+}
+
+/* In CREA la chat occupa la zona utile sotto la testata fissa. Negli altri
+   output rimane la centratura della landing con il normale scroll di pagina. */
+html.manifesto.mn-costruisci[data-crea-output="materiali-chat"]:not(.manifesto-vuota) {
+    & #landing-view {
+        height: 100dvh;
+        min-height: 0 !important;
+        align-items: stretch;
+        box-sizing: border-box;
+        padding: calc(var(--mn-topbar-h) + 8px) clamp(8px, 2vw, 28px) 8px !important;
+    }
+    & #landing-view .glass-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        max-width: 100%;
+        padding: 0 !important;
+    }
+    & .glass-card > :has(> #landing-hero-row) {
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    & #landing-mode-bar, & #landing-meta-links { display: none; }
+    & #landing-view #build-content,
+    & #landing-view #setup-form,
+    & #landing-view #generation-details-card {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0;
+        width: 100%;
+        min-height: 0;
+        margin-block: 0 !important;
+        gap: 0 !important;
+    }
+    & #mn-bento {
+        --mn-gap: 8px;
+        flex: 1 1 0;
+        min-height: 0;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+    & #landing-view #generation-details-card { transition: none; }
+    & #mn-bento > .mn-card:not(:has(#mn-output-campo, select#mp-chi, select#mp-disc)),
+    & #mn-bento > .mn-gruppo:not(:has(.mn-materiali-chat, #mn-output-campo, select#mp-chi, select#mp-disc)) { display: none; }
+    /* Nei layout personali classe e materia possono stare in due box diversi. */
+    & #mn-bento > .mn-card:has(select#mp-chi):not(:has(#mp-disc, #mn-output-campo)),
+    & #mn-bento > .mn-card:has(select#mp-disc):not(:has(#mp-chi, #mn-output-campo)) {
+        grid-column: span 1 !important;
+    }
+    & #mn-bento > .mn-card:has(#mn-output-campo, select#mp-chi, select#mp-disc) {
+        min-height: 0 !important;
+        justify-content: center;
+        padding: 8px 12px;
+        gap: 4px;
+    }
+    & #mn-bento > .mn-card:has(#mp-chi) > .mn-card__t:has(span:empty) { display: none; }
+    & #mn-bento :is(.mn-gruppo--materiali:has(.mn-materiali-chat), .mn-materiali-chat:not(.mn-gruppo > *)) {
+        min-height: 0;
+        padding: 10px 12px;
+        grid-template-rows: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 8px 12px;
+    }
+    & #mn-chat-materiali-host {
+        min-height: 0;
+        height: 100%;
+    }
+    & .chat-materiali {
+        height: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    & .chat-materiali-conversazione {
+        flex: 1 1 0;
+        min-height: 0;
+        min-width: 0;
+        display: flex;
+        gap: 8px;
+    }
+    & .chat-materiali-turni { flex: 1 1 0; }
+    & .chat-materiali-composer { flex: none; }
+    & #landing-view #chat-materiali-richiesta {
+        font-size: inherit !important;
+        padding: 3px 0 !important;
+        max-height: min(7em, 17dvh);
+        outline: none !important;
+        box-shadow: none !important;
+    }
+    & .chat-materiali-composer:has(#chat-materiali-richiesta:focus-visible) {
+        outline: 2px solid var(--mm-focus); outline-offset: 2px;
+    }
+    & .chat-materiali-composer:has(.chat-materiali-allegati:not([hidden]):not(:empty)) {
+        margin-top: 28px;
+    }
+    & .chat-materiali-allegati {
+        flex-wrap: nowrap;
+        min-width: 0;
+        overflow-x: auto;
+        margin-top: -40px;
+        scrollbar-width: thin;
+    }
+    & .chat-materiali-allegato { flex: none; }
+}
+
+.chat-materiali-fonti-usate {
+    width: clamp(6rem, 18%, 13rem);
+    flex: none;
+    min-height: 0;
+    align-self: flex-start;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 8px;
+    border-radius: var(--mm-r-box);
+    background: var(--mm-fondo);
+    scrollbar-width: thin;
+}
+.chat-materiali-fonti-usate[hidden] { display: none; }
+.chat-materiali-fonti-titolo { font-size: var(--mm-fs-label); margin: 0 0 8px; }
+.chat-materiali-fonti-elenco { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chat-materiali-fonte-usata { min-width: 0; }
+.chat-materiali-fonte-usata .chat-materiali-file-nome {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.chat-materiali-fonte-usata[data-formato="docx"] .chat-materiali-file-icona { color: #20579a; }
+
+@media (max-width: 40rem), (max-height: 42rem) {
+    html.manifesto.mn-costruisci[data-crea-output="materiali-chat"]:not(.manifesto-vuota) {
+        & #mn-bento > .mn-card:has(#mn-output-campo, select#mp-chi, select#mp-disc) { padding: 6px 8px; }
+        & #mn-bento .mn-card__b:has(#mp-chi) { gap: 4px; }
+        & #mn-bento :is(#mn-output-campo, #mp-chi, #mp-disc, #mn-chat-formato) {
+            min-height: 32px !important;
+            height: 32px !important;
+            max-width: 100%;
+        }
+        & #mn-bento .mn-gruppo--materiali:has(.mn-materiali-chat) { padding: 8px; }
+        & .chat-archivio-dialogo { --chat-pad: 8px; }
+        & .chat-materiali-composer { padding-block: 6px; gap: 4px; }
+        & .chat-materiali-composer .chat-materiali-azioni { gap: 4px; }
+        & .chat-materiali-composer button:not(.chat-materiali-rimuovi) { min-height: 32px; }
+        & .chat-materiali-composer .chat-materiali-allega { width: 32px; height: 32px; }
+        & .chat-materiali-allegato { width: 4.5rem; padding: 5px; }
+        & .chat-materiali-allegati { margin-top: -30px; }
+        & .chat-materiali-composer:has(.chat-materiali-allegati:not([hidden]):not(:empty)) { margin-top: 24px; }
+        & .chat-materiali-fonti-usate { width: 5rem; }
+    }
+}
+
+@media (max-height: 27rem) {
+    html.manifesto.mn-costruisci[data-crea-output="materiali-chat"]:not(.manifesto-vuota) {
+        --mn-topbar-h: 46px;
+        & #header-utils { top: 2px; }
+        & #mn-bento { --mn-gap: 4px; }
+        & #mn-bento .mn-gruppo--materiali:has(.mn-materiali-chat) { gap: 4px 8px; padding: 6px; }
+        & .chat-materiali { gap: 4px; }
+        & .chat-materiali-composer button:not(.chat-materiali-allega, .chat-materiali-rimuovi) {
+            padding: 4px 6px;
+            font-size: .75rem;
+        }
+        & .chat-materiali-allegato { width: 3.75rem; gap: 2px; }
+        & .chat-materiali-stato { font-size: .75rem; }
+    }
+}
+
+/* La finestra minima con zoom alto offre appena 320 px logici verticali. */
+@media (max-height: 23rem) {
+    html.manifesto.mn-costruisci[data-crea-output="materiali-chat"]:not(.manifesto-vuota) {
+        & #mn-bento .mn-card__b:has(> .mn-campo #mp-chi):has(> .mn-campo #mp-disc) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        & #mn-bento .mn-campo:has(> :is(#mp-chi, #mp-disc)) {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0;
+        }
+        & #mn-bento .mn-campo:has(> :is(#mp-chi, #mp-disc)) > span { flex: none; }
+        & #mn-bento .mn-card:has(#mn-output-campo) > .mn-card__t { line-height: 1; }
+        & #mn-bento .mn-card:has(#mn-output-campo) > .mn-card__t svg { height: 16px; }
+        & #mn-bento :is(#mn-output-campo, #mp-chi, #mp-disc, #mn-chat-formato) {
+            height: 26px !important;
+            min-height: 26px !important;
+        }
+        & #landing-view #chat-materiali-richiesta { min-height: 1.75em; max-height: 1.75em; }
+        & .chat-materiali-allegato { width: 3rem; }
+        & .chat-materiali-file-nome { -webkit-line-clamp: 1; }
+    }
+}
+
+/* La landing mantiene il marchio intero anche nella finestra più stretta. */
+@media (max-width: 600px) {
+    html.manifesto.manifesto-vuota #landing-view .glass-card { padding-inline: 10px !important; min-width: 0; }
+    html.manifesto.manifesto-vuota #landing-brand {
+        gap: 3vw; max-width: 100%;
+        & img { width: 24vw; height: 24vw; }
+        & .hero_title_main { font-size: 15vw !important; }
+    }
+}
+
+/* CREA · le briciole condividono i select e il loro evento di cambio.
+   La disposizione originale rimane il ripiego se il percorso non è disponibile. */
+html.manifesto.mn-bento-app #header-utils {
+    left: clamp(7px,2vw,28px); right: clamp(7px,2vw,28px); gap: 14px; width: auto;
+    & .mn-briciole {
+        flex-wrap: wrap; gap: 0 7px; max-height: 100%; overflow-y: auto; scrollbar-width: none;
+        line-height: 1.15;
+    }
+    & .mn-briciole__l { min-width: 0; max-width: 100%; text-overflow: ellipsis; overflow: hidden; }
+    & .mn-briciole__l > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    & .mn-briciole__l--menu, & .mn-briciole__l--menu > span {
+        white-space: normal; overflow-wrap: anywhere; text-align: start;
+    }
+}
+html.manifesto.mn-costruisci.mn-bento-app:not(.manifesto-vuota):has(#header-utils.mn-crea-pronta) {
+    --crea-margine: clamp(7px,2vw,28px);
+    --crea-pad: var(--mm-pad);
+    --crea-spazio: 14px;
+    @media (max-width: 700px) {
+        --mn-topbar-h: 96px;
+        & #header-utils { height: var(--mn-topbar-h); }
+        & #header-utils .mn-briciole { line-height: 1.1; }
+        & #header-utils .mn-briciole__l { line-height: 1.15; }
+    }
+    @media (max-width: 360px) {
+        --mn-topbar-h: 124px;
+    }
+    @media (max-width: 500px) {
+        &[data-crea-output="metacomprensione"] { --mn-topbar-h: 124px; }
+    }
+    & #landing-view {
+        min-height: 0 !important; height: 100dvh; align-items: stretch;
+        padding: calc(var(--mn-topbar-h) + 7px) var(--crea-margine) 14px !important;
+    }
+    & #landing-view .glass-card {
+        max-width: 100%; padding: 0 !important; min-height: 0; overflow: auto;
+        background: var(--mm-neutro) !important; border-radius: var(--mm-r-box) !important;
+        display: flex; flex-direction: column; gap: 0;
+        & > :has(> #landing-hero-row) { display: none; }
+    }
+    & #mn-bento > .mn-card:has(#btn-src-doc, #mn-files) { grid-column: 1 / -1 !important; }
+    & #mn-bento #btn-src-doc {
+        --regia-superficie: var(--mm-fondo);
+        background: var(--mm-fondo); box-shadow: none; border-radius: var(--mm-r-btn);
+        height: var(--mm-ctl-h) !important; min-height: var(--mm-ctl-h);
+        flex-direction: row; align-items: center; justify-content: center;
+        gap: var(--mm-toolbar-gap-affini); padding-inline: var(--mm-btn-pad-testo);
+        & svg { height: 20px; width: 20px; opacity: 1; }
+        & .source_btn_text {
+            position: static; opacity: 1; transform: none; color: inherit;
+            font-size: var(--mm-fs-testo) !important; font-weight: 600 !important;
+        }
+    }
+    & #mn-bento #mn-files .mn-files__box { background: var(--mm-fondo); }
+    & #mn-bento #mn-files .mn-files__box--vuoto {
+        padding-block: var(--crea-pad); color: var(--mm-testo-3);
+        font-size: var(--mm-fs-testo); font-weight: 400;
+    }
+    & #mn-bento #mn-materiale-manuale #mn-manuale-formato {
+        min-width: 0; max-width: 100%; width: 100%; height: var(--mm-ctl-h);
+        justify-content: space-between; padding: 0 var(--mm-btn-pad-testo);
+        gap: var(--mm-toolbar-gap-affini);
+        & > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        & > svg { display: none; }
+        &::after { content: ""; width: .66em; height: .6em; background: currentColor; clip-path: polygon(0 0,100% 0,50% 100%); flex: none; }
+        &[aria-expanded="true"]::after { transform: rotate(180deg); }
+    }
+    & .glass-card > :has(> #landing-hero-row) { padding: 0 !important; margin: 0 !important; }
+    & #landing-mode-bar, & #landing-meta-links { display: none; }
+    & #landing-view :is(#build-content,#setup-form,#generation-details-card) {
+        width: 100%; max-width: var(--mnc-max) !important; min-width: 0;
+        padding: 0 !important; margin: 0 auto !important; gap: 0 !important;
+    }
+    &[data-crea-output="manuale"] #landing-view #build-content {
+        margin-block: auto !important;
+        flex: none;
+    }
+    & #mn-bento > button[data-ui-item="crea.genera"] {
+        grid-column: 1 / -1; place-self: center end;
+        margin-inline: var(--crea-pad);
+        max-width: calc(100% - 2 * var(--crea-pad));
+    }
+    &:is([data-crea-output="differenziazione"],[data-crea-output="iconografica"]) #mn-bento > button[data-ui-item="crea.genera"] {
+        margin-inline: 0;
+        max-width: 100%;
+    }
+    & #mn-bento #mn-manuale-nome {
+        width: 100% !important; max-width: 100% !important; height: var(--mm-ctl-h);
+        padding: 6px 10px; font-size: var(--mm-fs-testo); font-weight: 400;
+    }
+    & #mn-bento #mn-genere-dx {
+        background: var(--mm-fondo); border-radius: var(--mm-r-box);
+        & .landing_label_primary { text-transform: none; font-size: var(--mm-fs-testo); }
+        & #root-node-name { border: 1px solid var(--mm-bordo); }
+    }
+    & #mn-bento #lettura-crea-host:not([hidden]) {
+        background: var(--mm-fondo); border-radius: var(--mm-r-box); min-width: 0;
+    }
+    & #mn-bento {
+        padding: var(--crea-spazio); gap: var(--crea-spazio); width: 100%; max-width: none;
+        align-content: start; min-width: 0;
+    }
+    & #mn-bento > .mn-card:has(#mn-output-campo,#mp-chi,#mp-disc) { display: none !important; }
+    &:is([data-crea-output="differenziazione"],[data-crea-output="iconografica"],[data-crea-output="materiali-chat"],[data-crea-output="manuale"]) {
+        /* La barra che compare con i contenuti lunghi non sposta le schede. */
+        & #landing-view .glass-card { scrollbar-gutter: stable; }
+        & #landing-view :is(#build-content,#setup-form,#generation-details-card) { max-width: none !important; }
+        & #mn-bento {
+            container-type: inline-size;
+            /* Le due modalità occupano i tre quinti della griglia di CREA. */
+            --crea-modi: calc((100cqi - var(--crea-spazio)) * .6);
+            @media (max-width: 700px) { --crea-modi: 100cqi; }
+            /* Quando due pulsanti non entrano affiancati il flex va a capo
+               e Genera segue la larghezza del singolo pulsante. */
+            --crea-modo-min: calc(12 * var(--mm-fs-testo));
+            --crea-meta: calc((var(--crea-modi) - var(--crea-spazio)) / 2);
+            --crea-a-capo: max(0, sign(var(--crea-modo-min) - var(--crea-meta)));
+            --crea-azione-w: calc(var(--crea-meta) + var(--crea-a-capo) * (var(--crea-modi) - var(--crea-meta)));
+        }
+    }
+    & #mn-bento .mn-card:not(.mn-card--extra,[data-ui-item="crea.genera"]) {
+        border: none; border-radius: var(--mm-r-box); background: var(--mm-fondo); min-width: 0;
+    }
+    & #mn-bento #mn-materiale-manuale {
+        /* Centra scheda e azione nella finestra anche con una barra di scorrimento
+           che occupa spazio a destra. Con le barre sovrapposte lo scarto è zero. */
+        position: relative;
+        left: calc(50vw - var(--crea-margine) - var(--crea-spazio) - 50cqi);
+    }
+    & #mn-materiale-manuale label { font-size: var(--mm-fs-testo); }
+    & #mn-bento #mn-materiale-manuale > button[data-ui-item="crea.genera"] { width: 100%; }
+    & #mn-bento .mn-gruppo--materiali { padding: 0; min-width: 0; }
+    & #mn-bento .mn-gruppo__b {
+        grid-template-columns: repeat(auto-fit,minmax(min(100%, 250px),1fr)); gap: 14px;
+    }
+    & #mn-bento .mn-gruppo__b > .mn-card { grid-column: auto !important; padding: var(--crea-pad); }
+    & #mn-bento .mn-gruppo__b .mn-card__b { grid-template-columns: minmax(0,1fr); }
+    &:is([data-crea-output="differenziazione"],[data-crea-output="iconografica"]) #mn-bento {
+        /* Le scelte si dispongono su più righe quando serve. Il vecchio
+           scorrimento orizzontale di setup-form tagliava la scala della Regia. */
+        & .mode-buttons-container {
+            flex-flow: row wrap !important;
+            overflow: visible !important;
+            gap: var(--crea-spazio) !important;
+            height: auto;
+            & .btn_mode_selector {
+                flex: 1 1 var(--crea-modo-min) !important;
+                min-height: var(--mm-ctl-h) !important;
+                padding: 0 var(--mm-btn-pad-testo);
+                border-radius: var(--mm-r-btn);
+                justify-content: center;
+                &:is(:hover, :focus-visible) { z-index: 1; }
+            }
+        }
+        /* Il grafo riserva lo stesso spazio anche quando si scrive il tema.
+           La griglia misura il contenuto tradotto alla larghezza corrente.
+           Per la modalità inattiva restano esclusi puntatore e tastiera. */
+        & #mn-genere-dx {
+            display: grid !important; grid-template-columns: minmax(0,1fr);
+            align-items: center; height: auto; min-height: 100%;
+            & > * { grid-area: 1 / 1; min-width: 0; }
+            & #step-kg-density-container.hidden {
+                display: block !important; visibility: hidden; pointer-events: none;
+            }
+            & [data-i18n="ui_kg_step_title"] { overflow-wrap: anywhere; }
+            & #kg-nodes-val { min-width: 2ch; font-variant-numeric: tabular-nums; }
+            & #step-kg-density-container p { font-weight: 400 !important; }
+            & #kg-nodes-slider { min-width: 0; }
+        }
+        & #mn-files { height: 100%; min-height: 7rem; container: file-fonte / inline-size; }
+        /* La rimozione resta accanto al nome e alla dimensione. Solo la
+           lettura passa alla riga successiva, anche con il testo grande. */
+        @container file-fonte (width < 22rem) {
+            & #mn-files .mn-file {
+                display: grid;
+                grid-template-columns: minmax(0,1fr) auto auto;
+                & .mn-leggi-fonte { grid-column: 1 / -1; justify-self: start; }
+            }
+        }
+        /* Quando la foto sostituisce le modalità resta la griglia della scheda iconografica. */
+        @media (min-width: 701px) {
+            &:not(:has(#ci-foto, #ci-riquadro)) {
+                grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+                & > .mn-card:has(#btn-src-doc) { grid-column: 1 !important; grid-row: 1; align-self: start; }
+                & > .mn-card:has(#mn-files) {
+                    grid-column: 1 !important; grid-row: 1 / 3;
+                    /* Se le due scelte vanno a capo, lo spazio ricavato va alla lista. */
+                    margin-top: calc(var(--mm-ctl-h) + var(--crea-spazio));
+                }
+                & > .mn-card:has(#mode-mindmap) { grid-column: 2 !important; grid-row: 1; }
+                & > .mn-card:has(#mn-genere-dx) { grid-column: 2 !important; grid-row: 2; }
+                & > .mn-card--extra { grid-column: 1 / -1 !important; }
+                & > .mn-card:has(.mn-attesa) { grid-column: auto !important; }
+            }
+        }
+    }
+    &[data-crea-output="differenziazione"] #mn-bento {
+        /* Un solo pannello per le opzioni. Le schede si riconoscono dai
+           rispettivi controlli, indipendentemente dal titolo e dall'ordine. */
+        & .mn-gruppo--materiali {
+            background: var(--mm-fondo); border-radius: var(--mm-r-box);
+            padding: var(--crea-pad);
+            & > .mn-gruppo__t, & .mn-card__t > svg { display: none; }
+            & .mn-card { min-height: 0; padding: 0; align-self: start; }
+            & .mn-op span { font-weight: 400 !important; color: var(--mm-testo); }
+            & .mn-campo { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; }
+            & #mp-preset { width: 100% !important; min-width: 0; max-width: 100%; }
+            /* Due cifre, frecce del controllo numerico e margini del campo. */
+            & :is(#mp-perbranch, #mp-fc-count) {
+                box-sizing: border-box; justify-self: start;
+                width: calc(2ch + 1.25em + 2 * var(--mm-btn-pad-testo) + 4px) !important;
+                min-width: 0; max-width: 100%; padding-inline: var(--mm-btn-pad-testo);
+                font-variant-numeric: tabular-nums;
+            }
+            & .mn-card__b:has(> #mp-preset) {
+                display: flex; flex-flow: row wrap; align-items: center; gap: var(--mm-toolbar-gap-affini);
+                & #mp-preset { flex: 1 1 11em; }
+            }
+            & .mn-gruppo__b {
+                grid-template-columns: minmax(0,1fr);
+                gap: var(--crea-pad);
+            }
+        }
+        @media (min-width: 620px) {
+            & .mn-gruppo--materiali .mn-gruppo__b {
+                grid-template-columns: repeat(2,minmax(0,1fr));
+                & > .mn-card:has(#mp-qt-mixed) { grid-column: 1 !important; grid-row: 1; }
+                & > .mn-card:has(#mp-perbranch) { grid-column: 2 !important; grid-row: 1; }
+                & > .mn-card:has(#mp-src-pdf) { grid-column: 1 !important; grid-row: 2; }
+                & > .mn-card:has(#mp-preset) { grid-column: 2 !important; grid-row: 2; }
+            }
+        }
+        @media (min-width: 620px) and (max-width: 860px) {
+            & .mn-gruppo--materiali .mn-gruppo__b {
+                & > .mn-card:has(#mp-ang-definizione) {
+                    grid-column: 1 / -1 !important;
+                    & .mn-card__b { grid-template-columns: repeat(2,minmax(0,1fr)); }
+                }
+            }
+        }
+        @media (min-width: 861px) {
+            & .mn-gruppo--materiali .mn-gruppo__b {
+                grid-template-columns: repeat(3,minmax(0,1fr));
+                & > .mn-card:has(#mp-ang-definizione) { grid-column: 3 !important; grid-row: 1 / 3; }
+            }
+        }
+    }
+    & #mn-bento :is(.mn-sel, #root-node-name, input[type="number"]) {
+        font-size: var(--mm-fs-testo); font-weight: 400; min-height: var(--mm-ctl-h);
+        line-height: 1.25; color: var(--mm-testo); max-width: 100%;
+    }
+    & #mn-bento .mn-sel {
+        border-radius: var(--mm-r-btn); background-color: var(--mm-toolbar-fondo);
+        padding-inline: 10px 32px;
+        &:not(:where(#lettura-crea-host select[data-field])) { text-overflow: ellipsis; white-space: nowrap; }
+    }
+    &[data-crea-output="materiali-chat"] {
+        & .chat-archivio-dialogo {
+            --chat-bordo: 0px;
+            gap: var(--crea-spazio);
+        }
+        & .chat-materiali-genera { margin-inline-start: auto; flex: none; }
+        & .chat-materiali-composer { border: 0; border-radius: var(--mm-r-box); }
+        & #mn-bento {
+            grid-template-columns: minmax(0,1fr);
+            grid-template-rows: minmax(0,1fr);
+        }
+        & #mn-bento .mn-gruppo--materiali:has(.mn-materiali-chat) {
+            grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr);
+            align-items: stretch;
+        }
+        & #mn-bento .mn-materiali-chat > .mn-gruppo__t { display: none; }
+        & .chat-archivio-corpo {
+            position: relative; gap: var(--crea-spazio);
+            --chat-inizio: 32px;
+        }
+        & .chat-archivio-corpo > [data-action="toggle-chat-archive"] {
+            position: absolute; inset: 0 auto auto 0; z-index: 3;
+        }
+        & .chat-archivio {
+            flex: 0 0 var(--mm-progetti-side);
+            align-self: flex-start; max-height: 100%; overflow: hidden;
+            min-width: 0; padding: 0 0 7px; gap: 7px;
+            background: var(--mm-fondo); border-radius: var(--mm-r-box);
+        }
+        & .chat-archivio-testata {
+            padding-inline: var(--chat-inizio) 7px; min-height: var(--mm-ctl-h);
+            & h3 { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; min-width: 0; }
+        }
+        & .chat-archivio-elenco {
+            grid-template-columns: minmax(0,1fr); overflow-y: auto; min-height: 0;
+        }
+        & .chat-archivio > p { margin: 0; padding-inline: var(--chat-inizio) var(--mm-btn-pad-testo); }
+        & .chat-archivio-voce, & .chat-archivio-icona, & .chat-archivio-elabora {
+            border: none; box-shadow: none; background: transparent; color: var(--mm-testo); font-weight: 400;
+        }
+        & .chat-archivio-icona:hover { background: var(--mm-fondo); }
+        & .chat-archivio-corpo > [aria-expanded="false"] ~ .chat-archivio-dialogo .chat-archivio-barra {
+            padding-inline-start: calc(var(--mm-ctl-h) + var(--mm-toolbar-gap-affini));
+        }
+        & .chat-archivio-barra { flex-wrap: wrap; }
+        & .chat-archivio-barra .chat-archivio-nome {
+            font-size: var(--mm-fs-testo); font-weight: 400; width: min(28ch, 100% - 47px); padding: 0;
+        }
+        & .chat-materiali-turni { background: var(--mm-fondo); border-radius: var(--mm-r-box); }
+        & .chat-materiali-composer .chat-materiali-azioni {
+            gap: var(--mm-toolbar-gap-affini); flex-wrap: wrap;
+        }
+        & .chat-materiali-composer .mn-campo { min-width: 0; flex: 0 1 165px; }
+        & .chat-materiali-composer .mn-sel { min-width: 0; width: 100%; }
+    }
+    @media (max-width: 860px) {
+        --crea-pad: 14px;
+        & #mn-bento { grid-template-columns: minmax(0,1fr); }
+        & #mn-bento > :is(.mn-card,.mn-gruppo) { grid-column: 1 / -1 !important; }
+        & #mn-bento .mn-card { min-width: 0; max-width: 100%; }
+        & #mn-bento .mn-card__b { min-width: 0; }
+        & #mn-bento .mn-card--extra .mn-card__b { grid-template-columns: minmax(0,1fr); }
+        & #mn-bento .mn-card--str { max-height: none !important; }
+        & #mn-bento #root-node-name { padding-inline: 10px; }
+        & #mn-bento #mn-chat-formato { height: 40px !important; min-height: 40px !important; }
+    }
+    @media (max-width: 920px) {
+        & #chat-archivio-conversazioni {
+            position: absolute; inset: 0 auto 0 0; width: min(var(--mm-progetti-side), 100%);
+            z-index: 2; box-shadow: 3px 3px 10px rgb(15 23 42 / 10%);
+        }
+        & .chat-archivio-barra .chat-archivio-nome { flex: 1 1 100px; }
+    }
+}

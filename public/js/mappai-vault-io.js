@@ -87,6 +87,13 @@ try {
     }
 } catch (e) { /* senza canale resta l'avviso dei punti espliciti */ }
 
+function _schedaPerVault(profilo) {
+    if (!profilo) return profilo;
+    const scheda = { ...profilo };
+    delete scheda.nomeProgettiPreId; // dato di raccordo esclusivamente locale
+    return scheda;
+}
+
 window.buildVaultMapData = function () {
     var ctx = _contestoDellaMappa();
     /* 0061 (29/09, ADR 0013): l'id del progetto entra in `index.yaml` SOLO per la
@@ -103,6 +110,14 @@ window.buildVaultMapData = function () {
             if (ic && ic.id && ic.percorso === appState.activeVaultPath && ic.id === StorageManager.currentProjectId) idDellaCartella = ic.id;
         }
     } catch (e) { idDellaCartella = undefined; }
+    if (appState.extractionMode === 'materiali-chat') {
+        // In questo progetto i set sono già scritti uno per file. Al salvataggio
+        // globale (anche uscendo dall'app) main lascia i set su disco se la
+        // lista è vuota; una lista in memoria superata farebbe potare i nuovi.
+        return { projectId: idDellaCartella, extractionMode: appState.extractionMode,
+            rootNodeLabel: appState.rootNodeLabel, classe: appState.vaultClasse, materia: appState.vaultMateria,
+            nodes: [], links: [], sourcesDict: {}, customColors: {}, studySets: [] };
+    }
     return {
         reviewRevision: appState._reviewRevision,
         reviewCommit: appState._reviewCommit,
@@ -124,7 +139,7 @@ window.buildVaultMapData = function () {
         studySets: appState.db.studySets || [],
         // Il frontmatter conserva anche ID/pagina/verbatim delle citazioni;
         // la sezione Fonti rimane leggibile nel Markdown.
-        userProfile: appState.userProfile,
+        userProfile: _schedaPerVault(appState.userProfile),
         tutorState: serializeTutorState(tutorState),
         aiProvider: appState.generationUsage?.provenienzaMappa?.provider || (appState.generationUsage?.modelli && appState.generationUsage?.usedProvider) || appState.aiProvider,
         aiModel: appState.generationUsage?.provenienzaMappa?.model || (appState.generationUsage?.modelli && appState.generationUsage?.usedModel) || document.getElementById('model-select')?.value || localStorage.getItem(appState.aiProvider === 'infomaniak' ? 'infomaniak_selected_model' : 'gemini_selected_model'),
@@ -155,8 +170,45 @@ window.buildVaultMapData = function () {
 /* 0070: crea soltanto la cartella del percorso. L'adozione della sessione
    avviene nel controller DOPO fonte e riferimento nel manifest salvati: un
    errore di I/O non deve cambiare identità o cartella del progetto aperto. */
-window.createReadingVault = async function (opts) {
+// ADR 0040. Solo per nuove destinazioni annuali. Fra una scelta e la scrittura
+// il profilo può cambiare: mai cercare un altro titolare per nome.
+window.profiloDestinazioneProgetto = function (progetto) {
+    if (progetto.tipo !== 'allievo') return null;
+    const profilo = window.MappAIFilesCore.idProfiloValido(progetto.profiloId)
+        && window.MappAIClasses?.profiloPerId?.(progetto.profiloId);
+    if (!profilo || profilo.profiloId !== progetto.profiloId || profilo.nickname !== progetto.destinatario) {
+        const messaggio = 'Il profilo allievo è cambiato. Selezionalo di nuovo.';
+        throw new Error(window.t?.('stu_dest_changed', messaggio) || messaggio);
+    }
+    return _schedaPerVault(profilo);
+};
+
+// Creazione, importazione e spostamento condividono la stessa scelta dell'anno.
+// Un progetto già aperto conserva sempre i metadati letti dall'indice.
+window.destinazioneProgetto = async function (info, dati, inventario) {
+    const FC = window.MappAIFilesCore;
+    const NC = window.MappAINomeCartellaCore;
+    let anno = !dati.allievo && dati.classe?.year;
+    if (!anno) {
+        const label = window.t?.('progetto_anno', 'Anno scolastico del progetto') || 'Anno scolastico del progetto';
+        anno = await window.MappAIModal.chiedi({
+            titolo: label, etichetta: label + ' (2026-2027)', valore: FC.annoVisibile(window.MappAITeacherProfile?.data?.anno)
+        });
+        if (anno == null) throw new Error('annullato');
+    }
+    const progetto = FC.datiProgetto({ ...dati, anno });
+    window.profiloDestinazioneProgetto(progetto);
+    if (window.electronAPI?.destinazioneProgetto)
+        return window.electronAPI.destinazioneProgetto({ progetto, origine:dati.origine });
+    const parti = FC.percorsoProgetto(progetto, inventario, NC.nomeLibero);
+    const base = info.projectsBaseDir;
+    const folderPath = [base, ...parti].join(base.includes('\\') ? '\\' : '/');
+    return { progetto, folderPath, folderName: parti[1] };
+};
+
+async function creaVaultSenzaNodi(opts, mode) {
     const o = opts || {};
+    const chat = mode === 'materiali-chat';
     const FC = window.MappAIFilesCore;
     const api = window.electronAPI;
     const fail = function (code) { const e = new Error(code); e.code = code; throw e; };
@@ -170,9 +222,12 @@ window.createReadingVault = async function (opts) {
     const projectId = o.projectId, title = o.title.trim();
     const ctx = _contestoDellaMappa();
     if (o.context) { ctx.classe = o.context.className || ''; ctx.materia = o.context.discipline || ''; }
-    const cls = window.MappAIClasses && window.MappAIClasses.getActive ? window.MappAIClasses.getActive() : null;
-    const allievo = window.MappAIClasses && window.MappAIClasses.activeStudentName ? window.MappAIClasses.activeStudentName() : '';
-    const classDir = cls && cls.name ? FC.mapClassFolder(cls.sede, cls.name) : null;
+    const classes = window.MappAIClasses;
+    const cls = chat ? classes?.get?.(o.context?.classId) : classes?.getActive?.();
+    if (chat && (!cls || cls.name !== ctx.classe || !ctx.materia)) fail('Classe o materia non disponibile.');
+    const allievo = chat ? '' : (classes?.activeStudentName?.() || '');
+    const profiloId = allievo ? classes.activeStudentId?.() : undefined;
+    const classDir = cls && cls.name ? FC.mapClassFolder(cls.sede, cls.name, cls.classDir) : null;
     const discDir = classDir ? FC.disciplineFolder(o.context ? ctx.materia : appState.generationDiscipline || '') : '';
     /* 0094 (ADR 0021): la cartella nasce col TITOLO del racconto, non più `Lettura-<id>`;
        omonima fra i fratelli (stessa cartella madre) → « · 0N». Interruttore
@@ -180,7 +235,7 @@ window.createReadingVault = async function (opts) {
     const NC = window.MappAINomeCartellaCore;
     let daTitolo = false;
     try { daTitolo = !!(NC && NC.acceso(window.localStorage)); } catch (e) { daTitolo = false; }
-    let name = 'Lettura-' + projectId;
+    let name = (chat ? 'Materiali-' : 'Lettura-') + projectId;
     const info = await api.filesRootGet();
     check();
     if (!info || !info.mapsBaseDir) fail('reading_vault_unavailable');
@@ -189,27 +244,532 @@ window.createReadingVault = async function (opts) {
     const vaults = await api.getAllVaults();
     check();
     if (!Array.isArray(vaults)) fail('reading_vault_unavailable');
-    if (daTitolo) {
+    if (chat) {
+        // La cartella può essere già stata creata prima di un errore nella scrittura del documento.
+        const matches = vaults.filter(v => v.projectId === projectId);
+        if (matches.length) {
+            const path = String(matches[0].fullPath || '').replace(/\\/g, '/');
+            if (matches.length !== 1 || matches[0].extractionMode !== mode ||
+                (info.projectsBaseDir ? (matches[0].progetto?.tipo !== 'classe' ||
+                    matches[0].progetto.destinatario !== cls.id || matches[0].progetto.materia !== ctx.materia)
+                    : path.slice(0, path.lastIndexOf('/')) !== madre.replace(/\\/g, '/'))) fail('La destinazione del documento è cambiata.');
+            if (o.vaultPath && path !== o.vaultPath.replace(/\\/g, '/')) fail('Il progetto è stato spostato.');
+            return { folderPath: matches[0].fullPath, classDir, discDir };
+        }
+        if (o.vaultPath) fail('La cartella del progetto non è più disponibile.');
+    }
+    const annuale = info.projectsBaseDir && await window.destinazioneProgetto(info, {
+        titolo: title, materia: ctx.materia, classe: o.anno && cls && !cls.year ? { ...cls, year: o.anno } : cls, allievo, profiloId
+    }, vaults);
+    if (annuale) {
+        check();
+        if (vaults.some(v => v.projectId === projectId)) fail('reading_vault_exists');
+    } else if (daTitolo) {
         const forma = s => String(s || '').replace(/\\/g, '/').replace(/\/+$/, '');
         const fratelli = vaults.filter(v => v && v.fullPath && forma(v.fullPath).slice(0, forma(v.fullPath).lastIndexOf('/')) === forma(madre))
             .map(v => v.folderName);
         name = NC.nomeLibero(FC.vaultFolderName(title), fratelli).nome;
         if (vaults.some(v => v && v.projectId === projectId)) fail('reading_vault_exists');
     } else if (vaults.some(v => v && (String(v.folderName || '').toLowerCase() === name.toLowerCase() || v.projectId === projectId))) fail('reading_vault_exists');
-    const folderPath = madre + '/' + name;
+    const joined = madre + '/' + name;
+    const folderPath = annuale ? annuale.folderPath : chat && info.mapsBaseDir.includes('\\') ? joined.replace(/\//g, '\\') : joined;
     /* Anche una cartella senza index.yaml può contenere lavoro: si crea solo
        quando il canale dichiara assente il VAULT, non il solo file. */
     const existing = await api.readVaultFile({ vaultPath: folderPath, relPath: 'index.yaml' });
     check();
     if (!existing || existing.ok !== false || existing.error !== 'vault inesistente') fail('reading_vault_exists');
     const saved = await api.saveVault({ folderPath, mapData: {
-        projectId, extractionMode: 'lettura', rootNodeLabel: title,
+        ...(annuale && { progetto: annuale.progetto, userProfile: window.profiloDestinazioneProgetto(annuale.progetto) }),
+        projectId, extractionMode: mode, rootNodeLabel: title,
         classe: ctx.classe, materia: ctx.materia, nodes: [], links: [], studySets: [], sourcesDict: {}, customColors: {}
     } });
     check();
     if (!saved || !saved.success) fail((saved && saved.error) || 'reading_vault_write_failed');
     return { folderPath, classDir: allievo ? null : classDir, discDir: allievo ? null : (discDir || null) };
-};
+}
+window.createReadingVault = opts => creaVaultSenzaNodi(opts, 'lettura');
+
+/* La chat scrive il singolo documento. saveVault riscriverebbe anche i set
+   fratelli usando una fotografia del progetto che potrebbe essere superata. */
+window.MappAIChatMaterialiVault = (() => {
+    const mode = 'materiali-chat';
+    const tipoSet = { mc: 'Scelta Multipla', tf: 'Vero o Falso', flashcards: 'Flashcard' };
+    const idValido = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+    const nomeAperte = /^Scheda-chat-([a-zA-Z0-9][a-zA-Z0-9_-]{0,127})\.html$/;
+    const nomeSintesi = /^Sintesi-chat-([a-zA-Z0-9][a-zA-Z0-9_-]{0,127})\.html$/;
+    const indiceAperte = 'Materiale Studio/Sorgenti/Indice-aperte-chat.json';
+    // ADR 0051. Nelle sorgenti private del progetto, fuori dai file per gli allievi.
+    // L'identità sopravvive a una rinomina e una copia con un altro ID non viene adottata.
+    const indiceManuali = 'Materiale Studio/Sorgenti/Raccolta-manuale.json';
+    let coda = Promise.resolve();
+
+    function inOrdine(work) {
+        const next = coda.then(work);
+        coda = next.catch(() => {});
+        return next;
+    }
+    function check(o) {
+        if (o.assertCurrent() === false) throw new Error('La destinazione è cambiata. Riapri la richiesta in CREA.');
+    }
+    function testoDaFile(file) {
+        if (!file?.ok || typeof file.base64 !== 'string') throw new Error('Il documento non è leggibile.');
+        return new TextDecoder().decode(Uint8Array.from(atob(file.base64), c => c.charCodeAt(0)));
+    }
+    function assente(file) {
+        return file?.ok === false && /^(file non trovato:|file inesistente$)/.test(file.error);
+    }
+    async function leggiIndiceAperte(vaultPath) {
+        const file = await window.electronAPI.readVaultFile({ vaultPath, relPath: indiceAperte });
+        if (assente(file)) return [];
+        const ids = JSON.parse(testoDaFile(file));
+        if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && idValido.test(id))) throw new Error('Indice delle domande aperte non leggibile.');
+        return ids;
+    }
+    async function scrivi(vaultPath, relPath, text, ifAbsent) {
+        const r = await window.electronAPI.saveVaultFile({ vaultPath, relPath, text, ifAbsent, potaVarianti: false });
+        if (r?.ok) return null;
+        if (ifAbsent && r?.exists) {
+            const file = await window.electronAPI.readVaultFile({ vaultPath, relPath });
+            return testoDaFile(file);
+        }
+        throw new Error('Scrittura del materiale non riuscita.');
+    }
+    function leggiFoglio(html, id) {
+        const set = window.MappAIQuizPrint.setFromHtml(html);
+        if (set?.id !== id || set.mode !== 'open') throw new Error('Foglio di domande aperte non leggibile.');
+        return set;
+    }
+    function marcaAllievo(set) {
+        return '<!-- revisione foglio ' + set.editedAt + ' -->';
+    }
+    async function scriviAllievo(vaultPath, rel, set, options) {
+        const html = window.buildOpenQuestionsHtml(set, { ...options, font: set.font, includeBar: false, includeAnswers: false });
+        await scrivi(vaultPath, rel, html + marcaAllievo(set), false);
+    }
+    async function scriviAperte(vaultPath, set, options, ifAbsent, assertCurrent) {
+        const rel = 'Materiale Studio/Scheda-chat-' + set.id + '.html';
+        const html = window.buildOpenQuestionsHtml(set, { ...options, font: set.font, includeBar: false, includeAnswers: true });
+        // L'elenco IPC si ferma al livello del foglio allievo. L'indice privato
+        // permette di ritrovare la sorgente anche se la prima resa si interrompe.
+        if (ifAbsent) {
+            const ids = await leggiIndiceAperte(vaultPath);
+            assertCurrent();
+            if (!ids.includes(set.id)) await scrivi(vaultPath, indiceAperte, JSON.stringify([...ids, set.id]), false);
+            assertCurrent();
+        }
+        const existing = await scrivi(vaultPath, window.MappAIQuizPrint.relSorgente(rel), html, ifAbsent);
+        // Una ripresa può trovare il foglio già corretto dal docente. La copia
+        // allievo deve seguire quella sorgente, anche dopo un errore a metà.
+        const saved = existing === null ? set : leggiFoglio(existing, set.id);
+        await scriviAllievo(vaultPath, rel, saved, options);
+        return { ...saved, mode: 'open' };
+    }
+    function testata(data) {
+        return { mapName: data.rootNodeLabel, classe: data.classe, materia: data.materia };
+    }
+    const relSintesi = id => 'Materiale Studio/Sintesi-chat-' + id + '.html';
+    const relRegistro = id => 'Materiale Studio/Sorgenti/Revisione-chat-' + id + '.json';
+    const core = () => window.MappAIDocEdit;
+    const revisione = () => window.MappAIChatMaterialiRevisione;
+
+    function reviewRef(vaultPath, projectId, mid) {
+        if (!vaultPath || !window.MappAIFilesCore.idProgettoValido(projectId)) return null;
+        const value = String(mid || '');
+        const disk = 'disk:Materiale Studio/';
+        const id = value.startsWith(disk) ? nomeSintesi.exec(value.slice(disk.length))?.[1]
+            : /^(?:oq|set):([a-zA-Z0-9][a-zA-Z0-9_-]{0,127})$/.exec(value)?.[1];
+        return id ? { vaultPath, projectId, documentId: id } : null;
+    }
+    async function leggiFacoltativo(vaultPath, relPath) {
+        const file = await window.electronAPI.readVaultFile({ vaultPath, relPath });
+        return assente(file) ? null : testoDaFile(file);
+    }
+    async function datiProgetto(ref) {
+        if (!ref || typeof ref.documentId !== 'string' || !idValido.test(ref.documentId) ||
+            !window.MappAIFilesCore.idProgettoValido(ref.projectId)) throw new Error('Identità del documento non valida.');
+        const loaded = await window.electronAPI.loadVault(ref.vaultPath);
+        if (!loaded?.success || loaded.data?.extractionMode !== mode || loaded.data.projectId !== ref.projectId) {
+            throw new Error('La cartella non corrisponde al progetto di materiali.');
+        }
+        return loaded.data;
+    }
+    function registraTitolo(html, set) {
+        const meta = '<meta name="mappai-chat-summary" content="' +
+            encodeURIComponent(JSON.stringify({ id: set.id, title: set.title, bozzaVuota: set.bozzaVuota })) + '">';
+        if (!html.includes('</head>')) throw new Error('Sintesi non leggibile.');
+        return html.replace('</head>', () => meta + '</head>');
+    }
+    function leggiSintesi(html, id) {
+        const meta = /<meta name="mappai-chat-summary" content="([^"]+)">/.exec(html);
+        const info = meta && JSON.parse(decodeURIComponent(meta[1]));
+        const body = /<div class="bs-body">([\s\S]*?)<\/div>\s*(?:<div class="bs-footer|<script|<\/body)/i.exec(html);
+        if (!body || info?.id !== id || !info.title?.trim()) throw new Error('Identità o corpo della sintesi non leggibile.');
+        const blocks = core().blocksFromHtml(body[1]).filter(block => core().isReadableBlock(block));
+        if (!blocks.length && info.bozzaVuota && id.startsWith('manuale_')) {
+            blocks.push({ tag: 'p', html: '', chatItemId: id });
+        }
+        if (!blocks.length || blocks.some(block => !block.chatItemId)) throw new Error('Sezioni della sintesi non riconoscibili.');
+        return { id, title: info.title, mode: 'summary', blocks, relPath: relSintesi(id) };
+    }
+    function blocchiDaTesto(items) {
+        // L'editor usa h3/h4 per i due livelli del corpo.
+        const tags = { h2: 'h3', h3: 'h4', p: 'p', li: 'li' };
+        return core().withChatItemIds(items.map(block => {
+            if (!Object.hasOwn(tags, block.tag) || typeof block.text !== 'string' || !block.text.trim()) {
+                throw new Error('La sintesi contiene una sezione non valida.');
+            }
+            return { tag: tags[block.tag], html: core().escHtml(block.text), chatItemId: block.chatItemId };
+        }));
+    }
+    function modello(set) {
+        if (set.mode === 'summary') return { type: 'summary', title: set.title, items: set.blocks.map(b => ({
+            chatItemId: b.chatItemId, tag: b.tag, text: core().plainText(b.html) })) };
+        if (set.mode === 'open') return { type: 'open', title: set.title, items: core().normOpenItems(set.items) };
+        const type = Object.keys(tipoSet).find(k => tipoSet[k] === set.type);
+        if (!type) throw new Error('Tipo di materiale non riconosciuto.');
+        return { type, title: set.title, ...(set.qr === true && type === 'mc' ? { qr: true } : {}), items: core().normItems(set.items) };
+    }
+    async function scriviDocumento(vaultPath, set, options, ifAbsent, assertCurrent, htmlSintesi) {
+        if (set.mode === 'open') return scriviAperte(vaultPath, set, options, ifAbsent, assertCurrent);
+        if (set.mode === 'summary') {
+            const html = htmlSintesi || window.MappAIBranchSynthesis.buildPrintHtml({
+                branchLabel: set.title, mapName: options.mapName || '', editedBlocks: set.blocks, sourcesArr: []
+            }, {});
+            const text = registraTitolo(html, set);
+            const candidate = leggiSintesi(text, set.id);
+            const existing = await scrivi(vaultPath, relSintesi(set.id), text, ifAbsent);
+            return existing === null ? candidate : leggiSintesi(existing, set.id);
+        }
+        const existing = await scrivi(vaultPath, 'Materiale Studio/' + window.MappAIFilesCore.nomeFileSet(set), JSON.stringify(set), ifAbsent);
+        const saved = existing === null ? set : JSON.parse(existing);
+        if (saved.id !== set.id || saved.mode !== set.mode || saved.type !== set.type) throw new Error('Identità del materiale già presente non valida.');
+        return saved;
+    }
+    function aggiornaElenco(vaultPath, set) {
+        if (appState.activeVaultPath !== vaultPath || appState.extractionMode !== mode) return;
+        const key = set.mode === 'summary' ? 'chatSummaries' : set.mode === 'open' ? 'chatOpenSheets' : 'studySets';
+        const list = appState.db[key] || (appState.db[key] = []);
+        const value = set.mode === 'summary' ? { id: set.id, title: set.title, relPath: set.relPath } : set;
+        const idx = list.findIndex(item => item.id === set.id);
+        if (idx < 0) list.push(value);
+        else list[idx] = value;
+    }
+    async function leggiRegistro(ref) {
+        const text = await leggiFacoltativo(ref.vaultPath, relRegistro(ref.documentId));
+        if (text === null) return null;
+        const state = JSON.parse(text);
+        if (state.projectId !== ref.projectId || state.documentId !== ref.documentId) throw new Error('Il registro appartiene a un altro documento.');
+        return state;
+    }
+    async function scriviRegistro(ref, state) {
+        if (state.projectId !== ref.projectId || state.documentId !== ref.documentId) throw new Error('Identità del registro non valida.');
+        await scrivi(ref.vaultPath, relRegistro(ref.documentId), JSON.stringify(state), false);
+        return state;
+    }
+    async function sincronizza(ref, set, sources, previous) {
+        if (previous === undefined) previous = await leggiRegistro(ref);
+        const state = revisione().sync(previous, { ...ref, ...modello(set), sources });
+        if (JSON.stringify(state) !== JSON.stringify(previous)) await scriviRegistro(ref, state);
+        return state;
+    }
+    async function salva(o) {
+        const doc = o.document;
+        if (!doc || typeof doc.id !== 'string' || !idValido.test(doc.id) || !doc.title?.trim() ||
+            (doc.type === 'summary' ? !doc.blocks?.length : !doc.items?.length || (!Object.hasOwn(tipoSet, doc.type) && doc.type !== 'open'))) throw new Error('Documento non valido.');
+        check(o);
+        const { folderPath } = await creaVaultSenzaNodi({ ...o, language: o.language || 'it' }, mode);
+        check(o);
+        const ref = { projectId: o.projectId, vaultPath: folderPath, documentId: doc.id };
+        const data = await datiProgetto(ref);
+        check(o);
+        let set;
+        const idTitle = { id: doc.id, title: doc.title };
+        if (doc.type === 'summary') {
+            set = { ...idTitle, mode: 'summary', blocks: blocchiDaTesto(doc.blocks) };
+        } else if (doc.type === 'open') {
+            set = { ...idTitle, type: 'Domande aperte', mode: 'open',
+                items: core().withChatItemIds(doc.items), editedAt: Date.now() };
+        } else {
+            const kind = doc.type === 'flashcards' ? 'flashcards' : 'quiz';
+            const items = core().withChatItemIds(doc.items).map(it => core().denormItem(it, kind, 'options'));
+            set = { ...idTitle, mode: kind === 'quiz' ? 'quiz' : 'flashcard',
+                type: tipoSet[doc.type], items, date: new Date().toISOString() };
+            if (doc.type === 'mc' && doc.qr === true) set.qr = true;
+        }
+        // Registra la provenienza prima della bozza: un'interruzione dopo la
+        // prima resa non deve far sembrare sconosciute le fonti della richiesta.
+        const previous = await leggiRegistro(ref);
+        if (previous && previous.type !== doc.type) throw new Error('Identità già assegnata a un altro tipo di materiale.');
+        if (!previous && await documentoSuDisco(ref, data, true)) throw new Error('Esiste già un documento con questa identità.');
+        check(o);
+        const registered = previous || await sincronizza(ref, set, o.context?.sources || [], null);
+        check(o);
+        const saved = await scriviDocumento(folderPath, set, testata(data), true, () => check(o));
+        const state = await sincronizza(ref, saved, undefined, registered);
+        const start = !state.initialReviewRequested;
+        if (start) await scriviRegistro(ref, { ...state, initialReviewRequested: true });
+        aggiornaElenco(folderPath, saved);
+        window.MappAIVaults?.segnala('materiali-generati', { vaultPath: folderPath });
+        return { ref, start };
+    }
+    // In un documento storico l'ordine sul disco è l'unica identità iniziale
+    // disponibile. L'editor riceve questi ID prima di qualsiasi riordino e li
+    // scrive al primo salvataggio. L'apertura da sola non modifica il foglio.
+    function daDisco(set) {
+        if (!Array.isArray(set.items) || !idValido.test(set.id || '')) throw new Error('Documento non leggibile.');
+        const ids = new Set();
+        const items = set.items.map((it, i) => {
+            const id = it.chatItemId ?? 'legacy-' + (i + 1);
+            if (typeof id !== 'string' || !idValido.test(id) || ids.has(id)) throw new Error('Identità degli esercizi ambigua.');
+            ids.add(id);
+            return it.chatItemId ? it : { ...it, chatItemId: id };
+        });
+        return { ...set, items };
+    }
+    async function documentoSuDisco(ref, data, ammettiAssenza) {
+        const id = ref.documentId;
+        const set = data.studySets?.find(s => s.id === id);
+        if (set) return daDisco(set);
+        const aperte = window.MappAIQuizPrint.relSorgente('Materiale Studio/Scheda-chat-' + id + '.html');
+        const [sheet, summary] = await Promise.all([aperte, relSintesi(id)].map(rel => leggiFacoltativo(ref.vaultPath, rel)));
+        if (sheet !== null && summary === null) return daDisco(leggiFoglio(sheet, id));
+        if (summary !== null && sheet === null) return leggiSintesi(summary, id);
+        if (ammettiAssenza && sheet === null && summary === null) return null;
+        throw new Error('Documento assente o identità ambigua.');
+    }
+    async function caricaMateriali(vaultPath, options) {
+        const [list, registered] = await Promise.all([window.electronAPI.vaultMaterialsList({ vaultPath }), leggiIndiceAperte(vaultPath)]);
+        if (!list?.ok || !Array.isArray(list.files)) throw new Error('Elenco dei materiali non disponibile.');
+        const rendered = list.files.map(f => nomeAperte.exec(f.name)).filter(Boolean).map(m => m[1]);
+        const ids = [...new Set([...registered, ...rendered])];
+        const sheets = await Promise.all(ids.map(async id => {
+            const rel = 'Materiale Studio/Scheda-chat-' + id + '.html';
+            const [source, sheet] = await Promise.all([window.MappAIQuizPrint.relSorgente(rel), rel]
+                .map(relPath => window.electronAPI.readVaultFile({ vaultPath, relPath })));
+            if (assente(source) && assente(sheet)) return null; // prima scrittura interrotta dopo il solo indice
+            const set = leggiFoglio(testoDaFile(source), id);
+            if (assente(sheet) || !testoDaFile(sheet).endsWith(marcaAllievo(set))) await scriviAllievo(vaultPath, rel, set, options);
+            return daDisco(set);
+        }));
+        const summaries = await Promise.all(list.files.filter(f => nomeSintesi.test(f.name)).map(async f => {
+            const id = nomeSintesi.exec(f.name)[1], relPath = relSintesi(id);
+            const set = leggiSintesi(await leggiFacoltativo(vaultPath, relPath), id);
+            return { id, title: set.title, relPath };
+        }));
+        return { sheets: sheets.filter(Boolean), summaries };
+    }
+    async function apriVault(vaultPath, data, mid, banco, assertCurrent) {
+        if (data?.extractionMode !== mode || !window.MappAIFilesCore.idProgettoValido(data.projectId)) throw new Error('Progetto di materiali non valido.');
+        const body = appState.db, path = appState.activeVaultPath, projectId = StorageManager.currentProjectId;
+        const { sheets, summaries } = await caricaMateriali(vaultPath, testata(data));
+        const sets = (data.studySets || []).map(daDisco);
+        if (mid) {
+            const ref = reviewRef(vaultPath, data.projectId, mid);
+            const list = mid.startsWith('disk:') ? summaries : mid.startsWith('oq:') ? sheets : sets;
+            if (!ref || !list.some(d => d.id === ref.documentId)) throw new Error('Documento non trovato nel progetto.');
+        }
+        // L'adozione fa I/O prima di impostare identità e posizione. Si risolvono
+        // su una copia: un cambio di progetto durante l'attesa non va annullato.
+        const binding = { currentProjectId: projectId }, position = {};
+        const id = await StorageManager.adottaVault.call(binding, vaultPath, position, { gesto: 'apri', idCartella: data.projectId,
+            ...(data.progetto && { progetto: data.progetto }), vuota: false });
+        if (id !== data.projectId) throw new Error('Impossibile aprire il progetto con la sua identità.');
+        if (assertCurrent) check({ assertCurrent });
+        if (appState.db !== body || appState.activeVaultPath !== path || StorageManager.currentProjectId !== projectId) throw new Error('Il progetto aperto è cambiato.');
+        if (window.MappAIDocEditor?.hasUnsaved?.()) throw new Error('Salva o chiudi il documento aperto in ELABORA.');
+        if (appState.layoutMode === 'studio') { window.MappAIStudioView?.exit(); appState.layoutMode = 'default'; }
+        window.MappAIVistaCore?.azzeraGenerazione(appState);
+        StorageManager.currentProjectId = id;
+        StorageManager.idInCartella = binding.idInCartella;
+        appState.activeVaultClassDir = position.activeVaultClassDir;
+        appState.activeVaultDiscDir = position.activeVaultDiscDir;
+        appState.activeVaultPath = vaultPath;
+        appState.extractionMode = mode;
+        appState.rootNodeLabel = data.rootNodeLabel;
+        appState.db = { nodes: [], links: [], studySets: sets, chatOpenSheets: sheets, chatSummaries: summaries, sourcesDict: {}, customColors: {} };
+        appState.vaultClasse = data.classe || '';
+        appState.vaultMateria = appState.generationDiscipline = data.materia || '';
+        appState.sources = [];
+        appState.focusTopic = '';
+        appState.studioProfile = undefined;
+        appState._pipelineManifest = null;
+        for (const k of ['_reviewRestoring', '_reviewRestoreError', '_reviewCommit', '_reviewRevision', '_reviewAIContext']) delete appState[k];
+        window.setTutorState?.(null);
+        if (data.progetto?.tipo === 'allievo') window.MappAIClasses?.attivaProfiloProgetto?.(data.progetto);
+        const options = mid ? { materialeChat: mid } : {};
+        if (banco) options.bancoChat = banco;
+        return { options, vaultPath, projectId: id };
+    }
+    async function mostraInElabora({ options, vaultPath, projectId }) {
+        if (appState.activeVaultPath !== vaultPath || StorageManager.currentProjectId !== projectId) return false;
+        return await window.MappAIElaboraConsole.open(options) !== false;
+    }
+    async function open(o) {
+        const r = await window.electronAPI.loadVault(o.vaultPath);
+        if (!r?.success || (o.projectId && r.data.projectId !== o.projectId)) throw new Error('Il progetto non è disponibile.');
+        const mid = o.type === 'summary' ? 'disk:' + relSintesi(o.documentId) : (o.type === 'open' ? 'oq:' : 'set:') + o.documentId;
+        const banco = o.bancoChat ? { ref: reviewRef(o.vaultPath, r.data.projectId, mid), itemId: o.bancoItemId } : null;
+        return apriVault(o.vaultPath, r.data, mid, banco, o.assertCurrent);
+    }
+    async function raccoltaManuale(o) {
+        const { classId, className, discipline } = o.context;
+        const cls = window.MappAIClasses.get(classId);
+        if (!cls || cls.name !== className || !discipline) throw new Error('Classe o materia non disponibile.');
+        const anno = window.MappAIFilesCore.annoProgetto(cls.year || window.MappAITeacherProfile?.data?.anno);
+        const inventario = await window.electronAPI.getAllVaults();
+        check(o);
+        const raccolte = [];
+        for (const v of inventario) {
+            const p = v.progetto;
+            if (v.extractionMode !== mode || p?.tipo !== 'classe' || p.destinatario !== classId ||
+                p.materia !== discipline || p.anno !== anno) continue;
+            const text = await leggiFacoltativo(v.fullPath, indiceManuali);
+            if (text && JSON.parse(text).projectId === v.projectId) raccolte.push(v);
+        }
+        check(o);
+        if (raccolte.length > 1) throw new Error('Più raccolte manuali nella stessa destinazione.');
+        const v = raccolte[0];
+        if (v) return { projectId: v.projectId, vaultPath: v.fullPath, anno };
+        let n = Date.now();
+        while (inventario.some(r => r.projectId === 'proj_' + n)) n++;
+        const projectId = 'proj_' + n;
+        const title = window.t?.('man_collection', 'Materiali manuali') || 'Materiali manuali';
+        const { folderPath } = await creaVaultSenzaNodi({ ...o, projectId, title, language: o.context.language || 'it', anno }, mode);
+        check(o);
+        const mark = await scrivi(folderPath, indiceManuali, JSON.stringify({ projectId }), true);
+        if (mark !== null && JSON.parse(mark).projectId !== projectId) throw new Error('Destinazione non disponibile.');
+        return { projectId, vaultPath: folderPath, anno };
+    }
+    function bozzaManuale(type, title, id) {
+        const base = { id, title };
+        if (type === 'summary') return { ...base, mode: 'summary', bozzaVuota: true, blocks: [{ tag: 'p', html: '', chatItemId: id }] };
+        if (type === 'open') return { ...base, mode: 'open', type: 'Domande aperte', editedAt: Date.now(),
+            items: core().withChatItemIds([{ question: '', guide: '', lines: 4, areas: [] }]) };
+        const flash = type === 'flashcards';
+        const label = type === 'poll' ? tipoSet.mc : tipoSet[type];
+        if (!label) throw new Error('Tipo di materiale non disponibile.');
+        const item = flash ? { front: '', back: '' } : {
+            q: '', options: type === 'tf' ? ['Vero', 'Falso'] : ['', '', '', ''], correct: '', explanation: '',
+            ...(type === 'poll' && { modalitaCartoncini: 'sondaggio' })
+        };
+        return { ...base, mode: flash ? 'flashcard' : 'quiz', type: label, cartonciniAttivi: false,
+            items: core().withChatItemIds([item]), date: new Date().toISOString() };
+    }
+    async function creaManuale(o) {
+        check(o);
+        const { vaultPath, projectId, anno } = await raccoltaManuale(o);
+        const documentId = 'manuale_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+        const ref = { vaultPath, projectId, documentId };
+        const data = await datiProgetto(ref);
+        const p = data.progetto;
+        if (p?.tipo !== 'classe' || p.destinatario !== o.context.classId || p.materia !== o.context.discipline || p.anno !== anno) {
+            throw new Error('Classe o materia cambiate.');
+        }
+        const set = bozzaManuale(o.type, o.title, documentId);
+        const { sheets, summaries } = await caricaMateriali(vaultPath, testata(data));
+        const stessoTipo = set.mode === 'summary' ? summaries : set.mode === 'open' ? sheets :
+            data.studySets.filter(s => s.type === set.type &&
+                (s.items[0]?.modalitaCartoncini === 'sondaggio') === (o.type === 'poll'));
+        if (stessoTipo.some(s => s.title === set.title)) throw Object.assign(new Error(), { code: 'manual_duplicate' });
+        check(o);
+        // Lo stesso salvataggio locale degli editor, senza inviare una bozza vuota al modello.
+        await scriviDocumento(vaultPath, set, testata(data), true, () => check(o));
+        window.MappAIVaults?.segnala('materiali-generati', { vaultPath });
+        try {
+            check(o);
+            return await open({ ...ref, type: o.type, assertCurrent: o.assertCurrent });
+        } catch (e) { throw Object.assign(e, { code: 'manual_stored' }); }
+    }
+    async function registroCorrente(ref) {
+        const data = await datiProgetto(ref);
+        const set = await documentoSuDisco(ref, data);
+        const previous = await leggiRegistro(ref);
+        // Un arresto fra la decisione e il documento può lasciare la proposta
+        // preparata sul disco. La decisione si conferma soltanto se coincide
+        // con il contenuto effettivo del documento docente.
+        const pending = previous?.pendingProposal;
+        let base = previous;
+        if (pending) {
+            base = { ...previous };
+            delete base.pendingProposal;
+            if (JSON.stringify(modello(set)) === JSON.stringify(pending.document)) base = pending.state;
+        }
+        const state = await sincronizza(ref, set, undefined, base);
+        if (pending) await scriviRegistro(ref, state);
+        return { data, set, state };
+    }
+    async function salvaAggiornamento(ref, set, html) {
+        const { data, state, set: original } = await registroCorrente(ref);
+        if (original.mode !== set.mode) throw new Error('Il documento da salvare è cambiato.');
+        const saved = await scriviDocumento(ref.vaultPath, set, testata(data), false, undefined, html);
+        await sincronizza(ref, saved, undefined, state);
+        aggiornaElenco(ref.vaultPath, saved);
+        return { ok: true };
+    }
+    return {
+        apriManuale: o => inOrdine(() => creaManuale(o)).then(r => mostraInElabora(r).catch(() => false)),
+        paragrafoIniziale(html, relPath) {
+            const id = nomeSintesi.exec(relPath.split('/').pop())?.[1];
+            if (!id?.startsWith('manuale_')) return null;
+            try { return leggiSintesi(html, id).blocks.find(b => b.html === '') || null; }
+            catch { return null; }
+        },
+        async save(o) {
+            const { ref, start } = await inOrdine(() => salva(o));
+            // La rete sta fuori dalla coda delle scritture: ELABORA può aprire
+            // e modificare la bozza mentre il giudice sta ancora rispondendo.
+            if (start) void revisione().start(ref, { assertCurrent: o.assertCurrent }).catch(err => console.warn('[chat] controllo in sospeso:', err.message));
+            return ref;
+        },
+        reviewRef,
+        readReview: ref => inOrdine(async () => (await registroCorrente(ref)).state),
+        updateReview: (ref, fn) => inOrdine(async () => {
+            const { state } = await registroCorrente(ref);
+            const next = fn(state);
+            if (next === state) return state;
+            return scriviRegistro(ref, next);
+        }),
+        // Il montaggio del Banco legge il registro attraverso la stessa coda.
+        // Prima si completa l'adozione del vault, poi si attende l'interfaccia.
+        open: o => inOrdine(() => open(o)).then(mostraInElabora),
+        apriVault: (vaultPath, data) => inOrdine(() => apriVault(vaultPath, data)).then(mostraInElabora),
+        salvaModifica(vaultPath, set) {
+            if (typeof set?.id !== 'string' || !idValido.test(set.id)) throw new Error('Identità del documento non valida.');
+            const ref = { vaultPath, projectId: StorageManager.currentProjectId, documentId: set.id };
+            const snapshot = { ...set, items: core().withChatItemIds(set.items) };
+            return inOrdine(() => salvaAggiornamento(ref, snapshot));
+        },
+        salvaSintesi(ref, title, blocks, html) {
+            const set = { id: ref.documentId, title, mode: 'summary', blocks };
+            return inOrdine(() => salvaAggiornamento(ref, set, html));
+        },
+        applyProposal(ref, itemId, issueId, options) {
+            return inOrdine(async () => {
+                const { data, set, state } = await registroCorrente(ref);
+                const result = revisione().applyToDocument(state, itemId, issueId, options.version, modello(set));
+                const updated = { ...set, title: result.document.title, editedAt: Date.now() };
+                if (set.mode === 'summary') {
+                    const originals = new Map(set.blocks.map(b => [b.chatItemId, b]));
+                    updated.blocks = result.document.items.map(b => {
+                        const old = originals.get(b.chatItemId);
+                        if (!old || b.tag !== old.tag || typeof b.text !== 'string' || !b.text.trim()) throw new Error('La sezione da correggere è cambiata.');
+                        return core().plainText(old.html) === b.text ? old : { ...old, html: core().escHtml(b.text) };
+                    });
+                } else if (set.mode === 'open') updated.items = result.document.items;
+                else updated.items = result.document.items.map(it => core().denormItem(it, core().kindOfSet(set), core().shapeOfItems(set.items)));
+                const checkCurrent = () => { if (options.assertCurrent) check(options); };
+                checkCurrent();
+                await scriviRegistro(ref, { ...state, pendingProposal: { document: modello(updated), state: result.state } });
+                checkCurrent();
+                const saved = await scriviDocumento(ref.vaultPath, updated, testata(data), false, checkCurrent);
+                const next = revisione().sync(result.state, { ...ref, ...modello(saved) });
+                await scriviRegistro(ref, next);
+                aggiornaElenco(ref.vaultPath, saved);
+                return next;
+            });
+        }
+    };
+})();
 
 window.ensureProjectVault = async function (opts) {
     opts = opts || {};
@@ -266,12 +826,13 @@ window.ensureProjectVault = async function (opts) {
             try { cls = (window.MappAIClasses && window.MappAIClasses.getActive()) || null; } catch (e) { cls = null; }
             try { allievo = (window.MappAIClasses && window.MappAIClasses.activeStudentName) ? window.MappAIClasses.activeStudentName() : ''; } catch (e) { allievo = ''; }
         }
+        const profiloId = allievo ? window.MappAIClasses.activeStudentId?.() : undefined;
         var info = await window.electronAPI.filesRootGet();
         var base = info && info.mapsBaseDir;
         if (!base) return null;
 
         var vaultName = FC.vaultFolderName(appState.rootNodeLabel || 'Mappa');
-        var classDir = (cls && cls.name) ? FC.mapClassFolder(cls.sede, cls.name) : null;
+        var classDir = (cls && cls.name) ? FC.mapClassFolder(cls.sede, cls.name, cls.classDir) : null;
         // Disciplina scelta all'avvio della generazione (29/7) → livello di cartella
         // dentro la classe. Senza classe non c'è disciplina: la mappa va in Generico.
         var discDir = classDir ? FC.disciplineFolder(appState.generationDiscipline || '') : '';
@@ -302,6 +863,10 @@ window.ensureProjectVault = async function (opts) {
           ? FC.mapVaultParentsFor(allievo, classDir, discDir)
           : FC.mapVaultParents(classDir, discDir);
         var folderPath = [radice].concat(parents, [finalName]).join('/');
+        const annuale = info.projectsBaseDir && await window.destinazioneProgetto(info, {
+            titolo: appState.rootNodeLabel || 'Mappa', classe: cls, allievo, profiloId, materia: appState.generationDiscipline || ''
+        }, all);
+        if (annuale) folderPath = annuale.folderPath;
         /* 0061 (29/09; ADR 0013): la cartella si ADOTTA prima di scriverla, come fa già
            la pipeline, col gesto che dice il motivo: `generation` → `nuova` (nessuna
            ricerca per nome: la mappa appena generata non eredita l'id di un'omonima),
@@ -325,7 +890,7 @@ window.ensureProjectVault = async function (opts) {
             var TCg = window.MappAITeachCore;
             await StorageManager.adottaVault(folderPath, appState, {
                 gesto: (TCg && TCg.gestoDiCreazione) ? TCg.gestoDiCreazione(opts.reason) : 'nuova',
-                cartelle: all || []
+                cartelle: all || [], progetto: annuale?.progetto
             });
         } else {
             appState.activeVaultClassDir = classDir;
@@ -333,7 +898,14 @@ window.ensureProjectVault = async function (opts) {
         }
         appState.activeVaultPath = folderPath;
         var saveRes;
-        try { saveRes = await window.electronAPI.saveVault({ folderPath: folderPath, mapData: window.buildVaultMapData() }); }
+        try {
+            const mapData = window.buildVaultMapData();
+            if (annuale) {
+                mapData.progetto = annuale.progetto;
+                mapData.userProfile = window.profiloDestinazioneProgetto(annuale.progetto);
+            }
+            saveRes = await window.electronAPI.saveVault({ folderPath, mapData });
+        }
         catch (e) { rimetti(); throw e; }
         if (!saveRes || !saveRes.success) { rimetti(); return null; }
         /* AUTO-VAULT a fine generazione: è il caso che Giacomo vedeva più spesso —
@@ -445,10 +1017,7 @@ window.loadMapVault = async function () {
         const result = await window.electronAPI.pickFolder({ importOnly: true });
         if (result.canceled) return;
 
-        /* 0095 (ADR 0021): la cartella scelta non si apre più dov'è: si COPIA in
-           Mappe/<classe>/<materia>/ e si apre la copia (l'originale resta com'è).
-           Una cartella già in Mappe/ o in Allievi/ torna com'è (D3). Spento con
-           `mappai_nome_da_cartella = '0'`, e senza il modulo (reader): come prima. */
+        // In Electron si apre solo la copia annuale restituita dall'importatore.
         let imp = null;
         if (window.MappAIImportVault && window.MappAIImportVault.attivo()) {
             imp = await window.MappAIImportVault.importa(result.folderPath);
@@ -462,10 +1031,16 @@ window.loadMapVault = async function () {
 
         window.showLoadingOverlay(false);
         if (loadRes.success) {
+            if (loadRes.data?.extractionMode === 'materiali-chat') {
+                return await window.MappAIChatMaterialiVault.apriVault(result.folderPath, loadRes.data);
+            }
             if (loadRes.data && loadRes.data.extractionMode === 'lettura') {
                 const reading = window.MappAIPercorsoLettura;
                 if (!reading || typeof reading.openVault !== 'function') throw new Error(window.t('pl_runtime_missing', 'Il percorso di lettura non è disponibile in questa versione.'));
-                return await reading.openVault({ folderPath: result.folderPath, data: loadRes.data });
+                const aperto = await reading.openVault({ folderPath: result.folderPath, data: loadRes.data });
+                if (aperto !== false && appState.activeVaultPath === result.folderPath && loadRes.data.progetto?.tipo === 'allievo')
+                    window.MappAIClasses?.attivaProfiloProgetto?.(loadRes.data.progetto);
+                return aperto;
             }
             if (window.MappAIStudioView && appState.layoutMode === 'studio') {
                 window.MappAIStudioView.exit();
@@ -485,6 +1060,7 @@ window.loadMapVault = async function () {
                attesa in più (il tetto delle microtask di tests/review-store.test.js). */
             if (typeof StorageManager !== 'undefined' && StorageManager.adottaVault) {
                 await StorageManager.adottaVault(result.folderPath, appState, { gesto: 'apri', idCartella: loadRes.data.projectId,
+                    ...(loadRes.data.progetto && { progetto: loadRes.data.progetto }),
                     vuota: !(loadRes.data.nodes || []).length && !loadRes.data._pipelineManifest });
             }
             appState.extractionMode = loadRes.data.extractionMode || "mindmap";
@@ -620,6 +1196,8 @@ window.loadMapVault = async function () {
                 await window.MappAIReview.restore(result.folderPath, loadRes.data._pipelineManifest || null, { fromCache: false });
             } else if (loadRes.data._pipelineManifest?.review) throw new Error('Revisione non disponibile: caricamento interrotto');
             appState._reviewRestoring = false;
+            if (appState.activeVaultPath === result.folderPath && loadRes.data.progetto?.tipo === 'allievo')
+                window.MappAIClasses?.attivaProfiloProgetto?.(loadRes.data.progetto);
             if (window.renderStudySets) window.renderStudySets();
 
             /* LE FONTI TORNANO DAL VAULT (9/8). Senza questo, riaprendo una mappa
@@ -723,15 +1301,32 @@ window.openJSONUploader = function () {
     if (fileInput) fileInput.click();
 };
 
-window.startEmptyMap = function () {
+window.startEmptyMap = function (options) {
+    const title = options?.title?.trim() || 'Nuovo Progetto';
+    if (options) {
+        if (window.mappaiOccupato?.() || window.MappAIDocEditor?.hasUnsaved?.()) {
+            window.showToast(window.t('man_busy', 'Concludi il lavoro aperto prima di creare una mappa.'), 'warning');
+            return;
+        }
+        if (appState.layoutMode === 'studio') window.MappAIStudioView?.exit();
+        if (appState.db?.nodes?.length && typeof StorageManager !== 'undefined') StorageManager.saveCurrentProject();
+        window.MappAIVistaCore?.azzeraGenerazione(appState);
+        window.resetVaultState();
+        appState.activeVaultDiscDir = null;
+        appState.vaultClasse = '';
+        appState.vaultMateria = '';
+        appState.focusTopic = '';
+        appState.sources = [];
+        window.setTutorState?.(null);
+    }
     // Reset DB to a single root node
     const rootId = "node_" + Math.random().toString(36).substr(2, 9);
     appState.db = {
-        nodes: [{ id: rootId, label: "Nuovo Progetto", level: 0, group: 0, desc: "Inizia a scrivere qui..." }],
+        nodes: [{ id: rootId, label: title, level: 0, group: 0, desc: options ? '' : 'Inizia a scrivere qui...' }],
         links: []
     };
-    appState.rootNodeLabel = "Nuovo Progetto";
-    appState.extractionMode = "mindmap";
+    appState.rootNodeLabel = title;
+    appState.extractionMode = options?.mode === 'kg' ? 'kg' : 'mindmap';
 
     // Reset simulation
     simulation = null;

@@ -1,0 +1,132 @@
+@font-face {
+    font-family: 'Atkinson Hyperlegible Next';
+    src: url('./Atkinson-Regular.ttf') format('truetype');
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Atkinson Hyperlegible Next';
+    src: url('./Atkinson-Bold.ttf') format('truetype');
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+/* Regola 12: la pagina autonoma riprende i ruoli di kit.css anche offline. */
+html.ui.scanner-telefono {
+    --ui-font: 'Atkinson Hyperlegible Next', sans-serif;
+    --ui-fondo: var(--mm-fondo, #fff);
+    --ui-pannello: var(--mm-neutro, #f1f4f8);
+    --ui-testo: var(--mm-testo, #404040);
+    --ui-testo-2: var(--mm-testo-2, #475569);
+    --ui-azione: var(--man-verde, #6ee7b7);
+    --ui-su-azione: var(--man-su-verde, #404040);
+    --ui-fuoco: var(--mm-focus, #ea580c);
+    --ui-gap: clamp(10px, 3vw, 14px);
+    --ui-r: var(--mm-r-btn, 10px);
+    --ui-r-riquadro: var(--mm-r-box, 16px);
+    color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0 auto;
+    max-width: 42rem;
+    padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+             max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--ui-fondo);
+    overflow-wrap: anywhere;
+}
+header, header strong, header span, .ui-btn {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+header {
+    flex-wrap: wrap;
+    margin-bottom: var(--ui-gap);
+    font-weight: 700;
+    font-size: 1.125rem;
+    line-height: 1.2;
+}
+header strong { font-size: 1.625rem; }
+header strong::before {
+    content: "";
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--ui-testo) 16%, var(--ui-pannello) 18%);
+}
+header span { color: var(--ui-testo-2); }
+header span::before {
+    content: "";
+    width: .45em;
+    height: .45em;
+    border: solid #bbb;
+    border-width: 3px 3px 0 0;
+    transform: rotate(45deg);
+}
+main {
+    display: grid;
+    gap: var(--ui-gap);
+    background: var(--ui-pannello);
+    border-radius: var(--ui-r-riquadro);
+    padding: var(--ui-gap);
+}
+main > * { min-width: 0; }
+h1, p { margin: 0; }
+.istruzioni, #giro:not(:empty) {
+    background: var(--ui-fondo);
+    border-radius: var(--ui-r-riquadro);
+    padding: clamp(14px, 4vw, 20px);
+}
+h1 { font-size: 1.375rem; line-height: 1.2; text-wrap: balance; }
+#stato, #giro { font-size: 1.0625rem; line-height: 1.4; }
+#stato { margin-top: .5rem; color: var(--ui-testo-2); }
+#stato.recupero { color: #92400e; }
+#stato.collegato, #giro.collegato { color: #166534; }
+#giro:not(:empty) { font-weight: 700; }
+video {
+    display: block;
+    width: 100%;
+    max-height: 48vh;
+    max-height: clamp(10rem, 100svh - 22rem, 52svh);
+    margin-inline: auto;
+    object-fit: contain;
+    background: var(--ui-testo);
+    border-radius: var(--ui-r-riquadro);
+}
+.ui-azioni { flex-wrap: wrap; gap: 8px; }
+.ui-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+    min-height: 48px;
+    padding: 12px;
+    font: 700 1.125rem/1.25 var(--ui-font);
+    color: var(--ui-su-azione);
+    background: var(--ui-azione);
+    border: 0;
+}
+.ui-btn svg { flex: none; width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.ui-btn:hover:enabled { background: var(--ui-azione); box-shadow: none; }
+#fine { flex-grow: 0; margin-left: auto; color: var(--ui-testo); background: var(--ui-fondo); font-weight: 400; }
+#fine:hover:enabled { color: #fff; background: var(--mm-toolbar-hover-fondo, #4f46e5); box-shadow: none; }
+.ui-btn:focus-visible { outline: 2px solid var(--ui-fuoco); outline-offset: 2px; }
+.ui-btn:disabled { opacity: .55; }
+[hidden], #giro:empty, .ui-azioni:not(:has(button:not([hidden]))) { display: none; }
+
+/* In orizzontale il video o il QR affiancano istruzioni e comandi. */
+@media (orientation: landscape) and (min-width: 32rem) {
+    body { max-width: 62rem; }
+    main:has(video:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-content: start;
+    }
+    main > :is(.istruzioni, #giro, .ui-azioni) { grid-column: 1; }
+    video, #conferma {
+        grid-column: 2;
+        grid-row: 1 / span 3;
+        align-self: center;
+        max-height: calc(100svh - 7rem);
+    }
+}

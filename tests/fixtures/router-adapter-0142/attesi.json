@@ -1,0 +1,3993 @@
+{
+  "origine": "Sintetico. Richieste scritte indipendentemente; schema fotografato dalla consegna storica del 5/11, non generato dai moduli sotto prova.",
+  "google": {
+    "model": "google-sintetico",
+    "body": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Genera sei elementi: a, b, c, d, e, f."
+            }
+          ]
+        }
+      ],
+      "systemInstruction": {
+        "parts": [
+          {
+            "text": "Fixture sintetica; solo testo."
+          }
+        ]
+      },
+      "generationConfig": {
+        "temperature": 0.1,
+        "maxOutputTokens": 512,
+        "responseMimeType": "application/json",
+        "responseSchema": {
+          "type": "object",
+          "properties": {
+            "elementi": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "elementi"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "infomaniak": {
+    "model": "google/gemma-4-31B-it",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Sistema: uno. Due."
+      },
+      {
+        "role": "user",
+        "content": "Richiesta: uno. Due."
+      },
+      {
+        "role": "assistant",
+        "content": "Risposta precedente."
+      },
+      {
+        "role": "user",
+        "content": "Verifica."
+      }
+    ],
+    "temperature": 0.1,
+    "max_completion_tokens": 512,
+    "stream": true,
+    "n": 1,
+    "reasoning_effort": "none",
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "mappai_giudice_v1",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "versione": {
+              "type": "string",
+              "enum": [
+                "giudice-json@1"
+              ]
+            },
+            "esame": {
+              "type": "object",
+              "properties": {
+                "i-open": {
+                  "type": "boolean"
+                },
+                "i-mc": {
+                  "type": "boolean"
+                },
+                "i-synthesis": {
+                  "type": "boolean"
+                },
+                "i-flashcard": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "i-open",
+                "i-mc",
+                "i-synthesis",
+                "i-flashcard"
+              ],
+              "additionalProperties": false
+            },
+            "affermazioni": {
+              "type": "object",
+              "properties": {
+                "c1": {
+                  "type": "object",
+                  "properties": {
+                    "esito": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "NO",
+                        "INCERTO",
+                        "ISTR"
+                      ]
+                    },
+                    "prove": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "s1",
+                          "s2",
+                          "s3",
+                          "s4",
+                          "s5",
+                          "s6"
+                        ]
+                      },
+                      "minItems": 0,
+                      "maxItems": 5
+                    },
+                    "problema": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "esito",
+                    "prove",
+                    "problema"
+                  ],
+                  "additionalProperties": false,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "OK"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 5
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "NO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 1
+                        },
+                        "problema": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "INCERTO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 0,
+                          "maxItems": 0
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "ISTR"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 0,
+                          "maxItems": 0
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "c2": {
+                  "type": "object",
+                  "properties": {
+                    "esito": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "NO",
+                        "INCERTO",
+                        "ISTR"
+                      ]
+                    },
+                    "prove": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "s1",
+                          "s2",
+                          "s3",
+                          "s4",
+                          "s5",
+                          "s6"
+                        ]
+                      },
+                      "minItems": 0,
+                      "maxItems": 5
+                    },
+                    "problema": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "esito",
+                    "prove",
+                    "problema"
+                  ],
+                  "additionalProperties": false,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "OK"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 5
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "NO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 1
+                        },
+                        "problema": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "INCERTO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 0,
+                          "maxItems": 0
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "ISTR"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 0,
+                          "maxItems": 0
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "c3": {
+                  "type": "object",
+                  "properties": {
+                    "esito": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "NO",
+                        "INCERTO"
+                      ]
+                    },
+                    "prove": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "s1",
+                          "s2",
+                          "s3",
+                          "s4",
+                          "s5",
+                          "s6"
+                        ]
+                      },
+                      "minItems": 0,
+                      "maxItems": 5
+                    },
+                    "problema": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "esito",
+                    "prove",
+                    "problema"
+                  ],
+                  "additionalProperties": false,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "OK"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 5
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "NO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 1
+                        },
+                        "problema": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "INCERTO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 0,
+                          "maxItems": 0
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "c4": {
+                  "type": "object",
+                  "properties": {
+                    "esito": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "NO",
+                        "INCERTO"
+                      ]
+                    },
+                    "prove": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "s1",
+                          "s2",
+                          "s3",
+                          "s4",
+                          "s5",
+                          "s6"
+                        ]
+                      },
+                      "minItems": 0,
+                      "maxItems": 5
+                    },
+                    "problema": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "esito",
+                    "prove",
+                    "problema"
+                  ],
+                  "additionalProperties": false,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "OK"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 5
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "NO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 1
+                        },
+                        "problema": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "INCERTO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 0,
+                          "maxItems": 0
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "c5": {
+                  "type": "object",
+                  "properties": {
+                    "esito": {
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "NO",
+                        "INCERTO"
+                      ]
+                    },
+                    "prove": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "s1",
+                          "s2",
+                          "s3",
+                          "s4",
+                          "s5",
+                          "s6"
+                        ]
+                      },
+                      "minItems": 0,
+                      "maxItems": 5
+                    },
+                    "problema": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "esito",
+                    "prove",
+                    "problema"
+                  ],
+                  "additionalProperties": false,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "OK"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 5
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "NO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "maxItems": 1
+                        },
+                        "problema": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "esito": {
+                          "type": "string",
+                          "enum": [
+                            "INCERTO"
+                          ]
+                        },
+                        "prove": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "minItems": 0,
+                          "maxItems": 0
+                        },
+                        "problema": {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ]
+                        }
+                      },
+                      "required": [
+                        "esito",
+                        "prove",
+                        "problema"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "c1",
+                "c2",
+                "c3",
+                "c4",
+                "c5"
+              ],
+              "additionalProperties": false
+            },
+            "alternativeLette": {
+              "type": "object",
+              "properties": {
+                "i-mc": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1,
+                      2
+                    ]
+                  },
+                  "minItems": 0,
+                  "maxItems": 3
+                }
+              },
+              "required": [
+                "i-mc"
+              ],
+              "additionalProperties": false
+            },
+            "segnalazioni": {
+              "type": "object",
+              "properties": {
+                "i-open": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "campo": {
+                        "type": "string",
+                        "enum": [
+                          "$item",
+                          "question",
+                          "guide",
+                          "criteria"
+                        ]
+                      },
+                      "tipo": {
+                        "type": "string",
+                        "enum": [
+                          "semantic",
+                          "coherence",
+                          "editorial",
+                          "accessibility"
+                        ]
+                      },
+                      "prova": {
+                        "type": "object",
+                        "properties": {
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "fonte",
+                              "campo"
+                            ]
+                          },
+                          "riferimento": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "tipo",
+                          "riferimento"
+                        ],
+                        "additionalProperties": false,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "fonte"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "s1",
+                                  "s2",
+                                  "s3",
+                                  "s4",
+                                  "s5",
+                                  "s6"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "campo"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "question",
+                                  "guide",
+                                  "criteria"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "problema": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "campo",
+                      "tipo",
+                      "prova",
+                      "problema"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 200
+                },
+                "i-mc": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "campo": {
+                        "type": "string",
+                        "enum": [
+                          "$item",
+                          "question",
+                          "options",
+                          "correctIndex",
+                          "explanation"
+                        ]
+                      },
+                      "tipo": {
+                        "type": "string",
+                        "enum": [
+                          "semantic",
+                          "coherence",
+                          "editorial",
+                          "accessibility"
+                        ]
+                      },
+                      "prova": {
+                        "type": "object",
+                        "properties": {
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "fonte",
+                              "campo"
+                            ]
+                          },
+                          "riferimento": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "tipo",
+                          "riferimento"
+                        ],
+                        "additionalProperties": false,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "fonte"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "s1",
+                                  "s2",
+                                  "s3",
+                                  "s4",
+                                  "s5",
+                                  "s6"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "campo"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "question",
+                                  "options",
+                                  "correctIndex",
+                                  "explanation"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "problema": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "campo",
+                      "tipo",
+                      "prova",
+                      "problema"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 200
+                },
+                "i-synthesis": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "campo": {
+                        "type": "string",
+                        "enum": [
+                          "$item",
+                          "text"
+                        ]
+                      },
+                      "tipo": {
+                        "type": "string",
+                        "enum": [
+                          "semantic",
+                          "coherence",
+                          "editorial",
+                          "accessibility"
+                        ]
+                      },
+                      "prova": {
+                        "type": "object",
+                        "properties": {
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "fonte",
+                              "campo"
+                            ]
+                          },
+                          "riferimento": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "tipo",
+                          "riferimento"
+                        ],
+                        "additionalProperties": false,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "fonte"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "s1",
+                                  "s2",
+                                  "s3",
+                                  "s4",
+                                  "s5",
+                                  "s6"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "campo"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "text"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "problema": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "campo",
+                      "tipo",
+                      "prova",
+                      "problema"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 200
+                },
+                "i-flashcard": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "campo": {
+                        "type": "string",
+                        "enum": [
+                          "$item",
+                          "question",
+                          "answer"
+                        ]
+                      },
+                      "tipo": {
+                        "type": "string",
+                        "enum": [
+                          "semantic",
+                          "coherence",
+                          "editorial",
+                          "accessibility"
+                        ]
+                      },
+                      "prova": {
+                        "type": "object",
+                        "properties": {
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "fonte",
+                              "campo"
+                            ]
+                          },
+                          "riferimento": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "tipo",
+                          "riferimento"
+                        ],
+                        "additionalProperties": false,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "fonte"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "s1",
+                                  "s2",
+                                  "s3",
+                                  "s4",
+                                  "s5",
+                                  "s6"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "campo"
+                                ]
+                              },
+                              "riferimento": {
+                                "type": "string",
+                                "enum": [
+                                  "question",
+                                  "answer"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tipo",
+                              "riferimento"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "problema": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "campo",
+                      "tipo",
+                      "prova",
+                      "problema"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 200
+                }
+              },
+              "required": [
+                "i-open",
+                "i-mc",
+                "i-synthesis",
+                "i-flashcard"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "versione",
+            "esame",
+            "affermazioni",
+            "alternativeLette",
+            "segnalazioni"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "stream_options": {
+      "include_usage": true
+    }
+  },
+  "contenutoStorico": {
+    "quattro-materiali-completi": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "completo",
+        "motivo": "copertura-dichiarata-completa"
+      },
+      "errori": []
+    },
+    "ok-piu-prove": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\",\"s6\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1",
+              "s6"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "completo",
+        "motivo": "copertura-dichiarata-completa"
+      },
+      "errori": []
+    },
+    "no-con-prova": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"NO\",\"prove\":[\"s6\"],\"problema\":\"La collocazione contraddice il passaggio citato.\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "NO",
+            "prove": [
+              "s6"
+            ],
+            "problema": "La collocazione contraddice il passaggio citato."
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [
+        {
+          "origine": "affermazione",
+          "claimId": "c1",
+          "itemId": "i-open",
+          "campo": "guide",
+          "tipo": "semantic",
+          "prova": {
+            "tipo": "fonte",
+            "riferimento": "s6"
+          },
+          "problema": "La collocazione contraddice il passaggio citato."
+        }
+      ],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "NO",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "completo",
+        "motivo": "copertura-dichiarata-completa"
+      },
+      "errori": []
+    },
+    "incerto-valido-ma-parziale": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"INCERTO\",\"prove\":[],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "INCERTO",
+            "prove": [],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "INCERTO",
+            "controllata": false
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "parziale",
+        "motivo": "esame-claim-o-alternative-incompleti"
+      },
+      "errori": []
+    },
+    "esame-false-parziale": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":false,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": false,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "parziale",
+        "motivo": "esame-claim-o-alternative-incompleti"
+      },
+      "errori": []
+    },
+    "mc-parziale": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "parziale",
+        "motivo": "esame-claim-o-alternative-incompleti"
+      },
+      "errori": []
+    },
+    "mc-vuota-parziale": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": []
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "parziale",
+        "motivo": "esame-claim-o-alternative-incompleti"
+      },
+      "errori": []
+    },
+    "istr-introduzione-sintesi": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "completo",
+        "motivo": "copertura-dichiarata-completa"
+      },
+      "errori": []
+    },
+    "segnalazione-fonte": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[{\"campo\":\"guide\",\"tipo\":\"semantic\",\"prova\":{\"tipo\":\"fonte\",\"riferimento\":\"s6\"},\"problema\":\"La collocazione richiede una verifica sul passaggio indicato.\"}],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [
+            {
+              "campo": "guide",
+              "tipo": "semantic",
+              "prova": {
+                "tipo": "fonte",
+                "riferimento": "s6"
+              },
+              "problema": "La collocazione richiede una verifica sul passaggio indicato."
+            }
+          ],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [
+        {
+          "origine": "segnalazione",
+          "itemId": "i-open",
+          "campo": "guide",
+          "tipo": "semantic",
+          "prova": {
+            "tipo": "fonte",
+            "riferimento": "s6"
+          },
+          "problema": "La collocazione richiede una verifica sul passaggio indicato."
+        }
+      ],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "completo",
+        "motivo": "copertura-dichiarata-completa"
+      },
+      "errori": []
+    },
+    "segnalazione-campo": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[{\"campo\":\"question\",\"tipo\":\"coherence\",\"prova\":{\"tipo\":\"campo\",\"riferimento\":\"guide\"},\"problema\":\"La consegna e la guida richiedono posizioni diverse.\"}],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [
+            {
+              "campo": "question",
+              "tipo": "coherence",
+              "prova": {
+                "tipo": "campo",
+                "riferimento": "guide"
+              },
+              "problema": "La consegna e la guida richiedono posizioni diverse."
+            }
+          ],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [
+        {
+          "origine": "segnalazione",
+          "itemId": "i-open",
+          "campo": "question",
+          "tipo": "coherence",
+          "prova": {
+            "tipo": "campo",
+            "riferimento": "guide"
+          },
+          "problema": "La consegna e la guida richiedono posizioni diverse."
+        }
+      ],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "completo",
+        "motivo": "copertura-dichiarata-completa"
+      },
+      "errori": []
+    },
+    "segnalazione-item": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[{\"campo\":\"$item\",\"tipo\":\"editorial\",\"prova\":{\"tipo\":\"campo\",\"riferimento\":\"question\"},\"problema\":\"La domanda contiene un refuso.\"}],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": true,
+      "valore": {
+        "versione": "giudice-json@1",
+        "esame": {
+          "i-open": true,
+          "i-mc": true,
+          "i-synthesis": true,
+          "i-flashcard": true
+        },
+        "affermazioni": {
+          "c1": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c2": {
+            "esito": "ISTR",
+            "prove": [],
+            "problema": ""
+          },
+          "c3": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c4": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          },
+          "c5": {
+            "esito": "OK",
+            "prove": [
+              "s1"
+            ],
+            "problema": ""
+          }
+        },
+        "alternativeLette": {
+          "i-mc": [
+            0,
+            1,
+            2
+          ]
+        },
+        "segnalazioni": {
+          "i-open": [
+            {
+              "campo": "$item",
+              "tipo": "editorial",
+              "prova": {
+                "tipo": "campo",
+                "riferimento": "question"
+              },
+              "problema": "La domanda contiene un refuso."
+            }
+          ],
+          "i-mc": [],
+          "i-synthesis": [],
+          "i-flashcard": []
+        }
+      },
+      "qualita": "non-verificata",
+      "problemiDichiarati": [
+        {
+          "origine": "segnalazione",
+          "itemId": "i-open",
+          "campo": "$item",
+          "tipo": "editorial",
+          "prova": {
+            "tipo": "campo",
+            "riferimento": "question"
+          },
+          "problema": "La domanda contiene un refuso."
+        }
+      ],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "complete": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "affermazioni": [
+          {
+            "id": "c1",
+            "itemId": "i-open",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c2",
+            "itemId": "i-open",
+            "esito": "ISTR",
+            "controllata": true
+          },
+          {
+            "id": "c3",
+            "itemId": "i-mc",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c4",
+            "itemId": "i-synthesis",
+            "esito": "OK",
+            "controllata": true
+          },
+          {
+            "id": "c5",
+            "itemId": "i-flashcard",
+            "esito": "OK",
+            "controllata": true
+          }
+        ],
+        "alternative": [
+          {
+            "itemId": "i-mc",
+            "lette": [
+              0,
+              1,
+              2
+            ],
+            "totale": 3
+          }
+        ]
+      },
+      "completamento": {
+        "stato": "completo",
+        "motivo": "copertura-dichiarata-completa"
+      },
+      "errori": []
+    },
+    "fonte-inesistente": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s99\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1/prove/0",
+          "codice": "enum"
+        }
+      ]
+    },
+    "ok-senza-prove": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "anyOf"
+        }
+      ]
+    },
+    "no-piu-prove": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"NO\",\"prove\":[\"s1\",\"s6\"],\"problema\":\"Contraddizione.\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "anyOf"
+        }
+      ]
+    },
+    "troppe-prove": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\",\"s2\",\"s3\",\"s4\",\"s5\",\"s6\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "anyOf"
+        },
+        {
+          "path": "/affermazioni/c1/prove",
+          "codice": "maxItems"
+        }
+      ]
+    },
+    "prove-duplicate": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\",\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1/prove",
+          "codice": "riferimenti-duplicati"
+        }
+      ]
+    },
+    "esiti-mescolati": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK ISTR\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "anyOf"
+        },
+        {
+          "path": "/affermazioni/c1/esito",
+          "codice": "enum"
+        }
+      ]
+    },
+    "claim-id-attivita": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"i-open\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "required"
+        },
+        {
+          "path": "/affermazioni/i-open",
+          "codice": "additionalProperties"
+        }
+      ]
+    },
+    "claim-id-sconosciuto": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c99\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c99",
+          "codice": "additionalProperties"
+        }
+      ]
+    },
+    "claim-mancante": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "required"
+        }
+      ]
+    },
+    "istr-fatto-sintesi": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c4",
+          "codice": "anyOf"
+        },
+        {
+          "path": "/affermazioni/c4/esito",
+          "codice": "enum"
+        }
+      ]
+    },
+    "istr-flashcard-vietato": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c5",
+          "codice": "anyOf"
+        },
+        {
+          "path": "/affermazioni/c5/esito",
+          "codice": "enum"
+        }
+      ]
+    },
+    "istr-con-prova": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c2",
+          "codice": "anyOf"
+        }
+      ]
+    },
+    "incerto-con-prova": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"INCERTO\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "anyOf"
+        }
+      ]
+    },
+    "ok-con-problema": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"Nota non ammessa.\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1",
+          "codice": "anyOf"
+        }
+      ]
+    },
+    "no-senza-problema": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"NO\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/affermazioni/c1/problema",
+          "codice": "problema-vuoto-o-lungo"
+        }
+      ]
+    },
+    "mc-su-aperta": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2],\"i-open\":[0]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/alternativeLette/i-open",
+          "codice": "additionalProperties"
+        }
+      ]
+    },
+    "mc-indice-inesistente": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,3]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/alternativeLette/i-mc/2",
+          "codice": "enum"
+        }
+      ]
+    },
+    "mc-indice-duplicato": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,0,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/alternativeLette/i-mc",
+          "codice": "indici-duplicati"
+        }
+      ]
+    },
+    "mc-mappa-mancante": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/alternativeLette/i-mc",
+          "codice": "required"
+        }
+      ]
+    },
+    "esame-mancante": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/esame/i-open",
+          "codice": "required"
+        }
+      ]
+    },
+    "esame-non-booleano": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":\"true\",\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/esame/i-open",
+          "codice": "type"
+        }
+      ]
+    },
+    "segnalazioni-mappa-mancante": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/segnalazioni/i-open",
+          "codice": "required"
+        }
+      ]
+    },
+    "segnalazione-campo-inesistente": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[{\"campo\":\"answer\",\"tipo\":\"semantic\",\"prova\":{\"tipo\":\"fonte\",\"riferimento\":\"s1\"},\"problema\":\"Problema sintetico.\"}],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/segnalazioni/i-open/0/campo",
+          "codice": "enum"
+        }
+      ]
+    },
+    "segnalazione-prova-inesistente": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[{\"campo\":\"guide\",\"tipo\":\"semantic\",\"prova\":{\"tipo\":\"campo\",\"riferimento\":\"o1\"},\"problema\":\"Problema sintetico.\"}],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/segnalazioni/i-open/0/prova",
+          "codice": "anyOf"
+        }
+      ]
+    },
+    "segnalazione-prova-mancante": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[{\"campo\":\"guide\",\"tipo\":\"semantic\",\"problema\":\"Problema sintetico.\"}],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/segnalazioni/i-open/0/prova",
+          "codice": "required"
+        }
+      ]
+    },
+    "segnalazione-problema-lungo": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[{\"campo\":\"guide\",\"tipo\":\"semantic\",\"prova\":{\"tipo\":\"fonte\",\"riferimento\":\"s1\"},\"problema\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": true,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/segnalazioni/i-open/0/problema",
+          "codice": "problema-vuoto-o-lungo"
+        }
+      ]
+    },
+    "campo-extra": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]},\"approvato\":true}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/approvato",
+          "codice": "additionalProperties"
+        }
+      ]
+    },
+    "versione-diversa": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"0140-righe@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/versione",
+          "codice": "enum"
+        }
+      ]
+    },
+    "json-fenced": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "```json\n{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}\n```",
+      "jsonValido": false,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "",
+          "codice": "json-sintassi"
+        }
+      ]
+    },
+    "prosa-extra": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "Ecco la risposta: {\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": false,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "",
+          "codice": "json-sintassi"
+        }
+      ]
+    },
+    "json-troncato": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}",
+      "jsonValido": false,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "",
+          "codice": "json-sintassi"
+        }
+      ]
+    },
+    "chiave-duplicata": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"versione\":\"altra\",\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/versione",
+          "codice": "json-chiave-duplicata"
+        }
+      ]
+    },
+    "chiave-duplicata-escape": {
+      "versione": "giudice-json@1",
+      "modello": "google/gemma-4-31B-it",
+      "testoOriginale": "{\"\\u0076ersione\":\"altra\",\"versione\":\"giudice-json@1\",\"esame\":{\"i-open\":true,\"i-mc\":true,\"i-synthesis\":true,\"i-flashcard\":true},\"affermazioni\":{\"c1\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c2\":{\"esito\":\"ISTR\",\"prove\":[],\"problema\":\"\"},\"c3\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c4\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"},\"c5\":{\"esito\":\"OK\",\"prove\":[\"s1\"],\"problema\":\"\"}},\"alternativeLette\":{\"i-mc\":[0,1,2]},\"segnalazioni\":{\"i-open\":[],\"i-mc\":[],\"i-synthesis\":[],\"i-flashcard\":[]}}",
+      "jsonValido": true,
+      "schemaConforme": false,
+      "conforme": false,
+      "valore": null,
+      "qualita": "non-verificata",
+      "problemiDichiarati": [],
+      "copertura": {
+        "attese": [
+          "i-open",
+          "i-mc",
+          "i-synthesis",
+          "i-flashcard"
+        ],
+        "esaminate": [],
+        "complete": [],
+        "affermazioni": [],
+        "alternative": []
+      },
+      "completamento": {
+        "stato": "non_disponibile",
+        "motivo": "risposta-rifiutata"
+      },
+      "errori": [
+        {
+          "path": "/versione",
+          "codice": "json-chiave-duplicata"
+        }
+      ]
+    }
+  },
+  "provenienzaContenuto": {
+    "origine": "contratto-json-20261105/contratto.mjs",
+    "sha256": "179189b2f0d8674272a841bd35b3dd7e135881e6a71060ed515e9f52996e6233",
+    "fixtureSha256": "ca21e2f41fd5f9742dfb32abea481281e7da937911f89eb04ee7772222fd4550",
+    "metadati": "metaPer(modello): sintetici validi, solo per il validatore storico",
+    "modelli": [
+      "google/gemma-4-31B-it",
+      "mistralai/Mistral-Small-4-119B-2603",
+      "Qwen/Qwen3.5-397B-A17B-FP8"
+    ]
+  }
+}

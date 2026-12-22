@@ -88,6 +88,7 @@
         if (!api || !api.strutturaStato || !RC() || !FC()) return { applicati: 0 };
         var st;
         try { st = await api.strutturaStato(); } catch (e) { return { applicati: 0 }; }
+        if (st?.struttura === 3) return { applicati: 0 };
         var reg = st && st.ok && st.registro;
         if (!reg || !reg.id || !st.rootDir) return { applicati: 0 };
         var fatti = RC().spostamentiFatti(reg), letti = _letti(), n = letti[reg.id] || 0, applicati = 0;

@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { load } = require('cheerio');
 
 const ROOT = path.join(__dirname, '..');
 const DH = require(path.join(ROOT, 'public/js/mappai-doc-head.js'));
@@ -90,22 +91,33 @@ test('i numeri della veste sono quelli del foglio delle aperte (invariante 6)', 
 
 /* ── 2. i materiali non cambiano ─────────────────────────────────────────────────────────────────────── */
 const h16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
-test('i materiali escono identici a main (impronte prese prima del codice, 28/10)', () => {
+function hMateriale(html) {
+    const $ = load(html);
+    const stampa = $('button[onclick="window.print()"]');
+    assert.equal(stampa.length, 1);
+    assert.equal(stampa.attr('aria-label'), 'Stampa');
+    assert.equal(stampa.find('svg').length, 1);
+    // Impronta del foglio stampabile. La barra e il suo CSS si verificano a parte.
+    $('.no-print, .mm-doc-bar, .mm-doc-spazio').remove();
+    $('style').filter((_, el) => /\.mm-doc-bar\{|\.report-comandi button\{/.test($(el).text())).remove();
+    return h16($.html());
+}
+test('gli elementi stampabili conservano le impronte di riferimento', () => {
     const APERTE = { id: 'a', title: 'Le cause', items: [{ question: 'Perché?', lines: 4, areas: ['Cause'] }, { question: 'Come?', guide: 'traccia' }] };
     const QUIZ = { id: 'q', title: 'Quiz', mode: 'quiz', type: 'Scelta Multipla', items: [{ q: 'Chi?', correct: 'Io', explanation: 'Sì.', options: ['Tu', 'Io'] }] };
     const atteso = {
         stile: '42482219b357328e', stileTeal: '5fb66f9fb4b22372', stileSenzaPagina: '40a5477eb5b3c38b',
-        aperteVuoto: '729be70bdab71842', aperteVuotoSenzaBarra: 'cf88e024e62135dc', aperteCompilato: '9fdacd87f13cdb7f',
-        quiz: '51dab1ed64c8a03d', credenziali: '9c7392212e5da596'
+        aperteVuoto: '08290944da1c58a6', aperteVuotoSenzaBarra: 'cf88e024e62135dc', aperteCompilato: '9fdacd87f13cdb7f',
+        quiz: '6653f32757764de9', credenziali: 'd8787f3efa468728'
     };
     const oggi = {
         stile: h16(DH.stile()), stileTeal: h16(DH.stile({ accento: '#0f766e', mappa: 'Mappa', logo: '' })), stileSenzaPagina: h16(DH.stile({ pagina: false })),
-        aperteVuoto: h16(QP.buildOpenQuestionsHtml(APERTE, { mapName: 'Mappa', now: '01/01/2026' })),
+        aperteVuoto: hMateriale(QP.buildOpenQuestionsHtml(APERTE, { mapName: 'Mappa', now: '01/01/2026' })),
         aperteVuotoSenzaBarra: h16(QP.buildOpenQuestionsHtml(APERTE, { mapName: 'Mappa', now: '01/01/2026', includeBar: false, includeAnswers: false })),
         aperteCompilato: h16(QP.buildOpenQuestionsHtml({ id: 'p', title: 'P', items: [{ question: 'Perché?', risposta: 'Perché sì.' }] },
             { mapName: 'M', now: '01/01/2026', includeBar: false, includeAnswers: false })),
-        quiz: h16(QP.buildQuizSetHtml(QUIZ, { mapName: 'Mappa', now: '01/01/2026' })),
-        credenziali: h16(LR.buildCredentialCardsHtml({ name: '2A', year: '2026', students: [{ emoji: '🦊', num: '07', name: 'Ada' }] }).replace(/generato il [0-9/: ]+/, 'generato il X'))
+        quiz: hMateriale(QP.buildQuizSetHtml(QUIZ, { mapName: 'Mappa', now: '01/01/2026' })),
+        credenziali: hMateriale(LR.buildCredentialCardsHtml({ name: '2A', year: '2026', students: [{ emoji: '🦊', num: '07', name: 'Ada' }] }).replace(/generato il [0-9/: ]+/, 'generato il X'))
     };
     assert.deepStrictEqual(oggi, atteso);
 });
@@ -125,10 +137,15 @@ test('i report del LIVE: testata mm-dh col titolo dello 0127 a 24 px, niente lr-
     }
 });
 
-test('la barra «Stampa / PDF · Chiudi» resta quella di sempre, e il <title> è il titolo della barra (0128, allargamento 23)', () => {
+test('la barra dei report contiene Stampa e Chiudi compatti e il titolo corrisponde al documento', () => {
     for (const [nome, h, coda] of REPORT_LIVE().slice(0, 6)) {
         const titolo = 'Elettricità · Scelta multipla · Definizione · ' + coda;
         assert.ok(h.includes(LR.barraReport(titolo)), nome + ': la barra');
+        const $ = load(h), comandi = $('.report-comandi button');
+        assert.equal(comandi.length, 2);
+        assert.equal(comandi.first().attr('aria-label'), 'Stampa');
+        assert.equal(comandi.last().text(), 'Chiudi');
+        assert.match(stili(h), /\.report-comandi button\{[^}]*border:0;padding-inline:0;[^}]*#f1f4f8[^}]*#475569/);
         assert.ok(h.includes('<title>' + titolo + '</title>'), nome + ': il <title>');
         assert.ok(/<div class="mm-dh-pie no-print">MappAI Live · generato il /.test(h), nome + ': il piè a schermo è no-print');
         assert.ok(/@page \{ size:A4;/.test(h), nome + ': la pagina A4 col piè «pagina n di N»');

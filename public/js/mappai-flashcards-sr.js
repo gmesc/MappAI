@@ -82,8 +82,8 @@ window.renderStudySets = function () {
                 <button data-set-azione="elimina" class="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition" title="Elimina Set">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
-                <button data-set-azione="stampa" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0" title="Stampa / Esporta PDF">
-                    <i data-lucide="printer" class="w-4 h-4"></i>
+                <button data-set-azione="stampa" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0" title="${esc(window.t('de_print', 'Stampa'))}">
+                    <i data-lucide="printer" class="w-4 h-4"></i><span class="sr-only">${esc(window.t('de_print', 'Stampa') + ' · ' + set.title)}</span>
                 </button>
                 ${set.mode === 'quiz' ? `<button data-set-azione="live" class="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-500 hover:text-emerald-700 transition-colors flex-shrink-0" title="${window.t('tt_launch_live', 'Avvia questo set come attività live (QR)')}">
                     <i data-lucide="qr-code" class="w-4 h-4"></i>

@@ -111,7 +111,9 @@ test('l\'aspetto ha un ripiego uguale a com\'è oggi: un\'area che non dichiara 
     assert.strictEqual(s.colonna.larghezza, CB.ASPETTO_BASE.colonna.larghezza);
     assert.strictEqual(s.area.passo, CB.ASPETTO_BASE.area.passo);
     const v = CB.variabili(a);
-    assert.strictEqual(v['--mm-console-side'], '272px');
+    assert.strictEqual(v['--mm-console-side'], '320px');
+    assert.strictEqual(v['--mnc-voce-fs'], '18px');
+    assert.strictEqual(v['--mnc-col-icona'], '26px');
     assert.strictEqual(v['--mnc-gap'], '14px');
     assert.strictEqual(v['--mnc-col-n'], '4');
 });

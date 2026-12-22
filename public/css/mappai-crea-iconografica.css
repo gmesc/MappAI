@@ -26,7 +26,7 @@ html.manifesto #mn-bento .ci-card {
     min-height: var(--mn-h-modulo);
     background: var(--man-card);
     border: 1px solid var(--man-card);
-    border-radius: var(--mnc-card-r, var(--mm-r-card));
+    border-radius: var(--mm-r-card);
     padding: 14px 18px;
     color: var(--man-su-verde);
     box-sizing: border-box;
@@ -79,7 +79,7 @@ html.manifesto #mn-bento input.ci-titolo {
     box-sizing: border-box;
     color: var(--man-su-verde) !important;
     /* il riempimento del tema centrale che questo campo sostituisce */
-    background: rgba(64, 64, 64, .07) !important;
+    background: var(--mm-fondo) !important;
     border: 1px solid transparent !important;
     border-radius: var(--mm-r-campo) !important;
     padding: 8px 12px !important;
@@ -171,9 +171,8 @@ html.manifesto #mn-bento .ci-rq-titolo {
    (Giacomo, 03/10: «basta ingrandire solo testi delle descrizioni modificabili»):
    il corpo resta quello del campo del titolo dello 0067 */
 html.manifesto #mn-bento .ci-riquadro input.ci-titolo {
-    background: var(--mm-fondo) !important;
     /* giro 6: lo stesso peso normale delle descrizioni (era 700 dal campo dello 0067) */
-    font-weight: normal !important;
+    font-weight: var(--bn-fw-campo) !important;
 }
 /* «Aa+»: un bottone di testo. Il corpo NON si scrive: resta quello di ogni
    `button` dell'app (16px, style.css:109) — un `.mn-btn` lo porterebbe a 12px.
@@ -265,7 +264,7 @@ html.manifesto #mn-bento textarea.ci-campo__testo {
        hanno solo le facce 400 e 700 — 600 cade sulla 700. Light (300) e medium
        (500) cadrebbero sulla 400 per la regola di scelta del browser: la 400 è la
        più leggera che esiste, per qualunque carattere scelto in Cabina. */
-    font-weight: normal !important;
+    font-weight: var(--bn-fw-campo) !important;
     line-height: 1.4 !important;
     width: 100%;
     box-sizing: border-box;
@@ -300,6 +299,7 @@ html.manifesto #mn-bento .ci-riquadro__materiali .vs-opzioni {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--mn-gap);
     align-items: start;
+    @media (max-width: 860px) { grid-template-columns: minmax(0, 1fr); }
 }
 html.manifesto #mn-bento .ci-riquadro__materiali .vs-opz-genere {
     min-width: 0;
@@ -369,9 +369,16 @@ html.manifesto #mn-bento .ci-riquadro__piede {
     gap: var(--mn-gap);
     flex-wrap: wrap;
 }
+html.manifesto #mn-bento .ci-riquadro__piede [data-ci="conferma"] {
+    margin-inline-start: auto;
+    max-width: 100%;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+}
 html.manifesto #mn-bento .ci-riquadro__stato {
-    /* prende lo spazio che resta accanto al bottone: nessuna larghezza scritta a mano */
-    flex: 1;
+    /* Nelle viste strette il comando passa sotto il messaggio intero. */
+    flex: 1 1 24rem;
+    overflow-wrap: anywhere;
     min-width: 0;
     font-size: var(--bn-fs-voce);
     font-weight: var(--bn-fw-voce);

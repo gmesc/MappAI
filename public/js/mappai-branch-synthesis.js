@@ -364,7 +364,10 @@
 
         // Toggle "Taratura AI" — solo se il contesto attivo ha un profilo SPECIALE (pallino verde)
         const _bsSpecial = !!(window.MappAITune && window.MappAITune.isSpecialActive && window.MappAITune.isSpecialActive());
-        const _bsCtx = (window.MappAITune && window.MappAITune.activeContextName) ? window.MappAITune.activeContextName() : '';
+        let _bsCtx = (window.MappAITune && window.MappAITune.activeContextName) ? window.MappAITune.activeContextName() : '';
+        if (!appState.userProfile?.nickname && _bsCtx === window.MappAIClasses?.getActive?.()?.name) {
+            _bsCtx = window.MappAIAccesso?.nomeClasse?.(_bsCtx) ?? _bsCtx;
+        }
         const tuneRow = _bsSpecial ?
             ('<label class="pm-section" style="display:flex;align-items:center;gap:8px;cursor:pointer" title="' + _escBS(window.t('bs_tune_tip', 'Genera una versione adattata al profilo (registro, note) del contesto attivo. Il file avrà il suffisso [VERDE].')) + '">' +
                 '<input type="checkbox" id="bs-tune-toggle" style="width:16px;height:16px;accent-color:#16a34a">' +
@@ -774,8 +777,8 @@
                        il file — e apre lo stesso menu di scarico/QR, quindi qui
                        non si perde niente. */
                     '<button type="button" onclick="document.getElementById(\'branch-synthesis-modal\').remove()" class="pm-btn-cancel">' + _escBS(window.t('mm_chiudi', 'Chiudi')) + '</button>' +
-                    '<button type="button" onclick="window.printBranchSynthesis()" class="pm-btn-cancel">' +
-                        '<i data-lucide="printer" class="w-4 h-4"></i> ' + _escBS(window.t('de_print', 'Stampa')) +
+                    '<button type="button" onclick="window.printBranchSynthesis()" class="pm-btn-cancel" title="' + _escBS(window.t('de_print', 'Stampa')) +
+                        '" aria-label="' + _escBS(window.t('de_print', 'Stampa')) + '"><i data-lucide="printer" class="w-4 h-4" aria-hidden="true"></i>' +
                     '</button>' +
                     /* 🐛 IL VICOLO CIECO (17/8): questo modale ARCHIVIA la sintesi
                        in localStorage ma non scrive nessun file, e le sue azioni
@@ -970,14 +973,8 @@
         ];
         const rigaTip = window.t('bs_doc_riga_tip', 'Oscura la pagina tranne una finestra che segue il puntatore, per non perdere il rigo: un clic per stringerla o allargarla, l\'ultimo la spegne');
         const rigaLabelsJson = JSON.stringify(rigaLabels).replace(/</g, '\\u003c');
-        /* EVIDENZIA e RIGA con un'icona, la stampa dice «PDF» (Giacomo al gate dello
-           0079, 09/10: «troppo grandi … 'Stampa/PDF' può diventare solo 'PDF',
-           mentre 'EVIDENZIA' e 'RIGA' devono avere una icona Lucide SVG»; icone
-           scelte: `highlighter` e `scan-line`). Come per «Aa», lo stato a schermo
-           lo dice il bottone pieno (`on`), le parole («Evidenzia: sì», «Riga: media»)
-           l'aria-label e il suggerimento, aggiornati a ogni clic. Il documento vive
-           da solo: l'SVG è scritto qui (Lucide, licenza ISC — i tracciati di
-           public/js/lucide.min.js). */
+        /* Evidenzia, Riga e Stampa usano icone Lucide inline. Come per «Aa», il
+           nome accessibile e il suggerimento descrivono lo stato corrente. */
         const _ico = function (tracciati) {
             return '<svg xmlns="http://www.w3.org/2000/svg" width="1.4em" height="1.4em" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
                 + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
@@ -985,7 +982,7 @@
         };
         const icoEvidenzia = _ico(['m9 11-6 6v3h9l3-3', 'm22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4']);
         const icoRiga = _ico(['M3 7V5a2 2 0 0 1 2-2h2', 'M17 3h2a2 2 0 0 1 2 2v2', 'M21 17v2a2 2 0 0 1-2 2h-2', 'M7 21H5a2 2 0 0 1-2-2v-2', 'M7 12h10']);
-        const pdfTip = window.t('bs_doc_pdf_tip', 'Stampa o salva in PDF');
+        const stampa = _escBS(window.t('de_print', 'Stampa'));
         const hlTipJson = JSON.stringify(hlTip).replace(/</g, '\\u003c');
         /* Le icone del lettore, le stesse del lettore dell'app (mappai-tts-reader.js:
            rotate-ccw + 10, play, pause, rotate-cw + 5), con i tracciati di Lucide. */
@@ -1069,31 +1066,16 @@
         .bs-cite-num { font-size:calc(10px * var(--ap-txt-k)); font-weight:bold; color:${accentColor}; flex-shrink:0; }
         .bs-cite-text { font-size:calc(10px * var(--ap-txt-k)); color:#64748b; line-height:1.6; }
         .bs-cite-text strong { color:#475569; }
-        .bs-footer { text-align:center; margin-top:24px; font-size:calc(9px * var(--ap-txt-k)); color:#94a3b8; }
-        /* Lettore audio autonomo (TTS del browser) — accessibilità BES/DSA.
-           Tutta la testata cresce con "--ap-ui-k", GEOMETRIA COMPRESA: scalare
-           i soli corpi lascerebbe un testo da 19px dentro una pillola alta 34,
-           cioè un chip che trabocca. */
-        #ap-bar { display:flex; align-items:center; gap:10px; flex:1 1 auto; min-width:0; margin:0 16px; }
-        /* IL LETTORE COME QUELLO DELL'APP (0079, Giacomo al gate del 09/10: «allinea
-           lo stile di play anche al tasto pausa e poi controlla che tutti i player
-           usino lo stesso token»). Le misure del chip di mappai-tts-reader.js
-           (alto 40, segmenti 46, play 52) e le sue icone Lucide (rotate-ccw + 10,
-           play / pause, rotate-cw + 5), moltiplicate per la scala del documento
-           come tutto il resto della testata. Prima: caratteri di testo, e «⏸»
-           diventava un'emoji (il carattere emoji del documento la colora). */
-        .ap-chip { display:inline-flex; height:calc(40px * var(--ap-ui-k)); box-sizing:border-box; border-radius:9999px; background:#fff; border:1px solid #e2e8f0; overflow:hidden; flex:0 0 auto; }
-        .ap-seg { display:inline-flex; align-items:center; justify-content:center; gap:2px; min-width:calc(46px * var(--ap-ui-k)); padding:0 calc(11px * var(--ap-ui-k)); border:0; background:transparent; color:${accentColor}; cursor:pointer; font:700 calc(12px * var(--ap-ui-k))/1 var(--doc-font, 'Space Mono', monospace); border-left:1px solid #eef2ff; }
-        .ap-seg svg { width:calc(16px * var(--ap-ui-k)); height:calc(16px * var(--ap-ui-k)); flex:0 0 auto; }
-        .ap-seg span { font-size:calc(10px * var(--ap-ui-k)); line-height:1; font-weight:700; }
-        .ap-seg:first-child { border-left:0; }
-        .ap-seg:hover { background:#eef2ff; }
-        .ap-play { min-width:calc(52px * var(--ap-ui-k)); }
-        .ap-play.on { background:${accentColor}; color:#fff; }
+        #ap-bar { display:flex; align-items:center; column-gap:21px; flex:1 1 350px; min-width:0; padding-right:15px; margin:0 0 0 2px; }
+        .ap-chip { display:inline-flex; height:var(--ap-ctl-h); gap:1px; border-radius:9999px; background:#e2e8f0; overflow:hidden; flex:0 0 auto; }
+        .ap-seg { display:inline-flex; align-items:center; justify-content:center; gap:2px; min-width:46px; font:700 14px/1 var(--doc-font, 'Space Mono', monospace); }
+        .ap-seg svg { width:16px; height:16px; flex:none; }
+        .ap-seg span { font-size:11px; }
+        .ap-play { min-width:52px; }
         .ap-prog { position:relative; flex:1 1 120px; min-width:70px; height:calc(7px * var(--ap-ui-k)); border-radius:9999px; background:#e2e8f0; cursor:pointer; touch-action:none; }
         .ap-fill { position:absolute; left:0; top:0; height:100%; width:0; border-radius:9999px; background:${accentColor}; pointer-events:none; }
         .ap-thumb { position:absolute; top:50%; left:0; width:calc(13px * var(--ap-ui-k)); height:calc(13px * var(--ap-ui-k)); border-radius:50%; background:${accentColor}; transform:translate(-50%,-50%); box-shadow:0 1px 3px rgba(15,23,42,.35); pointer-events:none; }
-        .ap-time { font:700 calc(11px * var(--ap-ui-k))/1 var(--doc-font, 'Space Mono', monospace); color:#64748b; min-width:calc(32px * var(--ap-ui-k)); text-align:right; }
+        .ap-time { font:700 14px/1 var(--doc-font, 'Space Mono', monospace); color:#64748b; min-width:32px; text-align:right; }
         /* Il ▶ «ascolta da qui» vive DENTRO il testo, non nella testata: segue la
            taglia del corpo, o resterebbe un bottone piccolo in mezzo a righe grandi. */
         .ap-sec { display:inline-flex; align-items:center; justify-content:center; width:calc(20px * var(--ap-txt-k)); height:calc(20px * var(--ap-txt-k)); margin-right:7px; padding:0; border:0; border-radius:9999px; background:#eef2ff; color:${accentColor}; cursor:pointer; vertical-align:middle; font:700 calc(11px * var(--ap-txt-k))/1 var(--doc-font, 'Space Mono', monospace); }
@@ -1153,19 +1135,6 @@
         /* Col velo acceso la testata resta LEGGIBILE e cliccabile: è da lì che
            si spegne, e un comando sepolto sotto il velo sarebbe una trappola. */
         body.ap-riga-on #ap-topbar { z-index:100000; }
-        .ap-hdr-btn { background:#fff; color:${accentColor}; border:1px solid #e2e8f0; border-radius:8px; padding:calc(6px * var(--ap-ui-k)) calc(12px * var(--ap-ui-k)); cursor:pointer; font-size:calc(11px * var(--ap-ui-k)); font-weight:bold; }
-        /* Evidenzia e Riga: solo l'icona (0079); l'SVG prende il colore del bottone */
-        .ap-hdr-btn.ap-ico { display:inline-flex; align-items:center; justify-content:center; padding-left:calc(9px * var(--ap-ui-k)); padding-right:calc(9px * var(--ap-ui-k)); line-height:0; }
-        /* Stato acceso: una regola sola per i due, o il secondo comando direbbe
-           «acceso» in un modo diverso dal primo. */
-        /* 0079: Riga ha solo l'icona, quindi anche lei dice «accesa» col fondo pieno
-           — uno stato per i tre spessori: lo spessore lo dicono la fascia sulla
-           pagina e il suggerimento (Giacomo al gate del 09/10). */
-        #ap-dys-btn.on, #ap-hl-btn.on, #ap-riga-btn.on { background:${accentColor}; color:#fff; border-color:${accentColor}; }
-        /* «Stampa / PDF»: aveva TUTTO il suo stile in un attributo style=, quindi
-           era l'unico comando che nessuna regola poteva più governare — né il
-           carattere né la taglia. Ora è una classe come gli altri due. */
-        .ap-print-btn { background:${accentColor}; color:#fff; border:none; border-radius:8px; padding:calc(6px * var(--ap-ui-k)) calc(16px * var(--ap-ui-k)); cursor:pointer; font-size:calc(11px * var(--ap-ui-k)); font-weight:bold; }
         /* ⚠️ IL CARATTERE DELLA TESTATA. Un <button> NON eredita il font dal suo
            contenitore: senza dichiararlo prende quello di sistema. La testata
            mostrava quindi tre caratteri diversi — il marchio in "monospace"
@@ -1186,53 +1155,31 @@
            testata tornava un blocco e i suoi tre pezzi si impilavano su tre
            righe alte 153px invece di 76 (misurato). Un id batte una classe per
            costruzione, quindi la regola non si rompe se il foglio si riordina. */
-        #ap-topbar { position:fixed; top:0; left:0; right:0; background:#fff; border-bottom:1px solid #e2e8f0; padding:10px 24px; display:flex; align-items:center; justify-content:space-between; z-index:100; font-size:calc(12px * var(--ap-ui-k)); gap:10px; }
+        #ap-topbar { --ap-ctl-h:40px; --ap-ctl-fondo:#f1f4f8; position:fixed; top:0; left:0; right:0; background:#fff; border-bottom:1px solid #e2e8f0; padding:8px 14px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; z-index:100; font-size:calc(12px * var(--ap-ui-k)); }
         #ap-spacer { height:var(--ap-hdr-h, calc(52px * var(--ap-ui-k))); }
-        /* I tre comandi. Lo stile stava in un attributo style= col suo
-           "flex:0 0 auto": il contenitore non si stringeva mai, quindi il wrap
-           dichiarato più sotto non poteva scattare — i bottoni restavano in fila
-           e uscivano dallo schermo. Uno stile inline batte qualunque regola del
-           foglio che non porti !important: va tolto, non aggirato. */
-        .ap-cmd { display:flex; gap:8px; flex:0 0 auto; }
-        .no-print { display:block; }
-        /* ORDINE DI CEDIMENTO DELLA TESTATA — soglie RIMISURATE dopo l'aumento
-           del 60% (10/8/26), perché le vecchie (880 e 700) erano tarate sui
-           corpi piccoli e col testo grande il bottone «Stampa / PDF» finiva
-           FUORI dallo schermo: 41px oltre il bordo a 900px, 259px a 390px.
-           ⚠️ Non si vedeva controllando lo sbordo della pagina: la testata è
-           "position:fixed" e ciò che le trabocca non entra nello scrollWidth del
-           documento. Il traboccamento va cercato DENTRO di lei.
-           ⚠️ RIMISURATE UNA SECONDA VOLTA dopo l'aggiunta del comando «Riga»:
-           un bottone in più sposta tutte e due le soglie, e con quelle vecchie
-           «Stampa / PDF» tornava fuori dallo schermo a 1024, 941 e 661px. Chi
-           aggiunge un comando alla testata deve rifare questa misura — non c'è
-           modo di dedurla, perché dipende dalla lunghezza delle etichette.
-           Le larghezze necessarie, misurate una per una:
-             · con tutto ................ 1060px  (erano 926 con tre comandi)
-             · senza il marchio .........  768px  (erano 634)
-             · togliendo anche barra e tempo ... 634px — cioè NIENTE:
-               la barra di avanzamento ha "flex:1 1 120px" e si comprimeva già
-               da sola, quindi quella seconda soglia non guadagnava un pixel.
-               Era una regola che sembrava governare qualcosa e non governava.
-           Quindi si cede in due tempi, e nessun comando sparisce mai — chip, Aa,
-           Evidenzia e Stampa sono ciò per cui il documento è stato consegnato:
-             1. sotto 1080 va via il MARCHIO (il titolo è ripetuto due
-                centimetri più sotto, nella testata del documento);
-             2. sotto 790 la testata VA A CAPO. I comandi salgono, il lettore
-                scende a tutta larghezza. La barra diventa più alta, e il
-                distanziatore la segue perché è misurato e non scritto a mano. */
-        @media (max-width: 1080px) { #ap-doc-brand { display:none; } }
-        @media (max-width: 790px) {
-            #ap-topbar { flex-wrap:wrap; row-gap:8px; }
-            #ap-bar { order:3; flex:1 0 100%; margin:0; }
-            .ap-cmd { flex:1 1 auto; flex-wrap:wrap; justify-content:flex-end; }
+        .ap-cmd { display:flex; gap:8px; flex:0 0 auto; max-width:100%; flex-wrap:wrap; justify-content:flex-end; margin-inline-start:auto; }
+        .ap-cmd button, .ap-seg { border:0; padding-inline:0; background:var(--ap-ctl-fondo); color:#475569; cursor:pointer; }
+        .ap-cmd button {
+            display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box;
+            min-width:var(--ap-ctl-h); height:var(--ap-ctl-h); padding-block:0; border-radius:10px;
+            font-size:14px; font-weight:700; line-height:1;
         }
-        /* Ultimo gradino, per il telefono. Sulla riga singola nascondere la barra
-           di avanzamento non guadagnava niente (si comprimeva da sola); sulla
-           riga tutta sua invece sì, perché lì pretende i suoi 70px di minimo e
-           insieme al chip supera la larghezza di uno schermo stretto. Restano il
-           chip — cioè play, indietro, avanti, velocità — e il tempo trascorso:
-           si ascolta e si sa a che punto si è, non si trascina. */
+        .ap-cmd svg { width:20px; height:20px; flex:none; }
+        #ap-topbar .ap-cmd .on { background:#eef2ff; color:${accentColor}; }
+        #ap-topbar #ap-hl-btn.on:not(:active) { background:var(--ap-ctl-fondo); color:${accentColor}; }
+        #ap-topbar button:hover:enabled, #ap-topbar #ap-hl-btn.on:hover:enabled {
+            background:var(--mm-toolbar-hover-fondo,#4f46e5); color:var(--mm-toolbar-hover-testo,#fff); border:0; box-shadow:none;
+        }
+        #ap-topbar .ap-play.on { background:${accentColor}; color:#fff; }
+        #ap-topbar .ap-play.on:hover:enabled { background:#4338ca; color:#fff; }
+        #ap-topbar button:active:enabled, #ap-topbar .ap-play.on:active { background:#e0e7ff; color:${accentColor}; }
+        #ap-topbar button:disabled { color:#64748b; background:var(--mm-toolbar-fondo, #f1f4f8); cursor:default; }
+        #ap-topbar button:focus-visible { outline:2px solid #ea580c; outline-offset:2px; }
+        #ap-topbar .ap-seg:focus-visible { outline-offset:-3px; }
+        #ap-topbar .ap-play.on:focus-visible:not(:active) { outline-color:#fff; }
+        .no-print { display:block; }
+        /* Il lettore precede i comandi anche a capo, come nell'ordine di tabulazione. */
+        @media (max-width: 1080px) { #ap-doc-brand { display:none; } }
         @media (max-width: 460px) { .ap-prog { display:none; } }
         @media print {
             /* Margini di pagina: stessa convenzione del dossier
@@ -1279,7 +1226,7 @@ ${_bsPie(data.mapName)}
             .mm-dh__t { font-size: calc(var(--ap-pt) * 1.818); }
             .mm-dh__s, .mm-dh__c, .mm-dh__b { font-size: calc(var(--ap-pt) * 0.909); }
             .bs-cite-num, .bs-cite-text { font-size: calc(var(--ap-pt) * 0.909); }
-            .bs-citations-title, .bs-footer { font-size: calc(var(--ap-pt) * 0.818); }
+            .bs-citations-title { font-size: calc(var(--ap-pt) * 0.818); }
             .bs-fonte figcaption { font-size: calc(var(--ap-pt) * 0.818); }
             /* ⚠️ TESTATA E IMMAGINE SULLO STESSO FOGLIO (21/8/26). L'area
                stampabile di un A4 con questi margini è alta 252mm: la testata a
@@ -1335,13 +1282,13 @@ ${_bsPie(data.mapName)}
 </head>
 <body>
     <div id="ap-topbar" class="no-print">
-        <span id="ap-doc-brand" style="font-weight:bold;color:${accentColor};white-space:nowrap;">MappAI · ${_escBS(kindLabel)}</span>
+        ${tipo ? `<span id="ap-doc-brand" style="font-weight:bold;color:${accentColor};white-space:nowrap;">MappAI · ${_escBS(kindLabel)}</span>` : ''}
         <div id="ap-bar"></div>
         <div class="ap-cmd">
-            <button id="ap-dys-btn" type="button" class="ap-hdr-btn" aria-label="${_escBS(dysLabels[0])}" title="${_escBS(dysLabels[0] + ' — ' + dysTip)}">Aa</button>
+            <button id="ap-dys-btn" type="button" class="ap-hdr-btn"${tipo ? '' : ' aria-pressed="false"'} aria-label="${_escBS(dysLabels[0])}" title="${_escBS(dysLabels[0] + ' — ' + dysTip)}">Aa</button>
             <button id="ap-hl-btn" type="button" class="ap-hdr-btn ap-ico on" aria-pressed="true" aria-label="${_escBS(hlLabels[1])}" title="${_escBS(hlLabels[1] + ' — ' + hlTip)}">${icoEvidenzia}</button>
             <button id="ap-riga-btn" type="button" class="ap-hdr-btn ap-ico" aria-pressed="false" aria-label="${_escBS(rigaLabels[0])}" title="${_escBS(rigaLabels[0] + ' — ' + rigaTip)}">${icoRiga}</button>
-            <button type="button" class="ap-print-btn" onclick="window.print()" title="${_escBS(pdfTip)}">PDF</button>
+            <button type="button" class="ap-print-btn" onclick="window.print()" title="${stampa}" aria-label="${stampa}">${window.MappAIDocBar?.icona('printer') || ''}</button>
         </div>
     </div>
     <div id="ap-spacer" class="no-print"></div>
@@ -1349,7 +1296,6 @@ ${_bsPie(data.mapName)}
 
     ${_bsTestata(data, kindLabel, now)}
     <div class="bs-body">${audioTag}${cuesTag}${fotoHtml}${contentHtml}</div>
-    <div class="bs-footer no-print">MappAI by insegnai.ch · ${now}</div>
     <script>
     (function(){
       var SPEEDS=[0.75,1,1.25,1.5], ri=1, BACK=10, FWD=5, CPS=14.5;
@@ -1430,6 +1376,7 @@ ${_bsPie(data.mapName)}
         dysStep=(dysStep+1)%3; var cl=document.body.classList;
         cl.toggle('ap-dys',dysStep>0); cl.toggle('ap-x15',dysStep===1); cl.toggle('ap-x2',dysStep===2);
         dysBtn.classList.toggle('on',dysStep>0);
+        ${tipo ? '' : "dysBtn.setAttribute('aria-pressed',String(dysStep>0));"}
         dysBtn.setAttribute('aria-label',DYS[dysStep]); dysBtn.title=DYS[dysStep]+' \\u2014 '+DYST;
       }); }
       // Il chip serve anche SENZA speechSynthesis quando il file porta la voce
@@ -1506,7 +1453,7 @@ ${_bsPie(data.mapName)}
       }
       var bBack,bPlay,bFwd,bRate,fill,thumb,time,prog;
       var ICO=${icoLettoreJson};   // le icone del lettore dell'app (0079)
-      function paint(p){ if(bPlay){ bPlay.innerHTML=p?ICO.pause:ICO.play; bPlay.classList.toggle('on',!!p); } }
+      function paint(p){ if(bPlay){ bPlay.innerHTML=p?ICO.pause:ICO.play; bPlay.classList.toggle('on',!!p);${tipo ? '' : " bPlay.setAttribute('aria-pressed',String(!!p));"} } }
       function fmt(s){ s=Math.max(0,Math.round(s)); var m=Math.floor(s/60),x=s%60; return m+':'+(x<10?'0':'')+x; }
       function render(rt){ rt=Math.max(0,Math.min(1,rt||0)); if(fill) fill.style.width=(rt*100)+'%'; if(thumb) thumb.style.left=(rt*100)+'%'; if(time) time.textContent=fmt(rt*TOT()); }
       function startTick(){ stopTick(); ticker=setInterval(function(){ if(!drag) render(total?gtimeSpeech()/total:0); },100); }
@@ -1574,6 +1521,7 @@ ${_bsPie(data.mapName)}
       function doPlayNode(node){ ensure(); var i=-1; for(var j=0;j<chunks.length;j++){ if(chunks[j].src===node){ i=j; break; } } if(i<0){ for(var q=0;q<chunks.length;q++){ try{ if(node.compareDocumentPosition(chunks[q].src)&Node.DOCUMENT_POSITION_FOLLOWING){ i=q; break; } }catch(e){} } } i=Math.max(0,i); if(audioMode){ var bi=(chunks[i]&&typeof chunks[i].bi==='number')?chunks[i].bi:0; try{ audioEl.currentTime=(cuesData&&cuesData[bi]!=null)?cuesData[bi]:((total?(starts[i]/total):0)*TOT()); }catch(e){} hl(i); playAudio(function(){ doPlayNode(node); }); return; } playFrom(i,0); }
       function seg(txt,title,ico){ var b=document.createElement('button'); b.type='button'; b.className='ap-seg'; if(ico) b.innerHTML=ico; else b.textContent=txt; b.title=title; b.setAttribute('aria-label',title); return b; }
       bBack=seg('','Indietro 10 secondi',ICO.back); bPlay=seg('','Ascolta / Pausa',ICO.play); bPlay.className+=' ap-play'; bFwd=seg('','Avanti 5 secondi',ICO.fwd); bRate=seg('\\u00d71','Velocità di lettura');
+      ${tipo ? '' : "bPlay.setAttribute('aria-pressed','false');"}
       var chip=document.createElement('span'); chip.className='ap-chip'; chip.appendChild(bBack); chip.appendChild(bPlay); chip.appendChild(bFwd); chip.appendChild(bRate);
       prog=document.createElement('span'); prog.className='ap-prog'; fill=document.createElement('span'); fill.className='ap-fill'; thumb=document.createElement('span'); thumb.className='ap-thumb'; prog.appendChild(fill); prog.appendChild(thumb);
       time=document.createElement('span'); time.className='ap-time'; time.textContent='0:00';
@@ -1644,6 +1592,7 @@ ${_bsPie(data.mapName)}
     window.printBranchSynthesis = function () {
         if (!_lastSynthesis) return;
         window.MappAIStudyExport.openPrintable(_buildSynthesisPrintHtml(_lastSynthesis), {
+            autoPrint: true,
             blockedMsg: 'Popup bloccato — abilita i popup',
             successMsg: '✓ Sintesi stampabile aperta'
         });

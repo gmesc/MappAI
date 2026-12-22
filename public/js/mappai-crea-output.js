@@ -58,10 +58,13 @@
     var CHIAVE = 'mappai_crea_output';
     /* 0120: l'interruttore della voce «Metacomprensione» (vedi la testa del file) */
     var CHIAVE_META = 'mappai_output_metacomprensione';
+    var CHIAVE_CHAT = 'mappai_output_materiali_chat';
     var VOCI = [
         { id: 'differenziazione', et: 'Differenziazione', en: 'Differentiation' },
         { id: 'iconografica', et: 'Analisi iconografica', en: 'Iconographic analysis' },
-        { id: 'metacomprensione', et: 'Metacomprensione', en: 'Metacomprehension' }
+        { id: 'metacomprensione', et: 'Metacomprensione', en: 'Metacomprehension' },
+        { id: 'materiali-chat', et: 'Materiali da chat', en: 'Materials from chat' },
+        { id: 'manuale', et: 'Manuale', en: 'Manual' }
     ];
     /* la stessa voce, a interruttore spento: la coda dice che è in costruzione */
     var VOCE_WIP = { chiave: 'crea_output_metacomprensione_wip', et: 'Metacomprensione (in costruzione)', en: 'Metacomprehension (under construction)', wip: true };
@@ -79,8 +82,8 @@
 
     /* le voci da mostrare: con l'interruttore spento la terza porta la coda «(in costruzione)» */
     function voci(ctx) {
-        if (ctx && ctx.metaAttiva) return VOCI;
-        return VOCI.map(function (v) { return v.id === 'metacomprensione' ? Object.assign({}, v, VOCE_WIP) : v; });
+        return VOCI.filter(function (v) { return v.id !== 'materiali-chat' || !ctx || ctx.chatAttiva !== false; })
+            .map(function (v) { return v.id === 'metacomprensione' && !(ctx && ctx.metaAttiva) ? Object.assign({}, v, VOCE_WIP) : v; });
     }
 
     /* Che cosa comporta una scelta, dato lo stato attorno (puro):
@@ -118,7 +121,7 @@
         return (etichetta || 'Formati') + ': ' + l.join(' · ');
     }
 
-    return { CHIAVE: CHIAVE, CHIAVE_META: CHIAVE_META, VOCI: VOCI, DEFAULT: DEFAULT, FORMATI_BASE: FORMATI_BASE,
+    return { CHIAVE: CHIAVE, CHIAVE_META: CHIAVE_META, CHIAVE_CHAT: CHIAVE_CHAT, VOCI: VOCI, DEFAULT: DEFAULT, FORMATI_BASE: FORMATI_BASE,
         normalizza: normalizza, metaAttiva: metaAttiva, voci: voci, effetti: effetti, testoFormati: testoFormati };
 }));
 
@@ -134,11 +137,15 @@
     function leggiMeta() {
         try { return C.metaAttiva(localStorage.getItem(C.CHIAVE_META)); } catch (e) { return false; }
     }
+    function leggiChat() {
+        try { return localStorage.getItem(C.CHIAVE_CHAT) !== '0'; } catch (e) { return true; }
+    }
     /* la scelta valida ORA: «Metacomprensione» vale solo con l'interruttore acceso,
        altrimenti è il default — in lettura e in scrittura, così localStorage non
        porta mai una voce che la tendina non può mostrare come scelta */
     function valida(v) {
         v = C.normalizza(v);
+        if (v === 'materiali-chat' && !leggiChat()) return C.DEFAULT;
         return (v === 'metacomprensione' && !leggiMeta()) ? C.DEFAULT : v;
     }
     function leggi() {
@@ -187,7 +194,7 @@
         var sel = document.getElementById('mn-output-campo');
         if (!sel) return null;
         if (!sel.options.length) {
-            C.voci({ metaAttiva: leggiMeta() }).forEach(function (v) {
+            C.voci({ metaAttiva: leggiMeta(), chatAttiva: leggiChat() }).forEach(function (v) {
                 var o = document.createElement('option');
                 o.value = v.id;
                 o.textContent = t(v.chiave || ('crea_output_' + v.id), v.et);
@@ -202,7 +209,6 @@
                 var dopo = function () {
                     if (e.respinta) sel.value = e.scelta;
                     applica();
-                    try { document.dispatchEvent(new CustomEvent('mappai-crea-output-changed', { detail: { scelta: leggi() } })); } catch (err) { }
                 };
                 if (e.avviso) finestra().then(dopo, dopo); else dopo();
             });
@@ -211,11 +217,102 @@
         return sel;
     }
 
+    function montaManuale(visibile) {
+        var bento = document.getElementById('mn-bento');
+        if (!bento) return;
+        var panel = document.getElementById('mn-materiale-manuale');
+        if (!panel && visibile) {
+            var crea = function (tag, text) {
+                var node = document.createElement(tag);
+                if (text) node.textContent = text;
+                return node;
+            };
+            var tipi = [
+                ['mindmap', t('man_map', 'Mappa concettuale')], ['kg', 'Knowledge Graph'],
+                ['mc', t('cq_mc', 'Scelta multipla')], ['poll', t('chm_fmt_poll', 'Sondaggio')],
+                ['tf', t('chm_fmt_tf', 'Vero/Falso')], ['open', t('cq_open', 'Domande aperte')],
+                ['summary', t('chm_fmt_summary', 'Sintesi')], ['flashcards', t('cq_flash', 'Flashcard')]
+            ];
+            panel = crea('section');
+            panel.id = 'mn-materiale-manuale';
+            panel.setAttribute('aria-label', t('man_material', 'Materiale manuale'));
+            var scheda = crea('div');
+            scheda.className = 'mn-manuale-scheda';
+            var tipo = crea('select');
+            var labelTipo = crea('label', t('man_type', 'Tipo di materiale'));
+            tipo.id = 'mn-manuale-tipo';
+            tipo.setAttribute('aria-label', labelTipo.textContent);
+            labelTipo.htmlFor = tipo.id;
+            tipi.forEach(function (v) {
+                var opzione = crea('option', v[1]);
+                opzione.value = v[0];
+                tipo.appendChild(opzione);
+            });
+            tipo.value = 'mc';
+            var campoTipo = crea('div');
+            campoTipo.className = 'mn-manuale-campo';
+            // Le opzioni condividono una cella invisibile: la più larga determina
+            // la misura del menu anche dopo un cambio di carattere o di corpo.
+            var misura = crea('span');
+            misura.className = 'mn-manuale-misura';
+            misura.setAttribute('aria-hidden', 'true');
+            tipi.forEach(function (v) { misura.appendChild(crea('span', v[1])); });
+            campoTipo.append(labelTipo, tipo, misura);
+            var titolo = crea('input');
+            titolo.type = 'text';
+            titolo.maxLength = 100;
+            titolo.id = 'mn-manuale-nome';
+            var labelTitolo = crea('label', t('man_title', 'Titolo del materiale'));
+            labelTitolo.htmlFor = titolo.id;
+            var info = crea('p');
+            info.setAttribute('role', 'status');
+            async function apri() {
+                var nome = titolo.value.trim();
+                if (!nome || editor.disabled) return;
+                info.textContent = '';
+                if (tipo.value === 'mindmap' || tipo.value === 'kg') return window.startEmptyMap({ title: nome, mode: tipo.value });
+                editor.disabled = tipo.disabled = titolo.readOnly = true;
+                if (menu?.trigger) menu.trigger.disabled = true;
+                try {
+                    info.textContent = await window.MappAICreaQuiz.apriManuale(tipo.value, nome);
+                    if (!info.textContent) titolo.value = '';
+                } finally {
+                    tipo.disabled = titolo.readOnly = false;
+                    if (menu?.trigger) menu.trigger.disabled = false;
+                    editor.disabled = !titolo.value.trim();
+                }
+            }
+            var editor = crea('button');
+            editor.type = 'button';
+            editor.className = 'mn-manuale-azione mn-manuale-primaria';
+            editor.setAttribute('data-ui-item', 'crea.genera');
+            var lucide = window.lucide;
+            if (lucide?.Pencil) editor.appendChild(lucide.createElement(lucide.Pencil, { width: 18, height: 18, 'aria-hidden': 'true' }));
+            editor.append(crea('span', t('man_open', 'Apri editor')));
+            editor.addEventListener('click', apri);
+            editor.disabled = true;
+            titolo.addEventListener('input', function () { editor.disabled = !titolo.value.trim(); info.textContent = ''; });
+            tipo.addEventListener('change', function () { info.textContent = ''; });
+            titolo.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); apri(); }
+            });
+            scheda.append(campoTipo, labelTitolo, titolo);
+            panel.append(scheda, editor, info);
+            bento.appendChild(panel);
+            window.MappAIDocEditor?.assicuraStili();
+            var menu = window.MappAIDocEditor?.menuDaSelect(tipo, { id: 'mn-manuale-formato', sede: campoTipo });
+            if (menu?.trigger) labelTipo.htmlFor = menu.trigger.id;
+        }
+        if (panel) panel.hidden = !visibile;
+    }
+
     function applica() {
         var e = C.effetti(leggi(), { metaAttiva: leggiMeta(), fotoMontata: fotoMontata() });
         if (e.accendeLettura) accendiLettura();   /* prima del montaggio: mountCreatePlanner legge la chiave */
         var html = document.documentElement;
+        var prima = html.getAttribute('data-crea-output');
         html.setAttribute('data-crea-output', e.scelta);
+        montaManuale(e.scelta === 'manuale');
         /* i formati: il foglio li legge dalla variabile, così non dipende da quando il
            bento ridisegna l'elenco vuoto */
         var V = window.MappAIVisioneCore;
@@ -234,6 +331,7 @@
                 if (host.dataset.letturaMounted) host.hidden = true;
             }
         }
+        if (prima !== e.scelta) document.dispatchEvent(new CustomEvent('mappai-crea-output-changed', { detail: { scelta: e.scelta, prima: prima } }));
         return e;
     }
 

@@ -47,7 +47,7 @@
       /* Un anno già scelto non si tocca. Vuoto vale «quello in corso»: è ciò che la
          tendina mostra già, e se lo store dicesse '' un profilo mai salvato risultava
          «modificato» al primo clic, con il falso «Uscire senza salvare?» (0088, D2). */
-      anno: d.anno != null && String(d.anno) !== '' ? String(d.anno) : annoCorrente(),
+      anno: window.MappAIFilesCore.annoVisibile(d.anno) || annoCorrente(),
       /* i due «Mode» restano per i profili scritti prima dell'elenco: non
          governano più niente (un elenco tiene una voce come ne tiene cinque),
          ma toglierli farebbe perdere il round-trip di uno store già su disco */
@@ -82,17 +82,17 @@
   // ── Lo schema ─────────────────────────────────────────────────────────────
 
   /* L'anno scolastico comincia in agosto: a settembre 2026 il default è
-     2026/2027, a marzo 2027 è ancora quello. Un anno già scelto ma fuori
+     2026-2027, a marzo 2027 è ancora quello. Un anno già scelto ma fuori
      dalla finestra resta in elenco — non si cancella la scelta di qualcuno. */
   function annoBase() {
     var d = new Date();
     return d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1;
   }
-  function annoCorrente() { var base = annoBase(); return base + '/' + (base + 1); }
+  function annoCorrente() { var base = annoBase(); return base + '-' + (base + 1); }
   function anniScolastici(scelto) {
     var base = annoBase();
     var out = [];
-    for (var i = -1; i <= 2; i++) out.push((base + i) + '/' + (base + i + 1));
+    for (var i = -1; i <= 2; i++) out.push((base + i) + '-' + (base + i + 1));
     if (scelto && out.indexOf(scelto) < 0) out.unshift(scelto);
     return out;
   }
@@ -164,7 +164,7 @@
   function assorbi(S, v) {
     if (!v) return S;
     if (v.nome !== undefined) S.nickname = v.nome;
-    if (v.anno !== undefined) S.anno = v.anno;
+    if (v.anno !== undefined) S.anno = window.MappAIFilesCore.annoVisibile(v.anno);
     return S;
   }
 

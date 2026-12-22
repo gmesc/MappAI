@@ -143,9 +143,11 @@
        una finestra del motore (quella ha il suo Esc). Arriva prima della tabella di `app.js` e la ferma. */
     function tasti(e) {
         if (e.key !== 'Escape' || !aperti.length) return;
+        if (e.target?.closest?.('.mm-pdf-menu')) return;
         var vivi = aperti.filter(function (a) { return visibile(a.ov); });
         if (!vivi.length) return;
         var cima = vivi.reduce(function (x, y) { return piano(y.ov) >= piano(x.ov) ? y : x; });
+        if (cima.ov.querySelector('.mm-pdf-menu:popover-open')) return;
         var motore = Array.prototype.some.call(document.querySelectorAll('body > .mm-overlay'), function (el) {
             return visibile(el) && piano(el) > piano(cima.ov);
         });

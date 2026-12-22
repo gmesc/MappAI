@@ -58,6 +58,7 @@
     if (r.id != null) r.id = eid(r.id);
     r.source = eid(l.source); r.target = eid(l.target);
     r.rel = l.rel || 'include'; r.isCross = !!l.isCross;
+    if (typeof l.explanation === 'string' && l.explanation.trim()) r.explanation = l.explanation;
     // Explicit teacher choice; unmarked legacy blanks keep their old hash.
     if (l.relNone === true && l.rel === '') { r.rel = ''; r.relNone = true; }
     return r;

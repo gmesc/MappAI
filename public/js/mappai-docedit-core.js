@@ -42,15 +42,19 @@
     // correct(stringa o indice 1-based), explanation}; le flashcard {front, back};
     // i builder di stampa leggono {question, options, correctIndex}. Qui: una sola.
 
-    /** Indice dell'opzione corretta a partire da `correct` (testo o numero 1-based). */
+    /** Indice dell'opzione corretta a partire da `correct` (testo, numero 1-based o lettera). */
     function correctIndexOf(options, correct) {
         var opts = Array.isArray(options) ? options : [];
         var corr = _trim(correct).toLowerCase();
         for (var i = 0; i < opts.length; i++) {
             if (_trim(opts[i]).toLowerCase() === corr) return i;
         }
-        var nn = parseInt(correct, 10);
-        if (!isNaN(nn) && nn >= 1 && nn <= opts.length) return nn - 1;
+        var nn = /^\d+$/.test(corr) ? Number(corr) : -1;
+        if (nn >= 1 && nn <= opts.length) return nn - 1;
+        if (/^[a-f]$/.test(corr)) {
+            var indice = corr.charCodeAt(0) - 97;
+            if (indice < opts.length) return indice;
+        }
         return -1;
     }
 
@@ -92,11 +96,13 @@
        un campo aggiunto di qua e dimenticato di là sopravvive all'apertura del
        documento e muore al salvataggio, che è il modo peggiore di perderlo. */
     var SERVICE_FIELDS = [
+        'modalitaCartoncini', // scelta del docente per la singola domanda, usata dallo scanner
         'evidenzaId',   // la PROVA: l'id dell'evidenza che rende vera la risposta (si verifica per uguaglianza)
         'prove',        // la prova delle domande APERTE: fino a due id (nascono dal materiale di due rami)
         'evidenza',     // la prova nella forma di ieri (frase copiata, o {page…}): i set nati prima del 21/9 portano questa
         'ramo',         // la macro-area da cui la domanda viene: le attività di studio raggruppano per ramo
         'id',           // identità dell'item nell'archivio
+        'chatItemId',   // identità indipendente dalla posizione nel Banco della chat
         'kind',         // genere dell'item (quiz, nodesheet, causal…)
         'draftKey',     // chiave della bozza in manifest.review.drafts
         'step'          // passo della pipeline (B/C/D/E) da cui l'item viene
@@ -125,7 +131,11 @@
         }
         return dst;
     }
-    function _copyService(src, dst) { return _copyFields(src, dst, SERVICE_FIELDS); }
+    function _copyService(src, dst) {
+        _copyFields(src, dst, SERVICE_FIELDS);
+        if (dst.chatItemId && src.angle) dst.angle = src.angle;
+        return dst;
+    }
 
     /* I campi delle sole domande APERTE che la pipeline scrive e che l'editor
        deve lasciar passare (0050, 22/10/26): li legge solo `normOpenItem`.
@@ -139,7 +149,7 @@
     function normItem(it) {
         it = it || {};
         var opts = Array.isArray(it.options) ? it.options.map(_s) : _optsFromAn(it);
-        var ci = (typeof it.correctIndex === 'number' && it.correctIndex >= 0 && it.correctIndex < opts.length)
+        var ci = (Number.isInteger(it.correctIndex) && it.correctIndex >= 0 && it.correctIndex < opts.length)
             ? it.correctIndex
             : correctIndexOf(opts, it.correct);
         var answer = (ci >= 0 && opts[ci] != null)
@@ -159,6 +169,19 @@
     }
 
     function normItems(items) { return (Array.isArray(items) ? items : []).map(normItem); }
+
+    function modalitaCartoncini(item) {
+        if (item.modalitaCartoncini === 'quiz' || item.modalitaCartoncini === 'sondaggio') return item.modalitaCartoncini;
+        return Number.isInteger(item.correctIndex) && item.correctIndex >= 0 && item.correctIndex < item.options.length ? 'quiz' : 'sondaggio';
+    }
+
+    function opzioniCartoncini(item) {
+        return item.options.length >= 1 && item.options.length <= 4;
+    }
+
+    function isPoll(items) {
+        return items.length > 0 && items.every(it => opzioniCartoncini(it) && modalitaCartoncini(it) === 'sondaggio');
+    }
 
     /** 'flashcards' se il set è una serie di carte, altrimenti 'quiz'. */
     function kindOfSet(set) {
@@ -198,6 +221,11 @@
                non nella resa: si sceglie una volta e lo ritrovi riaprendo, e
                finisce nel foglio stampato e nel PDF. '' = comanda la Cabina. */
             font: _s(set.font || ''),
+            ...(typeof set.cartonciniAttivi === 'boolean' ? {cartonciniAttivi:set.cartonciniAttivi} : {}),
+            ...(kind === 'quiz' ? {
+                stampaNascondiRisposte: set.stampaNascondiRisposte !== false,
+                stampaNascondiSoluzioni: set.stampaNascondiSoluzioni !== false
+            } : {}),
             items: items,
             rev: 0
         };
@@ -218,7 +246,8 @@
             return _copyService(n, { front: n.question, back: n.answer, explanation: n.explanation });
         }
         if (shape === 'aN') {
-            var out2 = { q: n.question, correct: (n.correctIndex >= 0 ? n.correctIndex + 1 : 1) };
+            var senzaSoluzione = opzioniCartoncini(n) ? '' : 1;
+            var out2 = { q: n.question, correct: n.correctIndex >= 0 ? n.correctIndex + 1 : senzaSoluzione };
             n.options.slice(0, 6).forEach(function (o, i) { out2['a' + (i + 1)] = o; });
             if (n.explanation) out2.explanation = n.explanation;
             return _copyService(n, out2);
@@ -243,6 +272,14 @@
            per tornare a quello dell'app, la scelta va scritta — altrimenti
            resterebbe quella di prima e sembrerebbe che il comando non funzioni. */
         if (doc && 'font' in doc) out.font = _s(doc.font);
+        if (doc && 'cartonciniAttivi' in doc) {
+            if (typeof doc.cartonciniAttivi === 'boolean') out.cartonciniAttivi = doc.cartonciniAttivi;
+            else delete out.cartonciniAttivi;
+        }
+        if (kind === 'quiz') {
+            if (typeof doc?.stampaNascondiRisposte === 'boolean') out.stampaNascondiRisposte = doc.stampaNascondiRisposte;
+            if (typeof doc?.stampaNascondiSoluzioni === 'boolean') out.stampaNascondiSoluzioni = doc.stampaNascondiSoluzioni;
+        }
         out.editedAt = (doc && doc.editedAt) || null;
         return out;
     }
@@ -304,9 +341,28 @@
         return blankItem('quiz', n || 3);
     }
 
+    var chatIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+    function validChatItemId(id) { return typeof id === 'string' && chatIdPattern.test(id); }
+    function newChatItemId() { return 'item-' + globalThis.crypto.randomUUID(); }
+
+    // Una copia senza storia nasce con un ID nuovo. Se arriva una lista già
+    // ambigua, nessuna delle due copie eredita la decisione dell'originale.
+    function withChatItemIds(items) {
+        var counts = new Map();
+        items.forEach(function (it) { counts.set(it.chatItemId, (counts.get(it.chatItemId) || 0) + 1); });
+        return items.map(function (it) {
+            if (validChatItemId(it.chatItemId) && counts.get(it.chatItemId) === 1) return it;
+            return Object.assign({}, it, { chatItemId: newChatItemId() });
+        });
+    }
+
     function insertAt(items, index, item) {
         var arr = (items || []).slice();
         var i = Math.max(0, Math.min(arr.length, index == null ? arr.length : index));
+        if (item && arr.some(function (it) { return it && validChatItemId(it.chatItemId); }) &&
+            (!validChatItemId(item.chatItemId) || arr.some(function (it) { return it && it.chatItemId === item.chatItemId; }))) {
+            item = Object.assign({}, item, { chatItemId: newChatItemId() });
+        }
         arr.splice(i, 0, item);
         return arr;
     }
@@ -338,6 +394,8 @@
         if (m) {
             var oi = parseInt(m[1], 10);
             if (oi >= 0 && oi < it.options.length) it.options[oi] = _s(value);
+        } else if (path === 'modalitaCartoncini' && (value === 'quiz' || value === 'sondaggio')) {
+            it.modalitaCartoncini = value;
         } else if (path === 'correctIndex') {
             var ci = parseInt(value, 10);
             it.correctIndex = (isNaN(ci) || ci < 0 || ci >= it.options.length) ? -1 : ci;
@@ -380,9 +438,10 @@
                 if (!_trim(n.answer)) out.push({ index: i, code: 'no-answer', msg: 'Carta ' + (i + 1) + ': retro vuoto.' });
                 return;
             }
-            if (n.options.length < 2) out.push({ index: i, code: 'few-options', msg: 'Domanda ' + (i + 1) + ': meno di 2 opzioni.' });
+            var perCartoncini = doc.cartonciniAttivi !== false && opzioniCartoncini(n);
+            if (n.options.length < 2 && !perCartoncini) out.push({ index: i, code: 'few-options', msg: 'Domanda ' + (i + 1) + ': meno di 2 opzioni.' });
             if (n.options.some(function (o) { return !_trim(o); })) out.push({ index: i, code: 'blank-option', msg: 'Domanda ' + (i + 1) + ': un\'opzione è vuota.' });
-            if (n.correctIndex < 0) out.push({ index: i, code: 'no-correct', msg: 'Domanda ' + (i + 1) + ': nessuna risposta corretta segnata.' });
+            if (n.correctIndex < 0 && !(opzioniCartoncini(n) && n.modalitaCartoncini === 'sondaggio')) out.push({ index: i, code: 'no-correct', msg: 'Domanda ' + (i + 1) + ': nessuna risposta corretta segnata.' });
         });
         return out;
     }
@@ -491,8 +550,9 @@
             .replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/gi, '')
             .replace(/<br\s*\/?>/gi, ' ')
             .replace(/<[^>]*>/g, '')
-            .replace(/&nbsp;/g, ' ')
-            .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+            .replace(/&(nbsp|amp|lt|gt|quot);/g, function (_, entity) {
+                return { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"' }[entity];
+            })
             .replace(/\s+/g, ' ')
             .trim();
     }
@@ -535,7 +595,12 @@
                 var close = src.toLowerCase().indexOf('</' + tag + '>', openEnd);
                 if (close < 0) { i = openEnd; continue; }
                 var inner = sanitizeInline(src.slice(openEnd, close));
-                if (plainText(inner)) out.push({ tag: tag, html: inner });   // vuoti fuori: falserebbero i cue
+                if (plainText(inner)) {
+                    var block = { tag: tag, html: inner };
+                    var id = /\sdata-chat-item-id="([^"]+)"/.exec(mb[0]);
+                    if (id && validChatItemId(id[1])) block.chatItemId = id[1];
+                    out.push(block);
+                }
                 i = close + tag.length + 3;
                 continue;
             }
@@ -571,13 +636,14 @@
                 return;
             }
             var inner = sanitizeInline(b.html);
+            var idAttr = validChatItemId(b.chatItemId) ? ' data-chat-item-id="' + b.chatItemId + '"' : '';
             if (b.tag === 'li') {
                 if (!inList) { out += '<ul>'; inList = true; }
-                out += '<li>' + inner + '</li>';
+                out += '<li' + idAttr + '>' + inner + '</li>';
                 return;
             }
             if (inList) { out += '</ul>'; inList = false; }
-            out += '<' + b.tag + '>' + inner + '</' + b.tag + '>';
+            out += '<' + b.tag + idAttr + '>' + inner + '</' + b.tag + '>';
         });
         if (inList) out += '</ul>';
         return out;
@@ -597,7 +663,7 @@
         if (i < 0 || i >= arr.length) return arr;
         var b = arr[i];
         if (!b || b.tag === 'raw' || !BLOCK_OK[tag] || b.tag === tag) return arr;
-        arr[i] = { tag: tag, html: b.html };
+        arr[i] = Object.assign({}, b, { tag: tag });
         return arr;
     }
 
@@ -687,14 +753,18 @@
        sostituisce: chi non tocca niente vede quel che vedeva prima (1).
        Sotto 1 si sta più larghi (si vedono più card per volta), sopra si legge
        meglio. NON tocca la stampa: la carta esce dai builder del PDF. */
-    var ZOOM_STEPS = [0.85, 1, 1.15, 1.3, 1.5];
+    var ZOOM_STEPS = Array.from({ length: 15 }, function (_, i) { return (50 + i * 5) / 100; });
     /** Il gradino successivo/precedente, senza uscire dalla scala. */
     function stepZoom(cur, dir) {
         var i = ZOOM_STEPS.indexOf(nearestZoom(cur));
         var j = Math.min(ZOOM_STEPS.length - 1, Math.max(0, i + (dir < 0 ? -1 : 1)));
         return ZOOM_STEPS[j];
     }
-    /** Il gradino più vicino a un valore qualunque (valore salvato da una versione precedente, o rovinato). */
+    function zoomActivation(event, dir) {
+        return dir === 0 ? event.type === 'dblclick' || (event.type === 'click' && !event.detail) : event.type === 'click';
+    }
+
+    /** Il gradino più vicino a un valore salvato anche da una versione precedente. */
     function nearestZoom(v) {
         var n = parseFloat(v);
         if (!isFinite(n)) return 1;
@@ -847,14 +917,14 @@
         arr[index] = it;
         return arr;
     }
-    function validateOpenDoc(doc) {
+    function validateOpenDoc(doc, opts) {
         var out = [];
         var items = normOpenItems(doc && doc.items);
         if (!items.length) out.push({ i: -1, msg: 'Il documento non ha domande.' });
         items.forEach(function (it, i) {
             if (!it.question) out.push({ i: i, msg: 'Domanda ' + (i + 1) + ': manca il testo della domanda.' });
             if (!it.guide) out.push({ i: i, msg: 'Domanda ' + (i + 1) + ': manca la traccia di correzione.' });
-            if (!it.areas.length) out.push({ i: i, msg: 'Domanda ' + (i + 1) + ': nessuna macro-area indicata.' });
+            if (!it.areas.length && !(opts && opts.senzaMappa)) out.push({ i: i, msg: 'Domanda ' + (i + 1) + ': nessuna macro-area indicata.' });
         });
         return out;
     }
@@ -866,11 +936,12 @@
         OPEN_LINES_MIN: OPEN_LINES_MIN, OPEN_LINES_MAX: OPEN_LINES_MAX, OPEN_AREAS_MAX: OPEN_AREAS_MAX,
         // item
         normItem: normItem, normItems: normItems, correctIndexOf: correctIndexOf, shapeOfItems: shapeOfItems,
-        kindOfSet: kindOfSet, isTrueFalse: isTrueFalse, docFromSet: docFromSet,
+        kindOfSet: kindOfSet, isTrueFalse: isTrueFalse, isPoll: isPoll, docFromSet: docFromSet, modalitaCartoncini: modalitaCartoncini,
+        opzioniCartoncini: opzioniCartoncini,
         denormItem: denormItem, applyToSet: applyToSet, validateDoc: validateDoc,
         // liste
         blankItem: blankItem, blankItemFor: blankItemFor, insertAt: insertAt, removeAt: removeAt,
-        moveItem: moveItem, setField: setField, addOption: addOption, removeOption: removeOption,
+        moveItem: moveItem, withChatItemIds: withChatItemIds, setField: setField, addOption: addOption, removeOption: removeOption,
         // inline / blocchi
         sanitizeInline: sanitizeInline, plainText: plainText, togliRichiamiCitazione: togliRichiamiCitazione, normColor: normColor, escHtml: escHtml,
         blocksFromHtml: blocksFromHtml, blocksToHtml: blocksToHtml, moveBlock: moveBlock,
@@ -880,7 +951,7 @@
         // cronologia / colori / formati
         createHistory: createHistory, pushColorSlot: pushColorSlot,
         COLOR_SLOTS: COLOR_SLOTS, DEFAULT_SLOTS: DEFAULT_SLOTS,
-        ZOOM_STEPS: ZOOM_STEPS, stepZoom: stepZoom, nearestZoom: nearestZoom,
+        ZOOM_STEPS: ZOOM_STEPS, stepZoom: stepZoom, nearestZoom: nearestZoom, zoomActivation: zoomActivation,
         FLASH_FMT: FLASH_FMT, flashFmt: flashFmt, flashPages: flashPages, backsideOrder: backsideOrder
     };
 });

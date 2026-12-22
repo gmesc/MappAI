@@ -52,9 +52,8 @@
  * data-URI di ~24px (in-app: `logoPiccolo()` qui sotto, che lo riduce una volta
  * sola e lo tiene in cache). Senza logo la cornice funziona lo stesso.
  *
- * Puro: nessun DOM, nessun appState, nessuna dipendenza. UMD → i test girano in
- * Node. L'unico pezzo che tocca il browser è `logoPiccolo()`, che si arrende in
- * silenzio dove non c'è un canvas.
+ * UMD: le testate si generano sia in Node sia nel browser. Anche la copia
+ * autonoma senza il modulo di accesso può stampare, con il nome originale.
  *
  * FUORI AMBITO, per decisione di Giacomo: il materiale da RITAGLIARE (foglio
  * dei nodi, flashcard) non usa questa cornice e resta com'è; Consumi è una pagina
@@ -332,6 +331,16 @@
         return righe.join('\n');
     }
 
+    // La stessa etichetta su documento, anteprima e tessere. Il contesto
+    // resta quello originale per chi lo usa anche per identificare i file.
+    function nomeClasse(nome) {
+        var accesso = typeof window !== 'undefined' && window.MappAIAccesso;
+        if (!accesso && typeof module !== 'undefined' && module.exports && typeof require === 'function') {
+            try { accesso = require('./mappai-accesso-allievi.js'); } catch (e) { return nome; }
+        }
+        return accesso && accesso.nomeClasse ? accesso.nomeClasse(nome) : nome;
+    }
+
     // ── LA TESTATA ───────────────────────────────────────────────────────────
     /* d: { titolo, tipo?, mappa?, classe?, materia?, data? (Date|string|già
      *      formattata), badge?, badgeId?, soloSchermo? }
@@ -355,7 +364,7 @@
         if (dt) sotto.push(esc(dt));
 
         var chip = [];
-        if (d.classe) chip.push('<span class="mm-dh__c mm-dh__c--cls">' + esc(d.classe) + '</span>');
+        if (d.classe) chip.push('<span class="mm-dh__c mm-dh__c--cls">' + esc(nomeClasse(d.classe)) + '</span>');
         if (d.materia) chip.push('<span class="mm-dh__c mm-dh__c--mat">' + esc(d.materia) + '</span>');
         /* `badgeId`: il badge di alcuni fogli è VIVO — la timeline lo riscrive
            quando si accende la modalità esercizio, e lo trova per id. Senza
@@ -504,6 +513,7 @@
         regolePagina: regolePagina,
         pieDichiarazioni: pieDichiarazioni,
         testata: testata,
+        nomeClasse: nomeClasse,
         data: data,
         pieSchermo: pieSchermo,
         contestoAttivo: contestoAttivo,

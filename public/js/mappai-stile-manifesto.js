@@ -167,18 +167,25 @@
        nessun interruttore. La funzione resta (la chiamano in cinque posti) e
        risponde sempre di sì: il cablaggio bento non è più opzionale. */
     function _bentoApp() { return true; }
-    var _sigCascata = '';
+    var _sigCascata = '', _campiCascata = [];
+    /* La barra usa le opzioni del modulo di generazione, inclusi allievi e
+       classi omonime. Il change originale continua a gestire vincoli e dati. */
+    function livelloCrea(campo, invito) {
+        return {
+            et: campo.value ? campo.selectedOptions[0].textContent : invito,
+            menu: { tipo: 'lista', voci: Array.from(campo.options).filter(o => o.value).map(o => ({
+                et: o.textContent, on: o.selected, bloccata: () => campo.disabled || o.disabled,
+                onPick: function () {
+                    if (campo.disabled || o.disabled || !campo.isConnected) return;
+                    campo.value = o.value;
+                    campo.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            })) }
+        };
+    }
+
     function montaCascataLanding() {
         if (!_bentoApp() || consoleInCima()) return;
-        /* ⚠️ IN CREA RESTA LA PRIMA BRICIOLA, ED È L'USCITA (Giacomo, 11/8).
-           Avevo tolto tutta la cascata dando per scontato che la sezione la
-           dicesse il RAIL delle tre forme — ma `montaRail()` esce subito quando
-           il cablaggio bento è acceso («niente rail, «Cosa» del percorso lo
-           sostituisce»): col bento il rail NON ESISTE. Senza briciole, entrando
-           in CREA non si poteva più uscire.
-           Quindi in CREA si monta il SOLO livello «Cosa» — quello che porta a
-           Elabora/Insegna — e il contesto (a chi, materia) resta al box giallo:
-           il doppione sparisce, l'uscita no. */
         var CB = window.MappAIConsoleBento;
         var hu = document.getElementById('header-utils');
         if (!hu || !CB || !CB.montaPercorso || !CB.specContesto) return;
@@ -187,12 +194,25 @@
         /* la cascata è DERIVATA dallo stato (sezione · classe · materia · allievo ·
            flag «A chi? scelto»): basta che una di queste chiavi cambi perché vada
            ricostruita. La rivelazione e le etichette-valore le calcola specContesto. */
-        var sig = [m,
+        const campi = m === 'build' ? ['mn-output-campo','mp-chi','mp-disc'].map(id => document.getElementById(id)) : [];
+        const formato = document.querySelector('label[for="mn-chat-formato"]');
+        const azioni = document.querySelector('.chat-materiali-composer .chat-materiali-azioni');
+        if (m === 'build' && formato && azioni && !azioni.contains(formato)) {
+            azioni.querySelector('.chat-materiali-richieste')?.before(formato);
+            // Nel bento l'azione primaria segue la scheda, come nelle altre viste di CREA.
+            const genera = azioni.querySelector(':scope > [data-action="generate"]');
+            if (genera) azioni.closest('.chat-materiali-composer').after(genera);
+        }
+        var sig = [m, ...campi.map(c => c && JSON.stringify([c.disabled, c.value,
+            Array.from(c.options, o => [o.value, o.textContent, o.disabled])])),
             (CL.getActive && CL.getActive() || {}).id || '',
             (CL.activeDiscipline && CL.activeDiscipline()) || '',
+            CL.activeStudentId?.() || '',
             (CL.activeStudentName && CL.activeStudentName()) || '',
             (function () { try { return localStorage.getItem('mappai_bento_achi') || ''; } catch (e) { return ''; } })()].join('|');
-        if (sig === _sigCascata && hu.querySelector('.mn-briciole__l--menu')) return;
+        if (sig === _sigCascata && campi.every((c, i) => c === _campiCascata[i]) &&
+            hu.querySelector('.mn-briciole__l--menu')) return;
+        _campiCascata = campi;
         _sigCascata = sig;
         function dopo(fn) {
             try { fn(); } catch (e) { }
@@ -209,11 +229,28 @@
             onMateria: function (mm) { dopo(function () { CL.setActiveDiscipline(mm); }); }
             /* 0124: «+ Nuova materia» non c'è più: le materie nuove nascono in Cabina */
         });
-        /* In CREA solo il PRIMO livello: «Cosa» è l'uscita verso Elabora e
-           Insegna (col bento il rail non esiste), mentre «A chi?» e «Materia»
-           sarebbero il doppione del box giallo — che in CREA è il posto dove il
-           destinatario si dichiara, ed è quello che la pipeline legge. */
-        CB.montaPercorso(hu, { livelli: modo() === 'build' ? livelli.slice(0, 1) : livelli }, hu);
+        if (m === 'build') {
+            livelli = livelli.slice(0, 1);
+            const [output, chi, materia] = campi;
+            if (output?.options.length) {
+                const cosa = livelloCrea(output, 'Output');
+                // Sono comandi, non formati. Lasciare intatti output, classe, materia
+                // e fonti quando il docente annulla il selettore di file o cartelle.
+                const occupato = () => !!window.MappAIGen?.attiva?.();
+                cosa.menu.nuovo = ['qa-apri-vault', 'qa-apri-json'].map(id => document.getElementById(id))
+                    .filter(Boolean).map(btn => ({
+                        et: btn.textContent.trim(),
+                        bloccata: () => btn.disabled || occupato(),
+                        motivo: () => window.MappAIGen?.motivo?.(),
+                        onPick: () => { if (!occupato()) btn.click(); }
+                    }));
+                livelli.push(cosa);
+            }
+            if (chi?.options.length) livelli.push(livelloCrea(chi, 'A chi?'));
+            if (materia && !materia.disabled) livelli.push(livelloCrea(materia, 'Materia'));
+            hu.classList.toggle('mn-crea-pronta', !!(output?.options.length && chi?.options.length));
+        } else hu.classList.remove('mn-crea-pronta');
+        CB.montaPercorso(hu, { livelli }, hu);
     }
 
     /* Marca la forma attiva e lo stato «prima pagina». Chiamata DOPO ogni
@@ -284,12 +321,7 @@
         return true;
     }
 
-    /* Gli avvii rapidi e i bottoni-fonte mostrano la sola icona finché non ci
-       passi sopra (decisione di Giacomo, 4/8). L'etichetta resta nel DOM per gli
-       assistivi, ma per chi vede l'informazione starebbe tutta in un glifo: il
-       `title` la rende leggibile senza dover scoprire che c'è un passaggio da
-       fare. ⚠️ Vale per ENTRAMBE le famiglie: i bottoni-fonte hanno lo stesso
-       trucco, quindi hanno lo stesso bisogno. */
+    /* Mantiene accessibile il nome dei comandi anche nelle viste a sola icona. */
     function titoliAvvii() {
         var b = document.querySelectorAll(
             '#landing-quick-actions .btn_quick_action, #setup-form .btn_selezione_input');
@@ -318,6 +350,10 @@
             document.documentElement.classList.add('mn-bento-app');
             if (!avvio._lig) {
                 avvio._lig = 1;
+                document.addEventListener('change', e => {
+                    if (['mn-output-campo','mp-chi','mp-disc'].includes(e.target.id)) montaCascataLanding();
+                });
+                document.addEventListener('mappai-crea-output-changed', montaCascataLanding);
                 document.addEventListener('mappai-active-class-changed', function () { if (_bentoApp()) { _sigCascata = ''; try { montaCascataLanding(); } catch (e) { } } });
             }
         }

@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { load } = require('cheerio');
 
 const JS = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
 const J = x => JSON.parse(JSON.stringify(x));
@@ -128,7 +129,7 @@ test('C: senza PDF niente scelta della versione, una riga che dice che si esport
 test('C: «Esporta» col solo testo costruisce il documento con le opzioni; col PDF il velo sta sopra la console', async () => {
     const costruiti = [];
     const h = elabora({ pdf: 1, risposta: { azione: 'si', valori: { 'ver-testo': 'on', legenda: true, moderate: false } } });
-    h.g.appState.activeVaultPath = '/Users/prova/Documents/MappAI - file/Mappe/1B/Geografia/PROVA 0096 Funzioni Urbane';
+    h.g.appState.activeVaultPath = '/collaudo/profilo-1/Documents/MappAI - file/Mappe/1B/Geografia/PROVA 0096 Funzioni Urbane';
     h.g.MappAIStudyDoc = { buildHtml: o => { costruiti.push(o.titoloFile); return '<html></html>'; }, openDoc() { }, rgba: () => 'rgba(0,0,0,.3)' };
     h.g.MappAIDeepenCore = { splitSentences: s => [s] };
     h.g.MappAIDescFidelity = { corpusFromState: () => 'Una frase della fonte.' };
@@ -159,6 +160,33 @@ test('C: interruttore spento → la strada di prima, ma il modale del PDF prende
     const ov = h.dom.document.getElementById('elab-pdfexp-modal');
     assert.equal(!!ov, true, 'il modale di prima');
     assert.equal(Number(ov.style.zIndex) > 12100, true, 'sopra la console: ' + ov.style.zIndex);
+});
+
+test('la fonte PDF conserva l’impaginazione nelle due uscite e il nome può essere annullato prima della conversione', async () => {
+    const automatico = 'Funzioni Urbane - Scheda evidenziata.pdf';
+    async function esegui(destinazionePdf, nome) {
+        const h = elabora({pdf: 1, risposta: {azione: 'si', destinazionePdf, valori: {'ver-pdf': true, legenda: false}}});
+        const chiamate = [];
+        const crea = h.dom.document.createElement;
+        h.dom.document.createElement = tag => tag === 'canvas'
+            ? {getContext: () => ({}), toDataURL: () => 'immagine'} : crea(tag);
+        h.g.pdfjsLib.getDocument = () => ({promise: Promise.resolve({numPages: 1,
+            getPage: async () => ({getViewport: () => ({width: 595, height: 842}), render: () => ({promise: Promise.resolve()})})})});
+        const blob = new Blob(['%PDF-']);
+        h.g.jspdf.jsPDF = function (opzioni) {
+            chiamate.push(['pagina', ...opzioni.format]);
+            return {addImage() {}, output() { return blob; }};
+        };
+        h.g.MappAINomePdf = {
+            scegli: async proposto => { chiamate.push(['nome', proposto]); return nome; },
+            scarica: async (nome, dati) => { assert.equal(dati, blob); chiamate.push(['scarica', nome]); }
+        };
+        await h.E.exportHighlightedPdf();
+        return chiamate;
+    }
+    assert.deepEqual(await esegui('scarica'), [['pagina', 595, 842], ['scarica', automatico]]);
+    assert.deepEqual(await esegui('salva', 'Ripasso.pdf'), [['nome', automatico], ['pagina', 595, 842], ['scarica', 'Ripasso.pdf']]);
+    assert.deepEqual(await esegui('salva', null), [['nome', automatico]]);
 });
 
 // ── B — «Aggiungi PDF» spento quando il progetto ha già un PDF ─────────────
@@ -232,9 +260,12 @@ test('D: la Catena ha il fondo piatto, senza puntini; la sua barra resta nel doc
     assert.equal(/radial-gradient/.test(html), false, 'niente puntini');
     assert.match(html, /max-width:860px;background:#f8fafc\}/);
     assert.match(html, /cc-ex/, 'la modalità esercizio del documento c\'è ancora');
-    assert.match(html, /class="no-print"/, 'la barra interna resta per il file, la finestra a sé e il reader');
+    const $ = load(html);
+    assert.equal($('#cc-doc-toolbar').hasClass('no-print'), true);
+    assert.equal($('#cc-doc-toolbar button[aria-label="Stampa"]').length, 1);
+    assert.equal($('#cc-doc-toolbar button[aria-pressed="false"]').text(), 'Modalità esercizio');
     assert.match(html, /<title>Funzioni Urbane - catena perché<\/title>/, 'senza cartella: il nome della mappa');
-    g.appState = { activeVaultPath: '/Users/prova/Documents/MappAI - file/Mappe/1B/Geografia/PROVA 0096 Funzioni Urbane' };
+    g.appState = { activeVaultPath: '/collaudo/profilo-1/Documents/MappAI - file/Mappe/1B/Geografia/PROVA 0096 Funzioni Urbane' };
     const h2 = g.MappAICausal.buildDocHtml({ rootItems: [], branches: [], cross: [], total: 1 }, 'Funzioni Urbane');
     assert.match(h2, /<title>PROVA 0096 Funzioni Urbane - catena perché<\/title>/, 'con la cartella: il nome della cartella');
     assert.match(h2, /data-t="PROVA 0096 Funzioni Urbane - catena perché" data-te="PROVA 0096 Funzioni Urbane - catena perché - esercizio"/,
@@ -302,7 +333,9 @@ function console0096(o = {}) {
     const comandi = o.comandi !== false;
     const g = { console: { log() {}, warn() {} }, document: dom.document, appState: state, TextDecoder, Uint8Array,
         setTimeout, clearTimeout, queueMicrotask, atob: s => Buffer.from(s, 'base64').toString('binary'),
-        localStorage: { getItem() { return null; }, removeItem() {}, setItem() {} }, sessionStorage: { getItem() { return null; }, setItem() {} },
+        /* 0135: la Catena dei perché dalla mappa c'è solo con `mappai_catena_perche` a «1» — qui la si prova */
+        localStorage: { getItem(k) { return k === 'mappai_catena_perche' ? '1' : null; }, removeItem() {}, setItem() {} }, sessionStorage: { getItem() { return null; }, setItem() {} },
+        MappAIMaterialiAttesaCore: require('../public/js/mappai-materiali-attesa-core.js'),
         showToast() {},
         MappAIDocEditor: { reset() {}, render() {}, assicuraStili() {}, hasUnsaved: () => false, haDocumento: () => false,
             openNodeSheet() {}, openCausal() {}, openSynthesis() {} },

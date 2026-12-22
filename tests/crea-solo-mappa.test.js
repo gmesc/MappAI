@@ -301,6 +301,7 @@ function pipelineVera(storage, spunte) {
     w.window = w;
     vm.createContext(w);
     w.MappAIPipelineCore = require('../public/js/mappai-pipeline-core.js');
+    w.MappAIMaterialiAttesaCore = require('../public/js/mappai-materiali-attesa-core.js');   /* 0135: la regola della catena */
     vm.runInContext(read('public/js/mappai-material-pipeline.js'), w, { filename: 'mappai-material-pipeline.js' });
     return w.MappAIPipeline;
 }
@@ -309,7 +310,7 @@ test('0103 (gate 3): _soloFogliNow — vero coi soli fogli di Differenziazione, 
     const casi = [
         ['Differenziazione, niente spuntato', {}, [], true, true],
         ['Differenziazione + sintesi', {}, ['mp-syn-on'], false, true],
-        ['Differenziazione + catena', {}, ['mp-ns-causal'], false, true],
+        ['Differenziazione + catena', { mappai_catena_perche: '1' }, ['mp-ns-causal'], false, true],   /* 0135: la catena c'è solo con «1» */
         ['Metacomprensione, niente spuntato', { mappai_crea_output: 'metacomprensione' }, [], false, false]
     ];
     const misure = casi.map(([nome, st, sp]) => { const P = pipelineVera(st, sp); return nome + ': ' + P._soloFogliNow() + '/' + P._hasOutputNow(); });
@@ -333,4 +334,34 @@ test('0103 (gate 3): Differenziazione senza materiali — faccia blu «Genera Ma
     c.w.MappAICostruisci.aggiornaGate();
     assert.equal(b.querySelector('span').textContent, 'Genera materiali');
     assert.equal(b.classList.contains('mn-card--mappa'), false);
+});
+
+/* ── 0137, lotto C (Giacomo, 1/11): il suggerimento di «Genera percorso» e il titolo della finestra della classe ── */
+test('0137 C: con Metacomprensione il suggerimento di «Genera percorso» dice che cosa fa; con i materiali torna quello di prima', () => {
+    const c = crea({ materiali: true });
+    c.scegli('mp-chi', 'c:cls_1');
+    const b = c.w.document.getElementById('mn-genera'), prima = b.getAttribute('data-tip') || '';
+    c.w.MappAIPercorsoLettura = { creationStatus: () => ({ total: 6, valid: true, pending: false }) };
+    c.w.MappAICostruisci.aggiornaGate();
+    assert.equal(b.querySelector('span').textContent, 'Genera percorso');
+    assert.match(b.getAttribute('data-tip') || '', /Controlla il testo/);
+    assert.doesNotMatch(b.getAttribute('data-tip') || '', /sola mappa/);
+    c.w.MappAIPercorsoLettura = { creationStatus: () => ({ total: 0, valid: true, pending: false }) };
+    c.w.MappAICostruisci.aggiornaGate();
+    assert.equal(b.getAttribute('data-tip') || '', prima, 'Senza percorso il suggerimento torna quello di prima.');
+});
+
+function sorgenteTesti() {
+    const src = read('public/js/mappai-live-classes.js'), da = src.indexOf('function _testiContesto'), a = src.indexOf('\n  }\n', da);
+    assert.equal(da > 0 && a > da, true, '_testiContesto non trovata in mappai-live-classes.js');
+    return src.slice(da, a + 4);
+}
+test('0137 C: la finestra della classe dice «Per chi è questo progetto?» con Analisi iconografica e Metacomprensione, «questa mappa» con Differenziazione', () => {
+    for (const [out, progetto] of [['iconografica', true], ['metacomprensione', true], ['differenziazione', false], [null, false]]) {
+        const w = { localStorage: { getItem: k => (k === 'mappai_crea_output' ? out : null) }, t: (_k, f) => f };
+        vm.createContext(w);
+        const testi = vm.runInContext('(function () {' + sorgenteTesti() + '\nreturn _testiContesto(); })', w)();
+        assert.equal(testi.titolo, progetto ? 'Per chi è questo progetto?' : 'Per chi è questa mappa?', String(out));
+        assert.match(testi.spiega, progetto ? /il progetto/ : /la mappa/);
+    }
 });

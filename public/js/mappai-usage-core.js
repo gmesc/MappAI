@@ -265,7 +265,7 @@
         const candidati = presenti.map(v => projects.filter(p =>
             p.vault && n(p.vault) === n(v.folderName) &&
             n(p.classDir) === n(v.classDir) && n(p.discDir) === n(v.discDir) &&
-            n(p.studentDir) === n(v.studentDir)));
+            (p.profiloId || v.profiloId ? p.profiloId === v.profiloId : n(p.studentDir) === n(v.studentDir))));
         const usati = new Set();
         const righe = presenti.map((v, i) => {
             const dichiarato = idDellaCartella(v);
@@ -291,10 +291,11 @@
                 if (id(r && r.projectId) === pid) { chiamate.push(r); usati.add(j); }
             });
             return {
-                key: 'vault:' + v.fullPath, label: v.rootNodeLabel || v.folderName,
+                key: 'vault:' + v.fullPath, label: v.progetto?.titolo || v.rootNodeLabel || v.folderName,
                 nelVault: true, projectId: pid, created: p ? p.created : null,
                 classe: (v.classDir || v.classeDichiarata || '').replace(/_/g, ' '),
                 materia: (v.discDir || v.materiaDichiarata || '').replace(/_/g, ' '), allievo: v.studentDir || '',
+                ...(v.profiloId && { profiloId: v.profiloId }),
                 records: chiamate
             };
         });

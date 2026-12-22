@@ -615,8 +615,10 @@
         if (!reports.length) { if (window.showToast) window.showToast(_tSafe('tst_jig_no_copies', 'Nessuna copia trovata nella cartella'), 'error'); return; }
         const w = window.open('', '_blank');
         if (!w) { if (window.showToast) window.showToast(_tSafe('tst_jig_popup', 'Popup bloccato: consenti le finestre'), 'error'); return; }
-        w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Revisione JIGSAW</title></head><body style="margin:0;background:#fff;">' + _gapHtml(reports) +
-            '<div style="text-align:center;padding:16px;"><button onclick="window.print()" style="padding:8px 20px;border:1px solid #6366f1;background:#6366f1;color:#fff;border-radius:8px;cursor:pointer;">Stampa / PDF</button></div></body></html>');
+        const comando = window.MappAIDocBar;
+        w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Revisione JIGSAW</title><style>' +
+            (comando?.stileComando?.('.stampa-report button') || '') + '@media print{.stampa-report{display:none}}</style></head><body style="margin:0;background:#fff;">' + _gapHtml(reports) +
+            '<div class="stampa-report" style="text-align:center;padding:16px;"><button type="button" onclick="window.print()" title="Stampa" aria-label="Stampa">' + (comando?.icona('printer') || '') + '</button></div></body></html>');
         w.document.close();
         console.log('[JIGSAW gap]', reports);
     }

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it" class="ui scanner-telefono"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self'; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>MappAI · Scanner dei cartoncini</title>
+  <link rel="stylesheet" href="./ui.css"><link rel="stylesheet" href="./telefono.css"><link rel="stylesheet" href="./hotspot.css">
+  <script defer src="./qrcode.js"></script><script defer src="./rtc.js"></script><script defer src="./segnale.js"></script><script defer src="./mobile.js"></script>
+</head><body>
+<header><strong>MappAI</strong> <span>Cartoncini</span></header>
+<main>
+  <div class="istruzioni">
+    <h1 id="titolo">Prepara questo telefono</h1>
+    <p id="stato" role="status">Preparazione della pagina per l’uso offline…</p>
+    <ol id="passi-offline" hidden>
+      <li>Sul computer premi <strong>Telefono pronto</strong>.</li>
+      <li>Collega il computer all’hotspot del telefono e premi <strong>Abbina via hotspot</strong>.</li>
+      <li>Riapri l’app <strong>Fotocamera</strong> del telefono, inquadra il nuovo QR sul computer e apri il link.</li>
+    </ol>
+  </div>
+  <canvas id="conferma" role="img" aria-label="QR di conferma per il portatile" hidden></canvas>
+  <video id="video" aria-label="Anteprima della fotocamera" autoplay muted playsinline hidden></video>
+  <p id="giro" role="status"></p>
+  <div class="ui-azioni">
+    <button id="avvia" type="button" class="ui-btn" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3Z"/><circle cx="12" cy="13.5" r="4"/></svg>
+      Attiva fotocamera
+    </button>
+    <button id="vota" type="button" class="ui-btn" hidden disabled>Apri giro</button>
+    <button id="fine" type="button" class="ui-btn" hidden>Scollega</button>
+  </div>
+</main></body></html>

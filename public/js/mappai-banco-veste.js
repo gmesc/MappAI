@@ -3667,5 +3667,134 @@
     return { render, tasto, salvaAperto, puoChiudere, apri, smonta, spuntaTolta, vaiANota, correggiNodo };
   }
 
-  return { monta, righeProva, etichettaAnnulla };
+  function decisioneChat(row, issue) {
+    return (row.decisions || []).findLast(d => d.version === row.version &&
+      (issue ? d.issueId === issue.id : d.choice === 'reviewed'));
+  }
+
+  function primaRigaChat(items, isRunning) {
+    const pending = row => !decisioneChat(row) && (!row.structure.ok ||
+      row.issues.some(issue => !decisioneChat(row, issue)) ||
+      (row.status !== 'checked' && !(row.pendingRun && isRunning(row.pendingRun))));
+    return items.find(pending) || items[0];
+  }
+
+  // Il testo editabile è già sul foglio. Qui si leggono la segnalazione
+  // corrente, la sua prova e la scelta che il docente può registrare.
+  function schedaChat(state, id, t, isRunning = () => true, selectedIssue) {
+    const row = state.items.find(x => x.id === id);
+    if (!row) throw new Error(t('chb_missing', 'Questo esercizio non è più disponibile.'));
+    const m = row.material, synthesis = m.kind === 'synthesis';
+    const sources = state.sources.filter(s => row.sourceIds.includes(s.id));
+    const proofs = [];
+    const button = (action, label, issueId, primary) => '<button type="button" class="de-btn' +
+      (primary ? ' de-primary' : '') + '" data-chat-action="' + action + '"' +
+      (issueId ? ' data-issue="' + esc(issueId) + '"' : '') + '>' + esc(label) + '</button>';
+    const status = r => {
+      if (r.status === 'pending') return isRunning(r.pendingRun) ? t('chb_pending', 'Controllo in corso') : t('chb_interrupted', 'Controllo interrotto');
+      if (!r.structure.ok) return t('chb_structure_bad', 'Struttura da correggere');
+      if (r.status === 'incomplete' || r.issues.some(i => !decisioneChat(r, i))) return t('chb_check', 'Da verificare');
+      if (r.status === 'checked') return t('chb_checked', 'Controllo completato');
+      return t('chb_unchecked', 'Contenuto da verificare');
+    };
+    const kind = synthesis ? t('chb_section', 'Sezione') : t('chb_exercise', 'Esercizio');
+    const queue = state.items.map((r, i) => {
+      const title = r.material.sectionHeading || r.material.question;
+      const name = kind + ' ' + (i + 1) + (title ? ' · ' + title : '');
+      const stateLabel = decisioneChat(r) ? t('chb_reviewed', 'Rivisto dal docente') : status(r);
+      return '<option value="' + esc(r.id) + '"' + (r.id === id ? ' selected' : '') + '>' +
+        esc(name + ' · ' + stateLabel) + '</option>';
+    }).join('');
+    const origin = state.origin === 'sources' ? t('chb_origin_source', 'Generato con fonte') :
+      state.origin === 'none' ? t('chb_origin_none', 'Generato senza fonte') : t('chb_origin_unknown', 'Fonte di generazione sconosciuta');
+    const choices = { reviewed: t('chb_reviewed', 'Rivisto dal docente'), keep: t('chb_kept', 'Originale mantenuto'),
+      manual: t('chb_manual', 'Modifica del docente'), accept: t('chb_accepted', 'Proposta applicata') };
+    const fieldText = (label, value) => value == null || value === '' ? '' :
+      '<p>' + (label ? '<strong>' + esc(label) + '</strong> ' : '') + esc(value).replace(/\n/g, '<br>') + '</p>';
+    // Su una finestra stretta il pannello prende il posto del foglio. Il docente
+    // può rileggere il punto prima di decidere, senza dover chiudere la revisione.
+    const preview = fieldText('', m.sectionHeading || m.question) + fieldText('', m.text) +
+      (m.options || []).map((option, n) => fieldText(String.fromCharCode(65 + n) + '.', option)).join('') +
+      (Number.isInteger(m.correctIndex) && Object.hasOwn(m.options || [], m.correctIndex) ?
+        fieldText(t('chm_solution', 'Soluzione'), String.fromCharCode(65 + m.correctIndex)) : '') +
+      fieldText(t('chm_back', 'Retro'), m.answer) + fieldText(t('chm_guide', 'Traccia per il docente'), m.guide) +
+      fieldText(t('chm_explanation', 'Spiegazione'), m.explanation);
+    let html = '<details class="de-banco-item-preview de-banco-details"><summary>' + esc(t('chb_read_item', 'Leggi il testo')) +
+      '</summary>' + preview + '</details><p class="de-banco-origin">' + esc(origin) +
+      '</p><p class="de-banco-status"><strong>' + esc(status(row)) + '</strong></p>';
+    if (row.reason) html += '<p>' + esc(row.reason) + '</p>';
+    for (const p of row.structure.issues || []) html += '<p>' + esc(p.problem || p.message || p) + '</p>';
+    const issue = row.issues.find(i => i.id === selectedIssue) || row.issues.find(i => !decisioneChat(row, i)) || row.issues[0];
+    const context = (summary, src, proofIndex) => '<details class="de-banco-details" data-chat-source="' + esc(src.id) + '"' +
+      (proofIndex == null ? '' : ' data-chat-proof="' + proofIndex + '"') + '><summary>' + esc(summary) +
+      '</summary><div class="de-banco-source-text" role="region" aria-label="' + esc(src.title) + '" tabindex="0"></div></details>';
+    const sourceName = src => src.title + (src.page ? ' · ' + t('chb_page', 'Pagina') + ' ' + src.page : '');
+    if (issue) {
+      if (row.issues.length > 1) {
+        const label = t('chb_issue', 'Segnalazione');
+        html += '<select class="de-banco-nav" aria-label="' + esc(label) + '" data-chat-issue>' +
+          row.issues.map((i, n) => '<option value="' + esc(i.id) + '"' + (i === issue ? ' selected' : '') +
+            '>' + esc(label + ' ' + (n + 1) + '/' + row.issues.length) + '</option>').join('') + '</select>';
+      }
+      html += '<section class="de-banco-issue"><h3>' + esc(issue.problem) + '</h3>';
+      for (const ev of issue.evidence || []) {
+        if (ev.verifiedAgainst === 'archived-source-text') {
+          const src = sources.find(s => s.id === ev.sourceId);
+          if (src && ev.text && src.text.includes(ev.text)) {
+            proofs.push({ docId: src.id, title: src.title, page: src.page, text: ev.text });
+            html += '<figure class="de-banco-proof"><blockquote>' + esc(ev.text) + '</blockquote><figcaption>' +
+              esc(sourceName(src)) + '</figcaption></figure>' + context(t('chb_context', 'Apri nel contesto'), src, proofs.length - 1);
+          }
+        } else if (ev.verifiedAgainst === 'item' || ev.verifiedAgainst === 'teacher-decision') {
+          const label = ev.verifiedAgainst === 'item' ? t('chb_item_proof', 'Dal testo dell’esercizio') :
+            t('chb_decision_proof', 'Dalla decisione del docente');
+          html += '<figure class="de-banco-proof"><blockquote>' + esc(ev.text) + '</blockquote><figcaption>' + esc(label) + '</figcaption></figure>';
+        }
+      }
+      const handled = decisioneChat(row, issue);
+      if (handled) html += '<p>' + esc(choices[handled.choice]) + '</p>';
+      else {
+        if (issue.hasProposal) {
+          const field = issue.target.field;
+          const format = value => field === 'correctIndex' && Number.isInteger(value)
+            ? String.fromCharCode(65 + value) : Array.isArray(value) ? value.join(' · ') : String(value ?? '');
+          if (field !== '$item' && m[field] != null) {
+            const before = esc(t('chb_before', 'Testo attuale')), value = esc(format(m[field]));
+            html += synthesis && field === 'text' ? '<details class="de-banco-details"><summary>' + before +
+              '</summary><p>' + value + '</p></details>' : '<p><strong>' + before + '</strong> ' + value + '</p>';
+          }
+          html += '<p><strong>' + esc(t('chb_proposal', 'Proposta')) + '</strong> ' +
+            esc(field === '$item' && issue.after === null ? t('chb_removed', 'Rimuovi questo elemento') : format(issue.after)) + '</p>';
+        }
+        html += '<div class="de-banco-actions">' +
+          (issue.hasProposal ? button('accept', t('chb_accept', 'Applica proposta'), issue.id, true) : '') +
+          button('keep', t('chb_keep', 'Mantieni originale'), issue.id) + '</div>';
+      }
+      html += '</section>';
+    }
+    if (sources.length && !proofs.length && issue) html += '<p>' + esc(t('chb_no_quote', 'Nessun passaggio puntuale associato. Puoi consultare la fonte.')) + '</p>';
+    const unquoted = sources.filter(src => !proofs.some(p => src.id === p.docId));
+    if (unquoted.length === 1) html += context(sourceName(unquoted[0]), unquoted[0]);
+    else if (unquoted.length) html += '<details class="de-banco-details"><summary>' + esc(t('chb_read_sources', 'Consulta le fonti')) +
+      '</summary>' + unquoted.map(src => context(sourceName(src), src)).join('') + '</details>';
+    html += '<div class="de-banco-actions">' +
+      (decisioneChat(row) ? '<p>' + esc(choices.reviewed) + '</p>' : button('reviewed', synthesis ?
+        t('chb_review_section', 'Segna come rivista') : t('chb_mark', 'Segna come rivisto'), null, !issue)) +
+      button('attach', t('chb_attach', 'Aggiungi fonte')) +
+      (sources.length && row.structure.ok && !(row.pendingRun && isRunning(row.pendingRun)) ? button('retry', synthesis ?
+        t('chb_retry_section', 'Ricontrolla questa sezione') : t('chb_retry_item', 'Ricontrolla questo esercizio')) : '') + '</div>';
+    const c = row.coverage;
+    const entries = [row.structure.ok ? t('chb_structure_ok', 'Struttura controllata') : t('chb_structure_bad', 'Struttura da correggere')];
+    if (c?.claims?.length) entries.push(t('chb_claims', 'Affermazioni controllate') + ' · ' + c.claims.filter(x => x.checked).length + '/' + c.claims.length);
+    if (c?.mcOptions) entries.push(t('chb_options', 'Alternative controllate') + ' · ' + c.mcOptions.checked.length + '/' + c.mcOptions.total);
+    html += '<details class="de-banco-details"' + (!sources.length ? ' open' : '') + '><summary>' + esc(t('chb_coverage', 'Copertura del controllo')) +
+      '</summary>' + entries.map(x => '<p>' + esc(x) + '</p>').join('') + '</details>';
+    const decisions = row.decisions || [];
+    if (decisions.length) html += '<details class="de-banco-details"><summary>' + esc(t('chb_decisions', 'Decisioni del docente')) + ' (' + decisions.length +
+      ')</summary>' + decisions.map(d => '<p>' + esc(choices[d.choice] || d.choice) + (d.version === row.version ? '' :
+        ' · ' + esc(t('chb_older', 'Versione precedente'))) + '</p>').join('') + '</details>';
+    return { html, queue, sources, proofs };
+  }
+
+  return { monta, righeProva, etichettaAnnulla, schedaChat, primaRigaChat };
 }));

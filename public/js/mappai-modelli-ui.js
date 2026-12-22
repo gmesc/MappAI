@@ -4,6 +4,12 @@
     const t = (key, fallback) => window.t ? window.t(key, fallback) : fallback;
     const labels = { mappa: ['modelli_map', 'Mappa'], materiali: ['modelli_materials', 'Materiali'],
         embeddings: ['modelli_embeddings', 'Analisi semantica (embeddings)'], giudice: ['modelli_judge', 'Giudice'] };
+    const aiuti = {
+        mappa: ['modelli_map_help', 'Genera nodi e collegamenti a partire dalle fonti.'],
+        materiali: ['modelli_materials_help', 'Genera i materiali di studio, come quiz, sintesi e flashcard.'],
+        embeddings: ['modelli_embeddings_help', 'Converte il testo in vettori per trovare passaggi semanticamente vicini.'],
+        giudice: ['modelli_judge_help', 'Controlla la coerenza delle risposte e dei materiali con le fonti.']
+    };
     let lastRun = null;
     let refreshPanel = () => {};
     function state() { return typeof appState !== 'undefined' ? appState : window.appState || {}; }
@@ -22,6 +28,8 @@
         if (!host || !window.MappAIModelli) return;
         host.replaceChildren();
         refreshPanel = () => {};
+        const heading = document.createElement('h3'); heading.className = 'cb-modelli-titolo';
+        heading.textContent = t('cb_modelli_per_fase', 'Modelli per fase'); host.append(heading);
         const enabled = window.MappAIModelli.acceso();
         const label = document.createElement('label'); label.className = 'flex items-center gap-2 font-bold text-sm';
         const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.checked = enabled;
@@ -45,14 +53,15 @@
         const inputs = {};
         const updates = [];
         Object.keys(labels).forEach(phase => {
-            const row = document.createElement('label'); row.className = 'block text-sm mt-3';
-            const title = document.createElement('span'); title.textContent = t(...labels[phase]);
+            const row = document.createElement('div'); row.className = 'cb-modelli-fase mt-3';
+            const title = document.createElement('label'); title.textContent = t(...labels[phase]);
             /* Ogni fase è un menu a tendina VERO, come «Modello AI» e «Modello per le foto» (0088, B13). Prima era un campo di testo con
                una lista a scomparsa (`datalist`) che filtrava le voci con ciò che c'era scritto: con un modello già scelto, nella
                lista restava solo quello. Un `select` mostra sempre tutte le voci, e la classe `form_input` gli dà gli stessi token
                grafici della console (B12: fondo neutro, altezza e corpo dei controlli, raggio dei campi — packet 0087 lotto 5,
                `mappai-modal-tokens.css`). */
             const campo = document.createElement('select'); campo.id = 'modelli-' + phase;
+            title.htmlFor = campo.id;
             campo.className = 'form_input';
             const hint = document.createElement('p'); hint.className = 'text-xs mt-1 break-words';
             /* La scelta di adesso: parte dal profilo e poi la tiene il menu (anche «nessuno»), così un ridisegno dell'elenco non la
@@ -95,7 +104,11 @@
             };
             campo.addEventListener('change', () => { corrente = campo.value; update(); });
             update(); updates.push(update);
-            row.append(title, campo, hint);
+            const aiuto = document.createElement('button'); aiuto.type = 'button'; aiuto.className = 'cb-modelli-aiuto';
+            const nomeAiuto = t('cb_modelli_aiuto', 'Aiuto per') + ' ' + title.textContent;
+            aiuto.title = nomeAiuto; aiuto.setAttribute('aria-label', nomeAiuto); aiuto.textContent = '?';
+            aiuto.onclick = () => window.MappAIModal?.avviso({ titolo: title.textContent, testo: t(...aiuti[phase]) });
+            row.append(title, campo, aiuto, hint);
             host.append(row); inputs[phase] = campo;
         });
         const save = document.createElement('button'); save.type = 'button'; save.className = 'pm-btn-primary mt-3';
@@ -125,7 +138,7 @@
         const catalogueNote = document.createElement('p'); catalogueNote.className = 'text-xs mt-3 break-words';
         const refresh = document.createElement('button'); refresh.type = 'button'; refresh.className = 'pm-btn-secondary mt-2';
         refresh.textContent = t('catalog_refresh', 'Aggiorna catalogo');
-        refresh.addEventListener('click', () => window.refreshGeminiModels && window.refreshGeminiModels());
+        refresh.addEventListener('click', () => window.refreshGeminiModels && window.refreshGeminiModels({ manuale: true }));
         refreshPanel = () => {
             updates.forEach(update => update());
             if (provider !== 'infomaniak') return;
@@ -156,7 +169,56 @@
             host.append(row);
         }
     }
-    window.MappAIModelliUI = { render, mostraGiro, aggiornaCatalogo: () => refreshPanel() };
+    function tariffa(id, soloIngresso) {
+        const provider = state().aiProvider || 'google';
+        const key = id.toLowerCase().replace(/^models\//, '').replace(/-(?:preview.*|exp.*|latest)$/, '');
+        const prezzo = provider === 'infomaniak' ? window.MappAICatalogo?.kb(id) :
+            (typeof MODEL_KB !== 'undefined' && Object.hasOwn(MODEL_KB, key) ? MODEL_KB[key] : null);
+        if (!Number.isFinite(prezzo?.inputCost) || prezzo?.priceKnown === false) return t('catalog_price_unknown', 'Prezzo non disponibile');
+        const valuta = provider === 'infomaniak' ? 'CHF' : 'USD';
+        const entrata = 'Token IN ' + prezzo.inputCost + ' ' + valuta;
+        const uscita = soloIngresso || !Number.isFinite(prezzo.outputCost) ? '' : ' · Token OUT ' + prezzo.outputCost + ' ' + valuta;
+        return entrata + uscita + ' / 1M';
+    }
+    function montaMenuCabina(host) {
+        const editor = window.MappAIDocEditor;
+        if (!editor) return;
+        editor.assicuraStili();
+        const misuratore = host.ownerDocument.createElement('canvas').getContext('2d');
+        const montati = new Map();
+        function sync() {
+            const selettori = new Set(host.querySelectorAll('#model-select, #modelli-setup select'));
+            for (const [select, menu] of montati) {
+                if (!selettori.has(select)) { menu.stacca(); montati.delete(select); }
+            }
+            for (const select of selettori) {
+                if (montati.has(select)) continue;
+                const menu = editor.menuDaSelect(select, { id: 'cb-menu-' + select.id,
+                    descrivi: o => [o.value ? o.textContent.split(' — ')[0] : o.textContent,
+                        o.value ? tariffa(o.value, select.id === 'modelli-embeddings') : ''],
+                    misura(trigger, voci) {
+                        if (!misuratore) return;
+                        const { fontFamily } = getComputedStyle(trigger);
+                        const larghezza = voci.reduce((max, [, nome, prezzo]) => {
+                            misuratore.font = '700 16px ' + fontFamily;
+                            const titolo = misuratore.measureText(nome).width;
+                            misuratore.font = '400 13px ' + fontFamily;
+                            return Math.max(max, titolo + (prezzo ? 8 + misuratore.measureText(prezzo).width : 0));
+                        }, 0);
+                        trigger.style.inlineSize = Math.ceil(larghezza * 1.10 + 42) + 'px';
+                    } });
+                menu.trigger.classList.add('cb-modello-menu');
+                host.querySelector('#' + menu.trigger.getAttribute('aria-controls')).classList.add('cb-modello-lista');
+                montati.set(select, menu);
+            }
+        }
+        sync();
+        const fasi = host.querySelector('#modelli-setup');
+        const osserva = new MutationObserver(sync);
+        if (fasi) osserva.observe(fasi, { childList: true });
+        return () => { osserva.disconnect(); montati.forEach(menu => menu.stacca()); };
+    }
+    window.MappAIModelliUI = { render, mostraGiro, montaMenuCabina, aggiornaCatalogo: () => refreshPanel() };
     /* Con Google le voci dei menu per fase sono quelle di `#model-select`, che `refreshGeminiModels` riempie DOPO aver avvisato
        il pannello: si osserva la tendina principale, così i menu per fase seguono il suo ridisegno (0088, B13). */
     function osservaTendinaPrincipale() {

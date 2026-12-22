@@ -153,14 +153,13 @@
 
         var quante = function (f) { return f.items.length + ' ' + t('lv_questions', 'domande'); };
         var campi = [];
-        var testo;
+        var nome = window.MappAIAccesso?.nomeClasse?.(cls.name) ?? cls.name;
+        var testo = t('ds_semplice_d', 'Ogni allievo risponde a tutte le domande del foglio.') + ' · ' + nome;
         if (fogli.length > 1) {
             campi.push({ id: 'foglio', tipo: 'scelta', etichetta: t('ds_foglio', 'Foglio di domande'), valore: '0',
                 opzioni: fogli.map(function (f, k) { return { valore: String(k), etichetta: f.titolo + ' (' + quante(f) + ')' }; }) });
-            testo = t('ds_semplice_d', 'Ogni allievo risponde a tutte le domande del foglio.') + ' · ' + cls.name;
         } else {
-            testo = fogli[0].titolo + ' (' + quante(fogli[0]) + '). ' +
-                t('ds_semplice_d', 'Ogni allievo risponde a tutte le domande del foglio.') + ' · ' + cls.name;
+            testo = fogli[0].titolo + ' (' + quante(fogli[0]) + '). ' + testo;
         }
         MM.open({
             titolo: t('ds_titolo', 'Domande aperte'),

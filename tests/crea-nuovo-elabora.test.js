@@ -158,10 +158,12 @@ test('progetto da foto senza scheda: le voci «dalla foto» ci sono ma dicono pe
     assert.deepEqual(h.calls.daFoto, []);
 });
 
-test('mappai-crea-quiz: restano le due porte, senza i modali di scelta e senza il V/F', () => {
+test('mappai-crea-quiz: CREA Manuale ha un ingresso distinto da Crea nuovo in ELABORA', () => {
     const src = js('mappai-crea-quiz.js');
-    assert.match(src, /window\.MappAICreaQuiz = \{ aMano: aMano, daFoto: daFoto, TIPI: TIPI, _aree: _aree \};/);
-    for (const via of ["'Che tipo di quiz'", "'Le scrivo io'", "'Come si chiama'", "id: 'tf'"]) assert.ok(!src.includes(via), via);
+    assert.match(src, /window\.MappAICreaQuiz = \{[^\n]+aMano: aMano[^\n]+apriManuale: apriManuale[^\n]+daFoto: daFoto/);
+    const catalogo = src.slice(src.indexOf('var TIPI ='), src.indexOf('function _tipo'));
+    assert.doesNotMatch(catalogo, /id: '(?:tf|poll)'/);
+    for (const via of ["'Che tipo di quiz'", "'Le scrivo io'", "'Come si chiama'"]) assert.ok(!src.includes(via), via);
 });
 
 test('i18n: le chiavi nuove stanno nel dizionario inglese', () => {

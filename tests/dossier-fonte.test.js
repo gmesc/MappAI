@@ -1265,7 +1265,7 @@ test('giro 18 · 3 · «Salvataggio vault fallito» come sulla base: il percorso
         vm.runInContext(corpo + ';this.esito = _creaLaCartella(null, null).then(() => "ok", e => e.message);', ctx);
         return { msg: await ctx.esito, visti };
     };
-    const percorso = "EACCES: permission denied, mkdir '/Users/docente/Documents/MappAI - file/Mappe/4R/Storia/X'";
+    const percorso = "EACCES: permission denied, mkdir '/archivio-di-prova/Mappe/4R/Storia/X'";
     for (const sr of [{ success: false, error: percorso }, { success: false, error: 'review-conflict: la mappa in memoria è precedente' }, { success: false }, null]) {
         for (const errori of [true, false]) {
             const r = await prova(sr, errori);

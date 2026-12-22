@@ -6,10 +6,10 @@
   'use strict';
   if (typeof module === 'object' && module.exports) module.exports = factory(
     require('./mappai-percorso-lettura-core'), require('./mappai-percorso-lettura-view'),
-    require('./mappai-doc-head'), require('./mappai-font-core'));
+    require('./mappai-doc-head'), require('./mappai-font-core'), require('./mappai-doc-bar'));
   else root.MappAIPercorsoLetturaPrint = factory(root.MappAIPercorsoLetturaCore, root.MappAIPercorsoLetturaView,
-    root.MappAIDocHead, root.MappAIFontCore);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (Core, View, Head, Fonts) {
+    root.MappAIDocHead, root.MappAIFontCore, root.MappAIDocBar);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (Core, View, Head, Fonts, DocBar) {
   'use strict';
   function _tSafe(k, f) { return typeof window !== 'undefined' && typeof window.t === 'function' ? window.t(k, f) : f; }
   function requireValue(ok, code) { if (!ok) { const e = new Error(code); e.code = code; throw e; } }
@@ -168,9 +168,10 @@
   }
   async function prepareWorkingPrint(draft, options, fontRuntime) {
     Core.validateDraft(draft); const snapshot = JSON.parse(JSON.stringify(draft)), o = documentSettings(options);
-    const ids = snapshot.activities.map(a => a.id), content = Core.projectPublicContent(snapshot, ids, options);
-    const body = contentBody(content, true) + (options.includeGuide !== false ?
-      '<section class="lettura-teacher-pages" style="break-before:page">' + guideBody(snapshot, ids, options) + '</section>' : '');
+    const ids = options.activityIds || snapshot.activities.map(a => a.id), content = Core.projectPublicContent(snapshot, ids, options);
+    const body = contentBody(content, options.mode !== 'questions-only') + (options.includeGuide !== false ?
+      '<section class="lettura-teacher-pages" style="break-before:page"><h2>' +
+      Head.esc(_tSafe('qp_guides', 'Indicazioni per la correzione')) + '</h2>' + guideBody(snapshot, ids, options) + '</section>' : '');
     return documentShell(body, o, false, await embeddedFonts(o, fontRuntime));
   }
   async function prepareWorkingGuide(draft, activityIds, options, fontRuntime) {
@@ -353,7 +354,7 @@
       return '<fieldset class="ui-pannello wb-question' + (a.format === 'mc' ? ' wb-mc' : '') + '"><legend>' + (i + 1) + '. ' + Core.inlineHtml(a, 'question', a.question) + '</legend><small>' + esc(a.id) +
         '</small><div class="wb-navigation">' + links + '</div>' + fields + '<div class="wb-response" data-response="' + esc(a.id) + '"></div></fieldset>';
     }).join('');
-    const body = '<nav class="ui-azioni wb-toolbar"><button class="ui-btn" id="wb-print" type="button">' + esc(labels.print) + '</button> <button class="ui-btn" id="wb-copy" type="button">' +
+    const body = '<nav class="ui-azioni wb-toolbar"><button class="ui-btn" id="wb-print" type="button" title="' + esc(labels.print) + '" aria-label="' + esc(labels.print) + '">' + (DocBar?.icona('printer') || '') + '</button> <button class="ui-btn" id="wb-copy" type="button">' +
       esc(labels.saveCopy) + '</button></nav><p class="wb-notice">' + esc(labels.localNotice) + '</p>' +
       (!fontRuntime ? '<p class="wb-notice">' + esc(labels.systemFont) + '</p>' : '') +
       '<form id="wb-form"><label>' + esc(labels.student) + ' <input id="wb-student" required autocomplete="off"></label><label>' +
@@ -367,6 +368,8 @@ input,select,button,textarea{font:inherit}
 .wb-option{display:block;margin:.5em 0}
 legend,.wb-option{white-space:pre-wrap;overflow-wrap:anywhere}
 .wb-response{display:none;white-space:pre-wrap;overflow-wrap:anywhere;height:auto;max-height:none;overflow:visible}
+html[data-theme="dark"] .wb-toolbar{--mm-doc-comando-fondo:var(--ui-pannello);--mm-doc-comando-testo:var(--ui-testo);--mm-doc-comando-hover:var(--ui-pannello-attivo);--mm-doc-comando-pressione:var(--ui-pannello-attivo);--mm-doc-comando-accento:var(--ui-accento);--mm-doc-comando-focus:var(--ui-accento)}
+${DocBar?.stileComando?.('.wb-toolbar .ui-btn') || ''}
 @media screen{
   html.ui body{box-sizing:border-box;max-width:var(--ui-tetto);margin:auto;padding:var(--ui-pad);background:var(--ui-fondo);color:var(--ui-testo);font-family:var(--ui-font)}
   body>.mm-dh,body>.lettura-print-identity,main>.lettura-print-identity,#wb-person,.wb-question>small{display:none}

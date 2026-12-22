@@ -917,7 +917,7 @@ test('scheda dell\'allievo (0112): /api/my-sheet è una pagina vera, col nome de
     assert.ok(h.includes('Capitale?') && h.includes('Fiume di Roma?'));
     // dal 0132 (veste comune dei report; Giacomo, 28/10: «Sì, allarga») le etichette dei riquadri: «Risposta», «Risposta corretta»
     assert.ok(h.includes('<span class="mm-rp-et">Risposta</span>') && h.includes('<span class="mm-rp-et">Risposta corretta</span>') && h.includes('Roma.'));
-    assert.ok(h.includes("font-family:'Atkinson Hyperlegible'"), 'il carattere del docente, con i file serviti dal server');
+    assert.ok(h.includes("font-family:'Atkinson Hyperlegible Next'"), 'il carattere del docente, con i file serviti dal server');
     assert.ok(h.includes('/public/fonts/Atkinson-Regular.ttf'));
     assert.ok(h.includes('window.print()'), 'la stampa parte da sola');
   } finally { await srv.stop(); }
@@ -991,6 +991,10 @@ test('scelta multipla (0112): il modulo comune è servito al telefono, un .bak a
   assert.match(r.headers.get('content-type'), /javascript/);
   assert.match(await r.text(), /MappAIQuizMcView/);
   assert.strictEqual((await fetch(base + '/public/js/mappai-quiz-mc-view.js.bak')).status, 403);
+  for (const modulo of ['mappai-html-pdf.js', 'jspdf.umd.min.js']) {
+    assert.strictEqual((await fetch(base + '/public/js/' + modulo)).status, 200);
+    assert.strictEqual((await fetch(base + '/public/js/' + modulo + '.bak')).status, 403);
+  }
   // l'allowlist non si è allargata ai fratelli: il motore dello studio resta chiuso
   assert.strictEqual((await fetch(base + '/public/js/mappai-study-session.js')).status, 403);
   await srv.stop();

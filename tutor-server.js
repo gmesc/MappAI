@@ -64,7 +64,9 @@ const STATIC_ALLOW = [
   // Prova del font emoji (0099): decide se `--emoji` tiene 'MappAI Emoji' su questo dispositivo.
   '/public/js/mappai-emoji-prova.js',
   // L'accesso degli allievi (0134): le sei righe di tutte le pagine d'ingresso, un modulo solo
-  '/public/js/mappai-accesso-allievi.js'
+  '/public/js/mappai-accesso-allievi.js',
+  // 0134 C3: la voce del quiz (MappAIQuizMcView.parla) per i bottoni 🔊 delle risposte e della consegna
+  '/public/js/mappai-quiz-mc-view.js'
 ];
 const BODY_CAP = 1024 * 1024;   // 1 MB
 
@@ -101,6 +103,7 @@ function makeServeStatic(repoRoot) {
 }
 
 function createTutorServer(opts) {
+  const annualita = opts.annualita || {};
   const repoRoot = opts.repoRoot;
   const dir = opts.dir;
   const studentsDir = path.join(dir, 'students');
@@ -132,7 +135,7 @@ function createTutorServer(opts) {
   if (fs.existsSync(sessionFile) && !opts.fresh) {
     const s = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
     session = s.session;
-    roster = s.roster || [];
+    roster = annualita.roster || s.roster || [];
     for (const f of fs.readdirSync(studentsDir)) {
       if (!f.endsWith('.json')) continue;
       try {
@@ -149,9 +152,11 @@ function createTutorServer(opts) {
   } else {
     const cfg = opts.session || {};
     session = {
+      annualitaId: annualita.annualitaId,
       schema: 'mappai-tutor-session@1',
       name: cfg.name || 'Mappa',
       className: cfg.className || '',
+      projectId: cfg.projectId || '',               // 0139: il progetto, per il registro; mai ai telefoni
       scope: cfg.scope || '',                      // 010: argomento/ramo coperto ('' = tutta la mappa)
       topic: cfg.topic || null,                    // { kind, id, label }
       mode: cfg.mode || 'socratic',
@@ -166,7 +171,7 @@ function createTutorServer(opts) {
       startedAt: new Date().toISOString(),
       closedAt: null
     };
-    roster = Array.isArray(opts.roster) ? opts.roster : [];
+    roster = annualita.roster || (Array.isArray(opts.roster) ? opts.roster : []);
     persist();
   }
 
@@ -175,7 +180,8 @@ function createTutorServer(opts) {
     fs.writeFileSync(sessionFile, JSON.stringify({
       schema: 'mappai-tutor-session@1',
       session: {
-        schema: session.schema, name: session.name, className: session.className,
+        annualitaId: session.annualitaId,
+        schema: session.schema, name: session.name, className: session.className, projectId: session.projectId || '',
         topic: session.topic, mode: session.mode, cap: session.cap,
         writingBrief: session.writingBrief,
         token: session.token, adminToken: session.adminToken,
@@ -251,6 +257,7 @@ function createTutorServer(opts) {
     const p = u.pathname;
 
     if (p === '/') {
+      if (u.searchParams.has('sessione') && u.searchParams.get('sessione') !== session.token) return json(res, 410, { error: 'sessione-terminata' });
       res.writeHead(302, { Location: '/public/tutor/student.html?s=' + session.token });
       res.end(); return;
     }
@@ -264,6 +271,7 @@ function createTutorServer(opts) {
         // SOLO campi pubblici (whitelist nel core) + emoji per il login
         return json(res, 200, Object.assign(TC.publicState(session), {
           schema: 'mappai-tutor-session@1',
+          richiedeCodiceAnno: !!session.annualitaId,
           emojiSet: LC.EMOJI_SET,
           // 0134: la riga 3 dell'accesso, il nome che usa la barra del report (titoloTutor)
           attivita: TR.NOME_ATTIVITA
@@ -311,6 +319,9 @@ function createTutorServer(opts) {
 
           // ── studente: entra (o rientra) ──
           if (p === '/api/join') {
+            if (session.annualitaId && (session.phase === 'closed' || annualita.annualitaId !== session.annualitaId ||
+                !annualita.codiceAnno || body.codiceAnno !== annualita.codiceAnno ||
+                (annualita.iscritta && !annualita.iscritta(body.emojiKey, body.num)))) return json(res, 401, { error: 'accesso-non-valido' });
             if (body.token !== session.token) return json(res, 403, { error: 'token' });
             const rEntry = rosterEntry(body.emojiKey, body.num);
             if (!rEntry) return json(res, 404, { error: 'not-in-roster' });

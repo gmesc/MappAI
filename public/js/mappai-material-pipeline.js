@@ -315,10 +315,10 @@
      nuova già attiva, un autosave che cadesse nell'attesa farebbe dichiarare la
      cartella alla voce del giro prima della decisione, e `nuova` conierebbe un
      secondo id lasciando un'orfana. */
-  async function _adottaLaCartella(vaultPath, gesto) {
+  async function _adottaLaCartella(vaultPath, gesto, progetto) {
     try {
       if (typeof StorageManager !== 'undefined' && StorageManager.adottaVault) {
-        await StorageManager.adottaVault(vaultPath, _state(), { gesto: gesto || 'apri' });
+        await StorageManager.adottaVault(vaultPath, _state(), { gesto: gesto || 'apri', ...(progetto && { progetto }) });
       }
     } catch (e) { if (_state()._reviewRequested || _state()._pipelineManifest?.review) throw e; console.warn('[Pipeline] adozione della cartella non riuscita:', e && e.message); }
     finally { _state().activeVaultPath = vaultPath; }
@@ -338,8 +338,8 @@
      Se la scrittura fallisce, l'identità torna com'era prima del gesto e l'errore è
      quello di prima. La cura (b) dell'11/9 resta intatta: l'id è deciso prima di
      `giro.conVault` e della fotografia `Pipeline._identita`. */
-  async function _creaLaCartella(cls, giro) {
-    const vaultPath = await _resolveFolderPath(cls);
+  async function _creaLaCartella(cls, giro, persona) {
+    const { folderPath: vaultPath, progetto } = await _resolveFolderPath(cls, persona);
     if (giro) giro.verifica();
     const st = _state();
     const SM = (typeof StorageManager !== 'undefined') ? StorageManager : null;
@@ -349,12 +349,19 @@
       st.activeVaultPath = prima.percorso; st.activeVaultClassDir = prima.classe; st.activeVaultDiscDir = prima.materia;
       if (SM) { SM.currentProjectId = prima.id; SM.idInCartella = prima.idInCartella; }
     };
-    try { await _adottaLaCartella(vaultPath, 'nuova'); } catch (e) { rimetti(); throw e; }
+    try { await _adottaLaCartella(vaultPath, 'nuova', progetto); } catch (e) { rimetti(); throw e; }
     let sr = null;
-    try { sr = await window.electronAPI.saveVault({ folderPath: vaultPath, mapData: window.buildVaultMapData() }); }
+    try {
+      const mapData = window.buildVaultMapData();
+      if (progetto) {
+        mapData.progetto = progetto;
+        mapData.userProfile = window.profiloDestinazioneProgetto(progetto);
+      }
+      sr = await window.electronAPI.saveVault({ folderPath: vaultPath, mapData });
+    }
     catch (e) { rimetti(); throw e; }
     /* 0069, giro 18: a schermo il messaggio di sempre — il motivo grezzo può
-       portare un percorso assoluto (`EACCES … mkdir '/Users/…'`) e usciva a ogni
+       portare un percorso assoluto (`EACCES … mkdir '/archivio-di-prova'`) e usciva a ogni
        docente. Il motivo vero (es. `review-conflict`) va nel registro degli
        errori, se c'è, altrimenti in console: la diagnosi non si perde */
     if (!sr || !sr.success) {
@@ -443,12 +450,12 @@
     const n = Math.max(2, ((seq && seq.maxSeq) || 0) + 1);
     return vaultName + ' · ' + String(n).padStart(2, '0');
   }
-  async function _resolveFolderPath(cls) {
+  async function _resolveFolderPath(cls, { allievo, profiloId }) {
     const base = await _mapsBase();
     /* Senza classe → null: il contenitore lo decide FilesCore.mapVaultParents
        (dal 15/8 sera «Generico»). Prima qui usciva 'Senza classe' — un
        contenitore che get-all-vaults leggeva come una classe fantasma. */
-    const classFolder = cls ? FC().mapClassFolder(cls.sede, cls.name) : null;
+    const classFolder = cls ? FC().mapClassFolder(cls.sede, cls.name, cls.classDir) : null;
     // Livello disciplina (29/7): quella della generazione in corso se coerente con
     // la classe scelta nel modale della pipeline, altrimenti l'unica della classe.
     let discName = '';
@@ -462,6 +469,12 @@
       }
     } catch (e) { discName = ''; }
     const discFolder = FC().disciplineFolder(discName);
+    if (_basi.projectsBaseDir) {
+      return window.destinazioneProgetto(_basi, {
+        titolo: _state().rootNodeLabel || 'Mappa', classe: cls, materia: discName || _state().generationDiscipline || '',
+        allievo, profiloId
+      }, await window.electronAPI.getAllVaults());
+    }
     const vaultName = FC().vaultFolderName(_state().rootNodeLabel);
     let siblings = [];
     try {
@@ -471,15 +484,13 @@
     const finalName = _nomeCartellaLibero(vaultName, siblings, FC().sessionSeq);
     /* Con un profilo ALLIEVO attivo la mappa (e i suoi materiali) vivono nella
        sua cartella, non fra quelle di classe — stessa regola dell'auto-vault. */
-    let allievo = '';
-    try { const CL2 = window.MappAIClasses; allievo = (CL2 && CL2.activeStudentName) ? CL2.activeStudentName() : ''; } catch (e) { allievo = ''; }
     const radice = FC().mapVaultRoot
       ? FC().mapVaultRoot({ maps: base, students: _basi && _basi.studentsBaseDir }, allievo)
       : base;
     const parents = FC().mapVaultParentsFor
       ? FC().mapVaultParentsFor(allievo, classFolder, discFolder)
       : FC().mapVaultParents(classFolder, discFolder);
-    return [radice].concat(parents, [finalName]).join('/');
+    return { folderPath: [radice].concat(parents, [finalName]).join('/') };
   }
 
   // ── Overlay progressivo ──────────────────────────────────────────────────
@@ -621,6 +632,7 @@
     const carte = Array.isArray(arr) ? arr.slice(0, quante) : [];
     /* si CONTA, non si scarta: escono tutte le carte che il modello ha mandato */
     _misuraProve({ area: nodeLabel, tipo: _QT.flashcards.typeLabel, angolo: opts.angolo, materiale: material, items: carte, ai: resp._mappaiAI });
+    _quantityResponses.set(carte, { empty: Array.isArray(arr) && !arr.length, rejected: !Array.isArray(arr) });
     return carte;
   }
 
@@ -718,6 +730,68 @@
       }
       return r.items;
     } catch (e) { return raw; }
+  }
+
+  // 0146: il piano precede i filtri. Le etichette restituite dal modello
+  // non possiedono il ramo: lo sappiamo nel ciclo, prima di unire gli item.
+  const _quantityResponses = new WeakMap();
+  function _quantityPlan(branches, requested, type, angle) {
+    return { type, angle, branches: branches.map(b => ({ id: String(b.id), label: _clean(b.label),
+      requested, items: [], empty: false, copied: 0, response: null })) };
+  }
+  function _quantityCollect(row, items, related, raw, mapItem) {
+    const kept = related ? _withoutCrossFormatCopies(items, related) : items;
+    row.response = _quantityResponses.get(items) || null;
+    row.copied = items.length - kept.length;
+    row.items = kept.map(mapItem);
+    raw.push(...row.items);
+  }
+  function _quantityReport(plan, raw) {
+    const retained = new Set(raw);
+    const branches = plan.branches.map(row => {
+      const produced = row.items.filter(it => retained.has(it)).length;
+      const missing = Math.max(0, row.requested - produced), reasons = [];
+      if (missing) {
+        if (row.empty) reasons.push('ramo-vuoto');
+        if (row.response && row.response.empty) reasons.push('risposta-assente');
+        if (row.response && row.response.rejected) reasons.push('scarto-strutturale');
+        if (row.copied || row.items.length > produced) reasons.push('duplicato');
+        if (!reasons.length) reasons.push('sconosciuto');
+      }
+      return { id: row.id, label: row.label, requested: row.requested, produced,
+        missing, excess: Math.max(0, produced - row.requested), reasons };
+    });
+    const sum = key => branches.reduce((n, b) => n + b[key], 0);
+    return { requested: sum('requested'), produced: raw.length, missing: sum('missing'), excess: sum('excess'),
+      breakdown: { version: 1, status: 'recorded', type: plan.type, angle: plan.angle, branches } };
+  }
+  function _savedQuantity(cached, type, angle) {
+    const old = cached.generation;
+    if (old && old.breakdown && old.breakdown.version === 1) return JSON.parse(JSON.stringify(old));
+    // Non ricostruire la richiesta storica dalla configurazione o dagli item
+    // rimasti dopo una decisione del docente. I vecchi totali restano leggibili.
+    return Object.assign({ requested: null, produced: null }, old || {}, { missing: null, excess: null,
+      breakdown: { version: 1, status: 'unknown', type, angle, branches: null } });
+  }
+  function _emptyQuantityRecorded(manifest, draftKey, branches, requested, type, angle) {
+    const read = window.MappAIReview && window.MappAIReview.readGenerationQuantity;
+    const g = read && read(manifest.steps.B.quantities?.[draftKey]);
+    if (!g || !g.requested || g.produced !== 0 || g.breakdown.type !== type || g.breakdown.angle !== angle ||
+        !Array.isArray(manifest.review.final.items) || manifest.review.final.items.some(it => !it || it.draftKey === draftKey ||
+          (!it.draftKey && it.kind === (type === 'flashcards' ? 'flashcard' : type)))) return false;
+    const rows = g.breakdown.branches, ids = new Set(branches.map(b => String(b.id)));
+    return ids.size === branches.length && rows.length === branches.length && rows.every(row => ids.has(row.id) && row.requested === requested &&
+      row.reasons.length === 1 && row.reasons[0] === 'ramo-vuoto');
+  }
+  function _quantityNotice(generation, label) {
+    if (generation.breakdown.status === 'unknown') {
+      _toast(_t('mp_quantity_unknown', '{f}: le quantità iniziali per area non sono state registrate.').replace('{f}', label), 'warning');
+    } else if (generation.missing > 0) {
+      let text = _t('mp_quantity_short', '{f}: richieste {t}, prodotte {n}, mancanti {m}.')
+        .replace('{f}', label).replace('{t}', generation.requested).replace('{n}', generation.produced).replace('{m}', generation.missing);
+      if (generation.excess) text += ' ' + _t('mp_quantity_excess', 'In più su altre aree: {e}; non coprono le mancanti.').replace('{e}', generation.excess);
+      _toast(text, 'warning');
+    }
   }
 
   function _complementaryQuestions(type, branchLabel, manifest) {
@@ -946,7 +1020,9 @@
     const resp = await callModelAPI(payload, apiKey);
     const raw = resp && resp.candidates && resp.candidates[0] && resp.candidates[0].content.parts[0].text || '';
     const arr = window.salvageTruncatedJSON(raw.split('```json').join('').split('```').join('').trim());
-    if (!Array.isArray(arr)) return [];
+    if (!Array.isArray(arr)) {
+      const none = []; _quantityResponses.set(none, { rejected: true }); return none;
+    }
     /* Alla forma del foglio si passa QUI e non nel builder: il builder è puro e
        riceve già `{question, guide, lines, areas}` da chiunque lo chiami.
        ⚠️ Le AREE dichiarate dal modello si FILTRANO contro i due nomi veri: se
@@ -1002,6 +1078,7 @@
     });
     /* si CONTA, non si scarta: il foglio esce con tutte le domande */
     _misuraProve({ area: nodeLabel, tipo: _QT.open.typeLabel, angolo: opts.angolo, materiale: material, items: domande, ai: resp._mappaiAI });
+    _quantityResponses.set(domande, { empty: !arr.length, rejected: arr.some(x => !x || !x.domanda) });
     return domande;
   }
 
@@ -1035,7 +1112,11 @@
   }
   async function _stepB(vaultPath, manifest, config, apiKey, counter, giro, Q) {
     const finalizing = !!(manifest.review && manifest.review.final && manifest.review.final.stage === 'finalizing');
-    if (!finalizing) manifest = PC().stepTransition(manifest, 'B', 'running', { now: _now() });
+    if (!finalizing) {
+      manifest = PC().stepTransition(manifest, 'B', 'running', { now: _now() });
+      // Registro del giro corrente, letto dall'avviso a fine passo: niente residui di un tentativo precedente.
+      manifest.steps.B.quantities = {};
+    }
     await _writeManifest(vaultPath, manifest, giro);
     try {
       const branches = _branchNodes();
@@ -1088,14 +1169,16 @@
           const draftKey = t + '-' + ang;
           const cached = manifest.review && manifest.review.drafts.B[draftKey];
           if (finalizing && cached && cached.published) continue;
-          if (finalizing && !cached) throw new Error('Bozza mancante: ' + draftKey);
+          if (finalizing && !cached) {
+            if (_emptyQuantityRecorded(manifest, draftKey, ramiA, quanti, t, ang)) continue;
+            throw new Error('Bozza mancante: ' + draftKey);
+          }
           const raw = cached ? JSON.parse(JSON.stringify(cached.items)) : [];
-          let requestedCount = 0;
+          const quantities = _quantityPlan(ramiA, quanti, t, ang);
           for (let bi = 0; bi < (cached ? 0 : ramiA.length); bi++) {
             const b = ramiA[bi];
             const material = _branchMaterial(b, giro, Q);
-            if (!material.trim()) continue;
-            requestedCount += quanti;
+            if (!material.trim()) { quantities.branches[bi].empty = true; continue; }
             const complementary = _complementaryQuestions(t, _clean(b.label), manifest);
             counter.calls++;
             if (t === 'open') {
@@ -1120,21 +1203,24 @@
                  dove si sa — e non ricavata dopo: chi legge il foglio (le
                  attività di studio) raggruppa per ramo, e in coda al ciclo
                  l'informazione non c'è più. */
-              _withoutCrossFormatCopies(items, complementary).forEach(it => raw.push(Object.assign({ l1: _clean(b.label), ramo: _clean(b.label) }, it)));
+              _quantityCollect(quantities.branches[bi], items, complementary, raw, it => Object.assign({ l1: _clean(b.label), ramo: _clean(b.label) }, it));
             } else if (t === 'flashcards') {
               const items = await _genFlashcards(material, _clean(b.label), quanti, apiKey, { giro, angolo: ang });
-              items.forEach(it => raw.push(Object.assign({ ramo: _clean(b.label) }, it)));
+              _quantityCollect(quantities.branches[bi], items, null, raw, it => Object.assign({ ramo: _clean(b.label) }, it));
             } else {
               const items = await window.generateDynamicQuiz({ nodeLabel: _clean(b.label), material, quizType: spec.quizType, quantity: quanti, angle: ang, apiKey, giro, usageCat: 'pipeline', usageSub: spec.sub, complementary });
-              _withoutCrossFormatCopies(items || [], complementary).forEach(it => raw.push(Object.assign({ ramo: _clean(b.label) }, it)));
+              _quantityCollect(quantities.branches[bi], items || [], complementary, raw, it => Object.assign({ ramo: _clean(b.label) }, it));
             }
           }
           if (!cached) raw.splice(0, raw.length, ..._potaDoppioni(raw, spec.typeLabel + (nomeVar ? ' · ' + nomeVar : '')));
           if (spec.mode === 'quiz') _guardaLunghezze(raw, spec.typeLabel + (nomeVar ? ' · ' + nomeVar : ''));
-          if (!cached && requestedCount && !raw.length) throw new Error(_t('mp_batch_empty', 'Nessuna domanda utilizzabile per {f}. Il lotto resta da completare.').replace('{f}', spec.typeLabel));
+          const generation = cached ? _savedQuantity(cached, t, ang) : _quantityReport(quantities, raw);
+          if (!finalizing) manifest.steps.B.quantities[draftKey] = generation;
+          if (!cached && !raw.length && quantities.branches.some(row => !row.empty)) {
+            // Il solo materiale vuoto salta il formato, come prima; una risposta inutilizzabile resta un errore.
+            throw new Error(_t('mp_batch_empty', 'Nessuna domanda utilizzabile per {f}. Il lotto resta da completare.').replace('{f}', spec.typeLabel));
+          }
           if (!raw.length) continue;
-          if (!cached && raw.length < requestedCount) _toast(_t('mp_batch_short', '{f}: {n} domande utilizzabili sulle {t} richieste. Verifica gli obiettivi rimasti scoperti.')
-            .replace('{f}', spec.typeLabel).replace('{n}', raw.length).replace('{t}', requestedCount), 'warning');
           const setId = cached ? cached.id : 'set_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
           const setTitle = mapName + ' — ' + spec.typeLabel + (etichetta ? ' · ' + etichetta : '');
           /* Il DOCUMENTO segue la convenzione dei cloni («Domande Aperte -
@@ -1145,7 +1231,7 @@
           raw.forEach((it, i) => { if (!it.id) it.id = setId + '-' + i; });
           if (manifest.review && !finalizing) {
             manifest.review.drafts.B[draftKey] = _conRicevuta({ id: setId, type: t, angle: ang, title: titoloDoc, items: raw,
-              generation: cached ? cached.generation : { requested: requestedCount, produced: raw.length }, revision: manifest.review.approvedRevision },
+              generation, revision: manifest.review.approvedRevision },
               cached ? cached.quarantena : Q && Q.ricevuta);
             await _writeManifest(vaultPath, manifest, giro);
             continue;
@@ -1158,7 +1244,7 @@
              INSEGNA e passano al tipo successivo. */
           if (spec.documento) {
             const htmlOq = window.buildOpenQuestionsHtml({ id: setId, title: titoloDoc, type: spec.typeLabel, items: raw, angle: ang,
-              generation: cached ? cached.generation : { requested: requestedCount, produced: raw.length } },
+              generation },
               { mapName, includeBar: false });
             const pdfOq = await window.electronAPI.htmlToPdf({ html: htmlOq, options: { landscape: false } });
             if (!pdfOq || !pdfOq.ok) throw new Error('PDF domande aperte non generato: ' + ((pdfOq && pdfOq.error) || '?'));
@@ -1199,7 +1285,7 @@
            `buildFileName` il nome del file): senza, i sette set per angolo si
            chiamavano tutti «Scelta Multipla». */
         const set = { id: setId, title: setTitle, mode: spec.mode, type: spec.typeLabel, items: raw, angle: ang, quantity: quanti, date: _now(), clone: etichetta, _pipeline: true,
-          generation: cached ? cached.generation : { requested: requestedCount, produced: raw.length } };
+          generation };
         _state().db.studySets = _state().db.studySets || [];
         set.reviewRevision = manifest.review && manifest.review.approvedRevision;
         // nel set pubblicato solo la ricevuta BREVE: il set arriva all'allievo (27/09, vedi ricevutaBreve nel core)
@@ -1292,6 +1378,8 @@
       if (finalizing || e.code === 'REVIEW_PERSISTENCE_FAILED') throw e;
       manifest = PC().stepTransition(manifest, 'B', 'failed', { now: _now(), error: e.message || String(e) });
     }
+    // Una lettura del registro per giro, anche su un passo fallito; non ripetere gli avvisi in finalizzazione.
+    if (!finalizing) Object.values(manifest.steps.B.quantities).forEach(g => _quantityNotice(g, _QT[g.breakdown.type].typeLabel));
     await _writeManifest(vaultPath, manifest, giro);
     return manifest;
   }
@@ -1361,6 +1449,23 @@
     return manifest;
   }
 
+  /* 0135, lotto 1 (Giacomo, 28/10: «Spegni il materiale 'catena dei perché'»): la regola è del
+     core (`catenaAccesa`, `mappai_catena_perche` spento salvo '1'). */
+  function _catena() {
+    const C = window.MappAIMaterialiAttesaCore;
+    try { return !!(C && C.catenaAccesa && C.catenaAccesa(window.localStorage)); } catch (e) { return false; }
+  }
+  /* Con la catena spenta una sintesi NUOVA perde le sue triple: sono loro a fare le righe
+     «Relazione» della G2 (`synthesisTriples`, mappai-material-drafts.js), il riquadro «La catena
+     dei perché» della stampa e la sua spunta nell'editor. L'aiuto nel prompt
+     (`causalScaffold`) è già stato usato: la sintesi resta quella che il modello ha scritto. */
+  function _senzaCatena(data) {
+    if (!data || _catena()) return data;
+    if (Array.isArray(data.causalTriples)) data.causalTriples = [];
+    (Array.isArray(data.sections) ? data.sections : []).forEach(s => { if (s && Array.isArray(s.causalTriples)) s.causalTriples = []; });
+    return data;
+  }
+
   // ══════════════════════════════════════════════════════════════════════
   // STEP D — sintesi mappa intera (HTML) + voce naturale (MP3, degradabile)
   // ══════════════════════════════════════════════════════════════════════
@@ -1374,8 +1479,9 @@
       _overlay(_t('mp_step_d', 'Scrivo la sintesi…'));
       const mapName = _mapName();
       const cachedD = manifest.review && manifest.review.drafts.D;
-      const data = cachedD ? cachedD.data : await window.MappAISynthesis.runWholeMap(Object.assign({ apiKey, giro, tuned: !!config.tuned, silent: true },
-        Q ? { db: Q.db, review: Q.review } : {}));
+      /* 0135: la bozza di una G2 già in attesa resta com'è (§9 D3 del packet); solo la nuova perde le triple */
+      const data = cachedD ? cachedD.data : _senzaCatena(await window.MappAISynthesis.runWholeMap(Object.assign({ apiKey, giro, tuned: !!config.tuned, silent: true },
+        Q ? { db: Q.db, review: Q.review } : {})));
       /* DOSSIER: la sintesi si apre con la FOTO della fonte (21/8). L'immagine
          viaggia nei DATI e non negli opts del chiamante, o sparirebbe al primo
          salvataggio dall'editor (inv. 18). */
@@ -1748,6 +1854,14 @@
     if (AFF && AFF.quarantenaAccesa && AFF.quarantenaAccesa()) return window.MappAIReview.openCurrent({ alza: true });
     return window.MappAIReview.openCurrent();
   };
+  /* 0135, lotto 2: il chip «Completa revisione» di ELABORA e il bottone dell'avviso della G1: il Banco
+     della G1 dov'era, anche quando c'è una G2 (`openCurrent` con `g1`), e alla chiusura ELABORA */
+  Pipeline.completaRevisione = function () {
+    if (!window.MappAIReview || !window.MappAIReview.openCurrent) return;
+    const AFF = window.MappAIAffermazioni;
+    if (AFF && AFF.quarantenaAccesa && AFF.quarantenaAccesa()) return window.MappAIReview.openCurrent({ g1: true, alza: true });
+    return window.MappAIReview.openCurrent({ g1: true });
+  };
 
   Pipeline.run = async function (config, opts) {
     if (Pipeline._running) { _toast(_t('mp_busy', 'Una pipeline è già in corso'), 'warning'); return; }
@@ -1805,11 +1919,38 @@
        metà dei materiali su un altro pubblico. */
     try {
       const cls = config.classId ? (window.MappAIClasses && window.MappAIClasses.get(config.classId)) : null;
+      // L'allievo scelto all'avvio resta lo stesso anche se il docente cambia
+      // contesto mentre il passo A prepara la mappa.
+      const allievo = window.MappAIClasses?.activeStudentName?.() || '';
+      const persona = { allievo, profiloId: allievo ? window.MappAIClasses.activeStudentId?.() : undefined };
       if (!opts.manifest) {
         config.className = cls ? cls.name : (config.className || '');
         config.sede = cls ? (cls.sede || '') : '';
       }
-      if (window.MappAITune && window.MappAITune.congela) config.tuningContext = window.MappAITune.congela(config.tuningContext);
+      if (window.MappAITune?.congela) {
+        // La copia conserva il manifesto della sorgente. Riprendendo un progetto
+        // personale la scheda congelata può essere di un altro allievo.
+        const binding = typeof StorageManager !== 'undefined' && StorageManager.idInCartella;
+        const progetto = opts.vaultPath && binding?.percorso === opts.vaultPath && binding.progetto;
+        let scheda = config.tuningContext;
+        if (progetto && (progetto.tipo === 'allievo' || scheda?.profiloId)) {
+          const titolare = window.MappAIClasses?.profiloProgetto?.(progetto);
+          if ((progetto.tipo === 'allievo' && !titolare) || titolare?.profiloId !== persona.profiloId)
+            throw new Error(_t('stu_dest_changed', 'Il profilo allievo è cambiato. Selezionalo di nuovo.'));
+        }
+        if (scheda?.profiloId !== persona.profiloId) scheda = undefined;
+        // Anche una vecchia copia senza ID può contenere le note dell'allievo.
+        // Nelle altre destinazioni riusa solo la taratura dello stesso contesto.
+        if (scheda && progetto && progetto.tipo !== 'allievo') {
+          const coerente = progetto.tipo === 'classe'
+            ? config.classId === progetto.destinatario && scheda.nome === progetto.classe
+            : !scheda.nome && !config.classId;
+          if (!coerente) scheda = undefined;
+        }
+        config.tuningContext = window.MappAITune.congela(scheda);
+        if (persona.profiloId && config.tuningContext)
+          config.tuningContext = { ...config.tuningContext, profiloId: persona.profiloId, nome: allievo };
+      }
       if (window.MappAIModelli) giro = window.MappAIModelli.avvia({ config, manifest: opts.manifest,
         nuovaAzione: !!opts.nuovaAzione, nuovo: !opts.only, vaultPath: opts.vaultPath,
         project: !opts.only ? (document.getElementById('root-node-name')?.value.trim() || 'Senza titolo') : _mapName(),
@@ -1860,7 +2001,7 @@
            `_creaLaCartella` vedrebbero «Il progetto aperto è cambiato». */
         if (giro) giro.iniziaMappa();
 
-        vaultPath = await _creaLaCartella(cls, giro);   // 0061: adottare prima di scrivere (ADR 0013)
+        vaultPath = await _creaLaCartella(cls, giro, persona);   // 0061: adottare prima di scrivere (ADR 0013)
         manifest = PC().createManifest(config, { now: _now(), vaultPath });
         manifest = PC().stepTransition(manifest, 'A', 'running', { now: _now() });
         await _writeManifest(vaultPath, manifest);
@@ -1953,7 +2094,7 @@
         }
         const mv = PC().validateMapResult(_state().db);
         if (!mv.ok) throw new Error(_t('mp_map_fail', 'Mappa non valida: ') + mv.error);
-        vaultPath = await _creaLaCartella(cls, giro);   // 0061: adottare prima di scrivere (ADR 0013)
+        vaultPath = await _creaLaCartella(cls, giro, persona);   // 0061: adottare prima di scrivere (ADR 0013)
         manifest = PC().createManifest(config, { now: _now(), vaultPath });
         manifest = PC().stepTransition(manifest, 'A', 'running', { now: _now() });
         await _writeManifest(vaultPath, manifest);
@@ -2100,8 +2241,10 @@
     let html = '<option value="">' + _esc(_t('mp_no_class', 'Senza classe')) + '</option>';
     list.forEach(c => {
       const sel = (active && active.id === c.id) ? ' selected' : '';
-      const sede = c.sede ? (' · ' + _esc(c.sede)) : '';
-      html += '<option value="' + _esc(c.id) + '"' + sel + '>' + _esc(c.name) + sede + '</option>';
+      const nome = window.MappAIAccesso?.nomeClasse?.(c.name) ?? c.name;
+      const etichetta = window.MappAIAccesso?.etichettaClasse?.(c, list) ?? nome;
+      const sede = c.sede && etichetta === nome ? (' · ' + _esc(c.sede)) : '';
+      html += '<option value="' + _esc(c.id) + '"' + sel + '>' + _esc(etichetta) + sede + '</option>';
     });
     return html;
   }
@@ -2330,8 +2473,9 @@
               '</div></details></div></div>' +
           /* 0102: i fogli dei nodi non hanno più spunte (nascono da soli con
              Output = Differenziazione, `_fogliSempre`). Resta la Catena dei
-             perché, materiale a sé; su un progetto da foto non c'è (0091). */
-          (_progettoDaFoto() ? '' :
+             perché, materiale a sé; su un progetto da foto non c'è (0091), e
+             nemmeno con `mappai_catena_perche` spento (0135, lotto 1). */
+          (_progettoDaFoto() || !_catena() ? '' :
           '<div class="' + SECT + '">' + chk('mp-ns-causal', _t('mp_causal', 'Includi «Catena dei perché»'), false) + '</div>') +
           // Sintesi
           '<div class="' + SECT + '">' + secHeader('mp-syn-on', _t('mp_synthesis', 'Sintesi della mappa')) +
@@ -2401,7 +2545,11 @@
     _adattaSecondoClasse();
     _syncSections();
     Pipeline._reestimate();
-    if (options && options.fromApproved && _g2Attende()) _avvisoG2(modal);
+    /* 0135, lotto 2: la G1 in attesa lo dice allo stesso modo; con la G2 in attesa vince la G2 */
+    if (options && options.fromApproved) {
+      if (_g2Attende()) _avvisoAttesa(modal, 'g2');
+      else if (_g1Attende()) _avvisoAttesa(modal, 'g1');
+    }
   };
 
   /* ── LA G2 ASPETTA (0090, parte C; Giacomo 12/10: «Sì il modale deve assolutamente dirlo») ──
@@ -2418,16 +2566,32 @@
       return !!(C && C.acceso(window.localStorage) && C.g2InAttesa(s._pipelineManifest, chi));
     } catch (e) { return false; }
   }
-  function _avvisoG2(modal) {
+  /* 0135, lotto 2: la G1 aspetta ed è obbligatoria — la regola è del core (`g1InAttesa`), se è
+     facoltativa (la quarantena) lo dice MappAIAffermazioni */
+  function _g1Attende() {
+    const C = window.MappAIMaterialiAttesaCore, A = window.MappAIAffermazioni;
+    try {
+      const s = _state(), m = s._pipelineManifest;
+      const chi = { projectId: (typeof StorageManager !== 'undefined') ? StorageManager.currentProjectId : null, vaultPath: s.activeVaultPath || '' };
+      const facoltativa = !!(A && typeof A.facoltativa === 'function' && m && A.facoltativa(m.review));
+      return !!(C && C.acceso(window.localStorage) && C.g1InAttesa && C.g1InAttesa(m, chi, facoltativa));
+    } catch (e) { return false; }
+  }
+  /* Un riquadro solo per le due attese: `quale` è 'g2' (0090) o 'g1' (0135); cambiano il testo, il
+     bottone e la strada che il bottone apre. */
+  function _avvisoAttesa(modal, quale) {
+    const g1 = quale === 'g1';
     const corpo = modal.querySelector('.space-y-3');
     if (!corpo) return;
     const box = document.createElement('div');
-    box.id = 'mp-g2-attesa';
+    box.id = g1 ? 'mp-g1-attesa' : 'mp-g2-attesa';
     box.setAttribute('role', 'alert');
     box.className = 'bg-amber-50 rounded-xl px-4 py-3.5 border border-amber-200';
     box.innerHTML = '<p class="text-[13px] font-semibold text-slate-800 leading-relaxed mb-3">' +
-      _esc(_t('mp_g2_attesa', 'I materiali chiesti l\'ultima volta aspettano la tua validazione: completala prima di generarne altri.')) + '</p>' +
-      '<button type="button" id="mp-g2-completa" class="pm-btn-primary" style="justify-content:center">' + _esc(_t('ea_chip', 'Completa validazione')) + '</button>';
+      _esc(g1 ? _t('mp_g1_attesa', 'La revisione dei contenuti di questa mappa aspetta: completala prima di generare materiali.')
+        : _t('mp_g2_attesa', 'I materiali chiesti l\'ultima volta aspettano la tua validazione: completala prima di generarne altri.')) + '</p>' +
+      '<button type="button" id="' + (g1 ? 'mp-g1-completa' : 'mp-g2-completa') + '" class="pm-btn-primary" style="justify-content:center">' +
+        _esc(g1 ? _t('ea_chip_g1', 'Completa revisione') : _t('ea_chip', 'Completa validazione')) + '</button>';
     corpo.insertBefore(box, corpo.firstChild);
     corpo.querySelectorAll('input, select, button').forEach(el => { if (!box.contains(el)) el.disabled = true; });
     /* spenti e che SI VEDANO spenti (gate 0090: le classi `pm-*` e i campi Tailwind non hanno uno stile
@@ -2435,10 +2599,11 @@
     Array.from(corpo.children).forEach(el => { if (el !== box) { el.style.opacity = '0.45'; el.style.pointerEvents = 'none'; el.setAttribute('aria-disabled', 'true'); } });
     const avvia = modal.querySelector('#mp-start');
     if (avvia) { avvia.disabled = true; avvia.style.opacity = '0.45'; avvia.style.cursor = 'not-allowed'; }
-    box.querySelector('#mp-g2-completa').onclick = () => {
+    box.querySelector(g1 ? '#mp-g1-completa' : '#mp-g2-completa').onclick = () => {
       modal.remove();
       Pipeline._reviewTarget = null;
-      Pipeline.completaValidazione();
+      if (g1) Pipeline.completaRevisione();
+      else Pipeline.completaValidazione();
     };
   }
 
@@ -2470,7 +2635,7 @@
     if (!p) return;
     const C = window.MappAIMaterialiAttesaCore, scelta = _classeScelta();
     const r = scelta && C ? C.taratura(scelta.cls.name, scelta.speciale) : null;
-    p.textContent = r ? _t(r.chiave, r.riserva).replace('{nome}', scelta.cls.name) : '';
+    p.textContent = r ? _t(r.chiave, r.riserva).replace('{nome}', () => window.MappAIAccesso?.nomeClasse?.(scelta.cls.name) ?? scelta.cls.name) : '';
     p.style.display = r ? '' : 'none';
   }
 
@@ -2506,7 +2671,7 @@
     const lbl = _configElement('mp-adapt-cls');
     if (sel && lbl) {
       const cls = (sel.value && window.MappAIClasses && window.MappAIClasses.get) ? window.MappAIClasses.get(sel.value) : null;
-      lbl.textContent = cls ? cls.name : '';
+      lbl.textContent = cls ? (window.MappAIAccesso?.nomeClasse?.(cls.name) ?? cls.name) : '';
     }
     _scriviTaratura();
   }
@@ -2572,8 +2737,9 @@
        decidono. `causal: false` fisso: la catena è un materiale suo (step E). */
     if (_fogliSempre()) cfg.nodesheet = { maxLevel: 'all', fmt: '2x2', modes: ['card'], causal: false };
     if (on('mp-syn-on')) cfg.synthesis = { audio: !!on('mp-syn-audio') };
-    /* materiale INDIPENDENTE: si spunta e si ottiene, senza chiedere i fogli nodi */
-    cfg.causal = !!on('mp-ns-causal');
+    /* materiale INDIPENDENTE: si spunta e si ottiene, senza chiedere i fogli nodi.
+       0135: con la catena spenta no, qualunque spunta sia rimasta (un preset, le scelte ricordate) */
+    cfg.causal = _catena() && !!on('mp-ns-causal');
     cfg.sourcePdf = !!on('mp-src-pdf');
     return cfg;
   }
@@ -2696,17 +2862,17 @@
   Pipeline._startFromModal = function () {
     const cfg = _readConfig();
     if (!cfg) return;
+    /* Con una FOTO fra le fonti gli output sono fissi (vedi sotto): la guardia
+       «attiva almeno una sezione» vale solo per la generazione dalla mappa. */
+    const schedeFoto = Pipeline._reviewTarget ? [] : _schedeImmagini();
+    if (!schedeFoto.length && !_hasOutput(cfg)) { _toast(_t('mp_pick_one', 'Attiva almeno una sezione di output.'), 'warning'); return; }
+    if (window.verificaAccessoAI && !window.verificaAccessoAI()) return;
     if (window.MappAIModelli && window.MappAIModelli.acceso()) {
       /* 0065 (ADR 0004 rev. 3): la voce non ferma più un giro Infomaniak — va a
          Google con la chiave Google, controllata qui sotto. Resta la prova che il
          profilo per fase sia valido. */
       try { window.MappAIModelli.profiloSetup(); } catch (e) { _toast(e.message, 'error'); return; }
-    }
-    /* Con una FOTO fra le fonti gli output sono fissi (vedi sotto): la guardia
-       «attiva almeno una sezione» vale solo per la generazione dalla mappa. */
-    const schedeFoto = Pipeline._reviewTarget ? [] : _schedeImmagini();
-    if (!schedeFoto.length && !_hasOutput(cfg)) { _toast(_t('mp_pick_one', 'Attiva almeno una sezione di output.'), 'warning'); return; }
-    if (!(window.MappAIModelli && window.MappAIModelli.acceso())) {
+    } else if (!window.verificaAccessoAI) {
       const apiKey = window.getSystemKey ? window.getSystemKey() : '';
       if (!apiKey) { _toast(_t('tst_need_key', "Inserisci un'API Key per continuare"), 'error'); return; }
     }
@@ -3105,7 +3271,7 @@
     const preso = _nomeGiaPreso(spec, nome, mapName);
     if (preso) return { ok: false, errore: preso };
 
-    const titolo = _titoloDoc(spec, nome, mapName);
+    const titolo = opts.titoloManuale || _titoloDoc(spec, nome, mapName);
     /* ⚠️ Senza nome il titolo è quello della pipeline, e la dedup lo farebbe
        RIMPIAZZARE: un foglio vuoto scritto sopra uno generato con l'AI. Se
        quella voce esiste già, il nome diventa obbligatorio — è la stessa
@@ -3116,7 +3282,9 @@
         gia = ((window.MappAIStudyDocs.list && window.MappAIStudyDocs.list()) || [])
           .some(d => d && d.kind === 'quizpaper' && d.mapName === mapName && d.title === titolo);
       } catch (e) { gia = false; }
-      if (gia) return { ok: false, errore: _t('cq_serve_nome', 'Questa mappa ha già un foglio di domande aperte: dai un nome a questo per distinguerlo (per esempio «recupero»).') };
+      if (gia) return { ok: false, errore: opts.titoloManuale
+        ? _t('man_duplicate', 'Esiste già un materiale di questo tipo con questo titolo nel progetto.')
+        : _t('cq_serve_nome', 'Questa mappa ha già un foglio di domande aperte: dai un nome a questo per distinguerlo (per esempio «recupero»).') };
     }
 
     /* Una domanda in bianco, non zero: `setFromHtml` richiede almeno un item
@@ -3306,12 +3474,11 @@
         spec.typeLabel + (nome ? ' · ' + nome : '') + ' — ' + mapName);
       _setContext(spec.sub);
       const raw = [];
-      let requestedCount = 0;
+      const quantities = _quantityPlan(scelte, quantita, opts.tipo, angle);
       for (let i = 0; i < scelte.length; i++) {
         const b = scelte[i];
         const material = _branchMaterial(b, giro);
-        if (!material.trim()) continue;
-        requestedCount += quantita;
+        if (!material.trim()) { quantities.branches[i].empty = true; continue; }
         const complementary = sorg ? [] : _complementaryQuestions(opts.tipo, _clean(b.label));
         if (opts.tipo === 'open') {
           const comp = _ramoCompagno(b, tutte);
@@ -3324,22 +3491,23 @@
              potrebbe metterle tutte d'avvio in un'area e nessuna in un'altra. */
           const items = await _genOpenQuestions(insieme, _clean(b.label), quantita, apiKey,
             { giro, areaB: comp ? _clean(comp.label) : '', angolo: angle, base: baseRamo, complementary });
-          _withoutCrossFormatCopies(items, complementary).forEach(it => raw.push(Object.assign({ l1: _clean(b.label), ramo: _clean(b.label) }, it)));
+          _quantityCollect(quantities.branches[i], items, complementary, raw, it => Object.assign({ l1: _clean(b.label), ramo: _clean(b.label) }, it));
         } else if (opts.tipo === 'flashcards') {
           const items = await _genFlashcards(material, _clean(b.label), quantita, apiKey, { giro });
-          items.forEach(it => raw.push(it));
+          _quantityCollect(quantities.branches[i], items, null, raw, it => it);
         } else {
           const items = await window.generateDynamicQuiz({
             nodeLabel: _clean(b.label), material, quizType: spec.quizType,
             quantity: quantita, angle, apiKey, giro, usageCat: 'pipeline', usageSub: spec.sub, complementary
           });
-          _withoutCrossFormatCopies(items || [], complementary).forEach(it => raw.push(Object.assign({ ramo: _clean(b.label) }, it)));
+          _quantityCollect(quantities.branches[i], items || [], complementary, raw, it => Object.assign({ ramo: _clean(b.label) }, it));
         }
       }
       raw.splice(0, raw.length, ..._potaDoppioni(raw, spec.typeLabel + (nome ? ' · ' + nome : '')));
       if (spec.mode === 'quiz') _guardaLunghezze(raw, spec.typeLabel + (nome ? ' · ' + nome : ''));
-      if (!raw.length) return { ok: false, errore: _t('cq_vuoto', 'L\'AI non ha prodotto domande utilizzabili: riprova, magari con un\'area più ricca.') };
-      const generation = { requested: requestedCount, produced: raw.length };
+      const generation = _quantityReport(quantities, raw);
+      _quantityNotice(generation, spec.typeLabel);
+      if (!raw.length) return { ok: false, errore: _t('cq_vuoto', 'L\'AI non ha prodotto domande utilizzabili: riprova, magari con un\'area più ricca.'), generation };
       if (giro) {
         giro.verifica();
         generation.modelliGiro = giro.riepilogo();
@@ -3347,8 +3515,7 @@
         await window.MappAIReview.writeManifest(vaultPath, manifestDocumento);
         giro.verifica();
       }
-      if (raw.length < requestedCount) _toast(_t('mp_batch_short', '{f}: {n} domande utilizzabili sulle {t} richieste. Verifica gli obiettivi rimasti scoperti.')
-        .replace('{f}', spec.typeLabel).replace('{n}', raw.length).replace('{t}', requestedCount), 'warning');
+
       /* Le domande d'avvio in testa al loro ramo: un foglio si comincia da ciò
          che si sa. L'ordine si rimescola solo DENTRO il ramo (il foglio resta
          organizzato per macro-area). */

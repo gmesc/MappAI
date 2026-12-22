@@ -100,7 +100,9 @@ test('percorso: HTML e metadati non permettono iniezioni da obiettivo, item o ai
   assert.equal($('img').length, 0);
   assert.equal($('script').length, 2);
   assert.equal($('html').attr('lang'), 'en');
-  assert.equal($('#sp-print').text(), 'Print');
+  assert.equal($('#sp-print').text(), '');
+  assert.equal($('#sp-print').attr('aria-label'), 'Print');
+  assert.equal($('#sp-print svg').length, 1);
   assert.deepEqual(JSON.parse($('#mappai-learning-path').text()), p);
 });
 

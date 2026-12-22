@@ -91,6 +91,18 @@
       .trim();
   }
 
+  function urlQrAnno(url, codice, token) {
+    if (!/^\d{4}$/.test(codice || '')) return url;
+    var destinazione = new URL(url);
+    if (destinazione.pathname === '/' && token) destinazione.searchParams.set('sessione', token);
+    destinazione.hash = 'anno=' + codice;
+    return destinazione.href;
+  }
+
+  function etichettaAnno(codice) {
+    return /^\d{4}$/.test(codice || '') ? codice : '';
+  }
+
   function pad2(n) { return String(n).padStart(2, '0'); }
 
   function emojiByKey(key) {
@@ -103,15 +115,17 @@
   // l'ordine non è più sequenziale → un allievo non può indovinare le credenziali
   // dei compagni dalla propria posizione nel registro (segretezza account).
   // `rng` opzionale (default Math.random) → riproducibile nei test.
-  function buildCredentials(count, rng) {
+  function buildCredentials(count, rng, escluse) {
     var n = Math.max(0, Math.min(Number(count) || 0, MAX_IDENTITIES));
     var rand = typeof rng === 'function' ? rng : Math.random;
     var pool = [];
     for (var num = 0; num <= NUM_MAX; num++) {
       for (var e = 0; e < EMOJI_SET.length; e++) {
+        if (escluse && escluse.has(identityKey(EMOJI_SET[e].key, pad2(num)))) continue;
         pool.push({ emojiKey: EMOJI_SET[e].key, emoji: EMOJI_SET[e].emoji, num: pad2(num), name: '' });
       }
     }
+    if (pool.length < n) throw new Error('Coppie emoji e numero disponibili: ' + pool.length);
     for (var i = pool.length - 1; i > 0; i--) {
       var j = Math.floor(rand() * (i + 1));
       var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
@@ -633,6 +647,8 @@
     slugify: slugify,
     normalizeClassName: normalizeClassName,
     pad2: pad2,
+    urlQrAnno: urlQrAnno,
+    etichettaAnno: etichettaAnno,
     emojiByKey: emojiByKey,
     buildCredentials: buildCredentials,
     identityKey: identityKey,

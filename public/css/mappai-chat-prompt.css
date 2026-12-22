@@ -1,0 +1,70 @@
+/* Il menu del compositore raggruppa preset e prompt personali. */
+.chat-materiali-richieste { display: flex; align-items: center; }
+.chat-materiali-richieste select {
+    width: 6.2em; max-width: 100%; height: 36px; padding-inline: 9px 3px;
+    font: inherit; color: inherit; background-color: transparent;
+    border: 1px solid transparent; border-radius: var(--mm-r-btn, 10px); cursor: pointer;
+}
+.chat-materiali-richieste select:hover { background-color: var(--mm-neutro, #f1f4f8); }
+.chat-materiali-composer { position: relative; }
+.chp-extra:has(> [hidden] + [hidden]), .chp-extra [hidden] { display: none; }
+.chp-topic { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chp-topic input { background: var(--mm-fondo-sez, #f1f4f8); padding: 5px 9px; border-radius: var(--mm-r-campo, 10px); }
+.chp-suggestions {
+    position: absolute; z-index: 2; left: 0; bottom: 100%; width: min(24rem, 100%);
+    max-height: min(14rem, 35vh); overflow: auto; padding: 5px;
+    background: var(--mm-fondo, white); border: 1px solid var(--mm-bordo, #cbd5e1); border-radius: 12px;
+}
+.chat-materiali .chp-suggestions button {
+    width: 100%; justify-content: flex-start; text-align: left; border: 0;
+}
+.chat-materiali .chp-suggestions [aria-selected="true"] { background: var(--mm-neutro, #f1f4f8); }
+
+/* Proposta per i prompt: cornice, velo e barra con annulla/conferma da ZAINO,
+   App/assets/interfaccia/finestra.css. Colori e carattere appartengono a MappAI. */
+dialog.chp-dialog {
+    --chp-line: var(--mm-bordo, #cbd5e1); --chp-surface: var(--mm-fondo, #fff);
+    --chp-soft: var(--mm-neutro, #f1f4f8); --chp-ink: var(--mm-testo, #404040);
+    position: fixed; inset: 0; margin: auto; width: min(740px, 94vw); max-height: 90vh;
+    padding: 6px 20px 20px; overflow: auto; isolation: isolate; box-sizing: border-box;
+    border: 1px solid var(--chp-line); border-radius: 12px; box-shadow: none;
+    color: var(--chp-ink); background: var(--chp-surface); font: inherit; text-align: left;
+}
+.chp-dialog::backdrop { background: rgb(0 0 0 / .35); }
+.chp-dialog header { display: flex; align-items: center; gap: 8px; min-height: 52px; border-bottom: 1px solid var(--chp-line); }
+.chp-dialog h2 { margin: 0 auto 0 0; font-size: 17px; font-weight: 700; }
+.chp-dialog button {
+    font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent;
+    background: transparent; border-radius: 8px; padding: 6px 10px;
+}
+.chp-dialog button:hover { background: var(--chp-soft); }
+.chp-dialog header button { width: 40px; height: 40px; padding: 0; font-size: 24px; line-height: 1; }
+.chp-dialog header button svg { display: block; margin: auto; }
+.chp-dialog header button:first-of-type:hover { color: var(--mm-danger, #a92e30); }
+.chp-dialog header .chp-ok { background: var(--man-verde, #6ee7b7); color: var(--man-su-verde, #404040); }
+.chp-dialog :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--mm-focus, #b65c13); outline-offset: 2px; }
+.chp-body { display: grid; grid-template-columns: minmax(150px, .8fr) minmax(0, 1.6fr); gap: 22px; padding-top: 18px; }
+.chp-body nav { border-right: 1px solid var(--chp-line); padding-right: 14px; min-width: 0; }
+.chp-body nav > button { font-weight: 700; }
+.chp-items { display: grid; gap: 3px; margin-top: 12px; }
+.chp-items button { text-align: left; overflow-wrap: anywhere; line-height: 1.25; padding: 9px 10px; }
+.chp-items button[aria-current] { background: var(--chp-soft); font-weight: 700; }
+.chp-dialog small { display: block; color: var(--mm-testo-2, #526176); font-size: 13px; font-weight: 400; }
+.chp-items small { margin-top: 4px; }
+.chp-editor { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.chp-editor label { display: grid; gap: 4px; min-width: 0; font-size: 14px; font-weight: 700; }
+.chp-editor :is(input, select, textarea) {
+    width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--chp-line);
+    border-radius: 8px; padding: 8px 11px; color: var(--chp-ink); background: var(--chp-surface);
+    font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.4;
+}
+.chp-editor textarea { resize: vertical; }
+.chp-tools { display: flex; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--chp-line); padding-top: 8px; }
+.chp-tools button:last-child { color: var(--mm-danger, #a92e30); }
+.chp-error { margin: 12px 0 0; color: var(--mm-danger, #a92e30); }
+.chp-error:empty { display: none; }
+@media (max-width: 530px) {
+    .chp-body { grid-template-columns: 1fr; gap: 12px; }
+    .chp-body nav { border: 0; padding: 0 0 8px; border-bottom: 1px solid var(--chp-line); }
+    .chp-items { max-height: 16vh; overflow: auto; margin-top: 4px; }
+}

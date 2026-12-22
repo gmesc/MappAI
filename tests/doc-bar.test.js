@@ -12,7 +12,7 @@ test('i comandi predefiniti si nominano, non si riscrivono', () => {
         assert.ok(h.includes('data-doc-azione="' + id + '"'), 'manca il comando ' + id);
     });
     assert.ok(h.includes('Sintesi'));
-    assert.ok(/mm-doc-btn--primario/.test(h), 'Stampa è l’azione primaria');
+    assert.match(h, /class="mm-doc-btn" data-doc-azione="stampa" aria-label="Stampa"/);
 });
 
 test('nessuna emoji nei bottoni: le icone sono SVG (regola del progetto)', () => {
@@ -40,7 +40,9 @@ test('i token vivono QUI, non nel foglio dell’app: una finestra staccata non l
 });
 
 test('un comando su misura convive con quelli predefiniti', () => {
-    const h = DB.html({ azioni: ['stampa', { id: 'esci', icona: 'arrow-left', etichetta: 'Torna all’elenco' }] });
+    const h = DB.html({ azioni: [{ azione: 'stampa', ruolo: 'primario' }, { id: 'esci', icona: 'arrow-left', etichetta: 'Torna all’elenco', ruolo: 'primario' }] });
+    assert.match(h, /class="mm-doc-btn" data-doc-azione="stampa"/);
+    assert.match(h, /class="mm-doc-btn mm-doc-btn--primario" data-doc-azione="esci"/);
     assert.ok(h.includes('data-doc-azione="esci"'));
     assert.ok(h.includes('Torna all’elenco'));
 });

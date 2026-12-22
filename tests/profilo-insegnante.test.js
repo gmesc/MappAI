@@ -27,6 +27,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const JS = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
+const FC = require('../public/js/mappai-files-core.js');
 const TC = require('../public/js/mappai-teach-core.js');
 const VC = require('../public/js/mappai-vista-core.js');
 
@@ -54,7 +55,7 @@ function memoria(salvato) {
 /* il solo profilo */
 function profilo(o = {}) {
   const m = memoria(o.salvato);
-  const win = { t: (_k, f) => f, showToast() { } };
+  const win = { MappAIFilesCore: FC, t: (_k, f) => f, showToast() { } };
   const ctx = vm.createContext({
     window: win, console: { log() { }, warn() { }, error() { } }, Date: dataFinta(o.ora || '2026-10-12T10:00:00'),
     localStorage: m.localStorage
@@ -72,7 +73,7 @@ function cabinaVera(o = {}) {
   const win = {
     t: (_k, f) => f, showToast() { },
     MappAIModal: { open: s => { aperta = s; return new Promise(() => { }); }, conferma: () => Promise.resolve(true) },
-    MappAIFilesCore: { SUB: { mappe: 'Mappe' } }, MappAITeachCore: TC, MappAIVistaCore: VC,
+    MappAIFilesCore: FC, MappAITeachCore: TC, MappAIVistaCore: VC,
     MappAIErrori: { cassetto: () => ({ pct: 10, livello: 'ok' }) },
     electronAPI: { filesRootGet: async () => ({ organized: true, rootDir: '/R' }), openExternal: u => { spie.esterni.push(u); } },
     addEventListener() { }
@@ -104,28 +105,33 @@ const campo = (sezioni, sez, id) => sezioni.find(x => x.id === sez).campi.find(k
 
 // ── D2 · l'anno scolastico ───────────────────────────────────────────────────────────────────────
 test('0088 D2: un profilo mai salvato ha l\'anno in corso — da agosto il nuovo, fino a luglio il vecchio', () => {
-  assert.equal(profilo({ ora: '2026-10-12T10:00:00' }).TP.get().anno, '2026/2027');
-  assert.equal(profilo({ ora: '2027-03-10T10:00:00' }).TP.get().anno, '2026/2027');
-  assert.equal(profilo({ ora: '2026-08-01T10:00:00' }).TP.get().anno, '2026/2027');
-  assert.equal(profilo({ ora: '2026-07-31T10:00:00' }).TP.get().anno, '2025/2026');
+  assert.equal(profilo({ ora: '2026-10-12T10:00:00' }).TP.get().anno, '2026-2027');
+  assert.equal(profilo({ ora: '2027-03-10T10:00:00' }).TP.get().anno, '2026-2027');
+  assert.equal(profilo({ ora: '2026-08-01T10:00:00' }).TP.get().anno, '2026-2027');
+  assert.equal(profilo({ ora: '2026-07-31T10:00:00' }).TP.get().anno, '2025-2026');
 });
 
 test('0088 D2: la tendina mostra DAVVERO l\'anno dello store (il valore è fra le opzioni)', () => {
   const { TP } = profilo();
   const anno = campo(TP.sezioni(), 'chi', 'anno');
-  assert.equal(anno.valore, '2026/2027');
+  assert.equal(anno.valore, '2026-2027');
   assert.equal(anno.opzioni.includes(anno.valore), true);
-  assert.equal(anno.opzioni[0], '2025/2026', 'la finestra comincia dall\'anno prima: non è più il primo della lista a decidere');
+  assert.equal(anno.opzioni[0], '2025-2026', 'la finestra comincia dall\'anno prima: non è più il primo della lista a decidere');
 });
 
 test('0088 D2: un anno già salvato non si tocca, nemmeno fuori dalla finestra; un anno salvato vuoto riceve quello in corso', () => {
   const vecchio = profilo({ salvato: { anno: '2024/2025', ruolo: 'materia' } });
-  assert.equal(vecchio.TP.get().anno, '2024/2025');
-  assert.equal(campo(vecchio.TP.sezioni(), 'chi', 'anno').opzioni[0], '2024/2025', 'fuori dalla finestra resta in elenco, in testa');
+  assert.equal(vecchio.TP.get().anno, '2024-2025');
+  assert.equal(campo(vecchio.TP.sezioni(), 'chi', 'anno').opzioni[0], '2024-2025', 'fuori dalla finestra resta in elenco, in testa');
   const salvatoIeri = profilo({ salvato: { anno: '2025/2026' } });
-  assert.equal(salvatoIeri.TP.get().anno, '2025/2026');
+  assert.equal(salvatoIeri.TP.get().anno, '2025-2026');
+  assert.equal(JSON.parse(salvatoIeri.local.get('mappai_teacher_profile')).anno, '2025/2026');
+  const breve = profilo({ salvato: { anno: '2025/26' } });
+  const anno = campo(breve.TP.sezioni(), 'chi', 'anno');
+  assert.equal(anno.valore,'2025-2026');
+  assert.equal(anno.opzioni.filter(x=>x==='2025-2026').length,1);
   const vuoto = profilo({ salvato: { anno: '', nickname: 'Ada' } });
-  assert.equal(vuoto.TP.get().anno, '2026/2027');
+  assert.equal(vuoto.TP.get().anno, '2026-2027');
   assert.equal(JSON.parse(vuoto.local.get('mappai_teacher_profile')).anno, '', 'caricare non riscrive niente sul disco');
 });
 
@@ -137,7 +143,7 @@ test('0088 D2: la Cabina, a profilo non toccato, NON chiede «Uscire senza salva
   const chi = S.sezioni.find(x => x.id === 'chi');
   /* i valori che il modulo raccoglie da un form NON toccato: quelli che lo schermo MOSTRA. Una tendina il cui valore non è
      fra le opzioni mostra la prima (era il difetto: store '' e tendina su «2025/2026», cioè «modificato» da subito) */
-  const annoSchema = chi.campi.find(k => k.id === 'anno');
+  const annoSchema = campo(S.sezioni, 'sedi', 'anno');
   const mostrato = annoSchema.opzioni.includes(annoSchema.valore) ? annoSchema.valore : annoSchema.opzioni[0];
   const valori = { nome: chi.campi.find(k => k.id === 'nome').valore, anno: mostrato };
   c.azione('__campo', valori, { campo: 'nome' });
@@ -233,10 +239,12 @@ test('0130: il profilo ha tre sezioni — Chi sei, Sedi, Materie — con qualunq
   }
 });
 
-test('0130: la Cabina vera, con un profilo che era «sostegno», mostra Chi sei, Sedi, Materie e Gestione cartelle', async () => {
+test('0130: la Cabina vera mostra i dati del docente e conserva sedi e materie del profilo preesistente', async () => {
   const c = cabinaVera({ salvato: VECCHIO });
   await c.apri('profilo');
-  assert.equal(c.schema().sezioni.map(s => s.id).join(','), 'chi,sedi,materie,pr-cartelle');
+  assert.deepEqual(Array.from(c.schema().sezioni, s => s.titolo), ['Dati del docente', 'Materie del profilo docente', 'Sedi e anno scolastico', 'Gestione cartelle']);
+  assert.equal(campo(c.schema().sezioni, 'sedi', 'anno').valore, '2026-2027');
+  assert.equal(campo(c.schema().sezioni, 'pr-materie', 'materie').valori[0], 'Storia');
   const tutto = JSON.stringify(c.schema().sezioni);
   for (const via of ASPETTO) assert.equal(tutto.includes(via), false, '«' + via + '»');
 });
@@ -277,7 +285,10 @@ test('0130: la nota della voce «Allievi» non nomina più il ruolo', async () =
   const c = cabinaVera();
   await c.apri('allievi');
   const nota = c.schema().nota;
-  assert.equal(nota.startsWith('Le schede allievo sono la taratura individuale: si creano qui con «Crea profilo».'), true, nota);
+  assert.equal(nota, 'Contesto attivo: generico — nessuna taratura.');
+  const nuovo = c.schema().azioni.find(a => a.id === 'nuovo-allievo');
+  assert.equal(nuovo.etichetta, 'Nuovo allievo');
+  assert.equal(nuovo.icona, 'plus');
   assert.equal(nota.includes('ruolo'), false, nota);
 });
 
@@ -294,7 +305,8 @@ test('0130: il dizionario inglese — otto chiavi fuori, due riscritte', () => {
     'tp_allievi', 'tp_allievi_testo', 'tp_allievi_apri'])
     assert.equal(new RegExp('^\\s*' + k + ':', 'm').test(en), false, k);
   assert.equal(en.includes('tp_sub: "Sites and subjects: this is where the names used across the app come from",'), true, 'tp_sub');
-  assert.equal(en.includes('cb_allievi_nota: "Student cards are the individual tuning: create them here with «New profile».",'), true, 'cb_allievi_nota');
+  assert.equal(en.includes('cb_nuovo_allievo: "New student",'), true, 'cb_nuovo_allievo');
+  assert.equal(en.includes('cb_allievi_nota:'), false);
 });
 
 test('index.html: i ?v= dei tre file portano il segno dello 0130', () => {

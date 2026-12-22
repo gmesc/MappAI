@@ -27,6 +27,7 @@
     function chiave(x) { var v = String(x == null ? '' : x).trim(); try { v = v.normalize('NFC'); } catch (e) { } return v.toLowerCase(); }
 
     function attivo() {
+        if (_basi?.projectsBaseDir || window.electronAPI?.destinazioneProgetto) return true;
         try { return localStorage.getItem('mappai_nome_da_cartella') !== '0'; } catch (e) { return true; }
     }
 
@@ -38,10 +39,13 @@
         return N.nomeLibero(nome, fratelli, []);
     }
 
+    function nomeClasse(nome) { return window.MappAIAccesso?.nomeClasse?.(nome) ?? nome; }
     function classiDelDocente() {
         try {
             var CL = window.MappAIClasses;
-            return ((CL && CL.list && CL.list()) || []).map(function (c) { return { name: c.name, sede: c.sede || '' }; });
+            return ((CL && CL.list && CL.list()) || []).map(function (c) {
+                return { name: c.name, id: c.id, sede: c.sede || '', year: c.year, classDir: c.classDir };
+            });
         } catch (e) { return []; }
     }
     /* Le materie «mie» come le conta la sidebar (`_materieMie`): quelle del
@@ -105,7 +109,7 @@
     function testoProposta(piano) {
         var manca = piano.mancano, out = [];
         if (manca.indexOf('materia') >= 0) out.push(t('iv_aggiungi_materia', 'Aggiungi «{m}» alle tue materie.').replace('{m}', piano.materia.nome));
-        if (manca.indexOf('classe') >= 0) out.push(t('iv_classe_cartella', 'La classe «{c}» non è fra le tue: si crea solo la sua cartella, e la mappa ti comparirà sotto «Generico».').replace('{c}', piano.classe.nome));
+        if (manca.indexOf('classe') >= 0) out.push(t('iv_classe_cartella', 'La classe «{c}» non è fra le tue: si crea solo la sua cartella, e la mappa ti comparirà sotto «Generico».').replace('{c}', () => nomeClasse(piano.classe.nome)));
         out.push(t('iv_va_in', 'Il vault va in {d}.').replace('{d}', dove(piano.destinazione)));
         return out.join(' ');
     }
@@ -130,17 +134,23 @@
     /* Il modale. Esce { via: 'proposta' } · { via: 'scelta', classe, materia } · null. */
     function modale(piano, classi, materie) {
         var MM = window.MappAIModal;
+        var ambigua = classi.filter(c => chiave(c.name) === chiave(piano.classe.nome)).length > 1;
         var dati = [
             { etichetta: t('iv_titolo_mappa', 'Titolo'), valore: piano.titolo || '—' },
             { etichetta: t('iv_dal_vault', 'Classe e materia del vault'),
-              valore: [piano.classe.nome || t('iv_nessuna_classe', 'nessuna classe'), piano.materia.nome || t('iv_nessuna_materia', 'nessuna materia')].join(' · ') }
+              valore: [nomeClasse(piano.classe.nome) || t('iv_nessuna_classe', 'nessuna classe'), piano.materia.nome || t('iv_nessuna_materia', 'nessuna materia')].join(' · ') }
         ];
         var sezioni = [{ dati: dati }];
         if (!piano.mancano.length) {
             sezioni.push({ titolo: t('iv_dove_t', 'Dove lo metto'), testo: t('iv_va_in', 'Il vault va in {d}.').replace('{d}', dove(piano.destinazione)) });
         } else {
             var opzClassi = [{ valore: '', etichetta: t('iv_generico', 'Generico (nessuna classe)') }]
-                .concat(classi.map(function (c) { return { valore: c.name, etichetta: c.name }; }));
+                .concat(classi.map(function (c) {
+                    var omonima = classi.some(x => x !== c && chiave(x.name) === chiave(c.name));
+                    const etichetta = omonima ? [nomeClasse(c.name), c.sede, window.MappAIFilesCore?.annoVisibile?.(c.year) || c.year, c.classDir].filter(Boolean).join(' · ')
+                        : window.MappAIAccesso?.etichettaClasse?.(c, classi) ?? c.name;
+                    return { valore: omonima ? 'id:'+c.id : c.name, etichetta };
+                }));
             var opzMaterie = [{ valore: '', etichetta: t('iv_nessuna_materia_opz', '— nessuna materia —') }]
                 .concat(materie.map(function (m) { return { valore: m, etichetta: m }; }));
             sezioni.push({
@@ -150,7 +160,7 @@
                       etichetta: piano.mancano.indexOf('materia') >= 0 ? t('iv_proposta_m', 'Aggiungi la materia e crea la cartella')
                                                                        : t('iv_proposta_c', 'Crea la cartella della classe'),
                       aiuto: testoProposta(piano) },
-                    { id: 'iv_scelta', tipo: 'radio', gruppo: 'iv_dove',
+                    { id: 'iv_scelta', tipo: 'radio', gruppo: 'iv_dove', valore:ambigua,
                       etichetta: t('iv_scelta', 'Mettilo in una tua classe e materia'),
                       aiuto: t('iv_scelta_d', 'Scegli qui sotto. Con «Generico» la materia non fa cartella.') },
                     { id: 'iv_classe', tipo: 'scelta', etichetta: t('iv_classe', 'Classe'), valore: '', opzioni: opzClassi, larghezza: 'meta' },
@@ -160,6 +170,10 @@
         }
         if (piano.destinazione.suffisso && !piano.mancano.length) sezioni.push({ testo: avvisoNome(piano.destinazione) });
         else if (piano.destinazione.suffisso) sezioni.push({ testo: t('iv_proposta_nome', 'Con la proposta: ') + avvisoNome(piano.destinazione) });
+        if (ambigua) {
+            const sezione = sezioni.find(s => s.campi);
+            sezione.campi = sezione.campi.filter(c => c.id !== 'iv_proposta');
+        }
         var aperto = MM.open({
             titolo: t('iv_titolo', 'Importa un vault'),
             icona: 'folder-input',
@@ -194,6 +208,70 @@
     /* «Importa dal Vault» → { folderPath, dossier } da aprire (la copia, o la
        cartella scelta se sta già in Mappe/ o in Allievi/: D3) · { annullato: true }.
        Senza i due IPC (versione vecchia, reader) la cartella si apre dov'è. */
+    async function importaAnnuale(src, info) {
+        const api = window.electronAPI, MM = window.MappAIModal;
+        const annulla = { annullato: true };
+        if (info.dentro) {
+            toast(t('iv_gestito', 'Questo progetto è già in Progetti.'), 'warning');
+            return annulla;
+        }
+        if (!info.haIndice) throw new Error('non-vault');
+        const indice = info.indice || {};
+        const classi = window.MappAIClasses?.list?.() || [];
+        const stato = typeof appState !== 'undefined' ? appState : window.appState;
+        const profili = window.MappAIClasses?.students?.() || stato?.allProfiles || [];
+        const opzioni = window.MappAIRiassegnaCopiaCore.scelteChi(classi, profili);
+        const candidate = classi.filter(c => chiave(c.name) === chiave(indice.classe));
+        const iniziale = candidate.length === 1 ? 'c:' + candidate[0].id : '';
+        const titolo = t('iv_titolo', 'Importa un vault');
+        const scelta = await MM.open({
+            titolo, icona: 'folder-input', taglia: 'm',
+            suApertura(box) { box.classList.add('mm-annualita'); },
+            sezioni: [{ campi: [
+                { id: 'titolo', tipo: 'testo', obbligatorio: true, etichetta: t('iv_titolo_mappa', 'Titolo'),
+                    valore: indice.progetto?.titolo || info.nome || indice.rootNodeLabel },
+                { id: 'chi', tipo: 'scelta', obbligatorio: true, etichetta: t('rc_chi', 'Classe o allievo'),
+                    valore: iniziale, opzioni: [
+                        { valore: '', etichetta: t('rc_scegli', 'Scegli') },
+                        { valore: 'generico', etichetta: t('iv_generico', 'Generico (nessuna classe)') },
+                        ...opzioni.map(s => {
+                            const c = s.tipo === 'classe' && classi.find(c => c.id === s.id);
+                            const etichetta = c && window.MappAIAccesso?.etichettaClasse?.(c, classi);
+                            return { valore: s.valore, etichetta: etichetta || s.etichetta };
+                        })
+                    ] },
+                { id: 'materia', tipo: 'testo', etichetta: t('iv_materia', 'Materia'), valore: indice.materia || '' }
+            ] }],
+            azioni: [{ id: 'annulla', etichetta: t('iv_annulla', 'Annulla') },
+                { id: 'avanti', etichetta: t('iv_verifica', 'Verifica destinazione'), ruolo: 'primario' }]
+        });
+        if (scelta?.azione !== 'avanti') return annulla;
+        const v = scelta.valori;
+        const chi = window.MappAIRiassegnaCopiaCore.sceltaDa(v.chi, opzioni);
+        if (v.chi !== 'generico' && !chi) throw new Error('destinazione-incompleta');
+        const classe = chi?.tipo === 'classe' ? classi.find(c => c.id === chi.id) : null;
+        const allievo = chi?.tipo === 'allievo' ? chi.nome : '';
+        const inventario = await api.getAllVaults();
+        const dest = await window.destinazioneProgetto(info, {
+            titolo: v.titolo, materia: v.materia, classe, allievo, profiloId: chi?.profiloId
+        }, inventario);
+        const p = dest.progetto;
+        const ok = await MM.conferma({ titolo, icona: 'folder-input',
+            testo: [p.titolo, allievo, dest.folderPath].filter(Boolean).join('\n'),
+            conferma: t('iv_importa', 'Importa') });
+        if (!ok) return annulla;
+        const userProfile = window.profiloDestinazioneProgetto(p);
+        const voci = JSON.parse(localStorage.getItem('tutor_ai_projects') || '[]');
+        const id = core().idDellaCopia(indice.projectId, inventario.concat(info.riservati || []), voci);
+        velo(true, t('iv_velo', 'Copia del vault…'));
+        const res = await api.importVaultCopy({ src, progetto: p, nome: dest.folderName,
+            projectId: id.valore, impronta: info.impronta, ...(userProfile && { dichiara: { userProfile } }) });
+        velo(false);
+        if (!res?.ok) throw new Error(res?.error || 'non-vault');
+        ultimoContesto = { vaultPath: res.folderPath, cls: p.classe, disc: p.materia };
+        return { folderPath: res.folderPath, dossier: String(indice.dossier) === 'true' };
+    }
+
     function importa(src) {
         var api = window.electronAPI;
         var C = core();
@@ -201,6 +279,7 @@
         var stato = {};
         return Promise.resolve(api.importVaultInfo({ src: src })).then(function (info) {
             if (!info || !info.ok) { toast(t('iv_non_trovata', 'Non riesco a leggere la cartella scelta.'), 'error'); return { annullato: true }; }
+            if (info.projectsBaseDir) return importaAnnuale(src, info);
             /* D9: un dossier da foto, una volta aperto, va in «Proietta» (lo fa loadMapVault) */
             stato.dossier = String((info.indice || {}).dossier) === 'true';
             if (info.dentro) return { folderPath: src, dossier: stato.dossier };
@@ -222,7 +301,9 @@
                     stato.materiaNuova = scelta.via === 'proposta' && piano.mancano.indexOf('materia') >= 0;
                     stato.contesto = { cls: piano.classe.nome || '', disc: piano.classe.nome ? (piano.materia.nome || '') : '' };
                     if (scelta.via !== 'scelta') return { avanti: true };
-                    stato.dest = C.destinazioneScelta(piano, { classe: scelta.classe, materia: scelta.materia }, q);
+                    const identificata = classi.find(c => 'id:' + c.id === scelta.classe);
+                    if (identificata) scelta.classe = identificata.name;
+                    stato.dest = C.destinazioneScelta(piano, { classe: scelta.classe, classId:identificata?.id, materia: scelta.materia }, q);
                     stato.contesto = { cls: scelta.classe || '', disc: scelta.classe ? (scelta.materia || '') : '' };
                     if (!stato.dest.suffisso) return { avanti: true };
                     // la destinazione scelta ha già quel nome: lo si dice prima di copiare
@@ -256,6 +337,7 @@
             });
         }).catch(function (e) {
             velo(false);
+            if (e?.message === 'annullato') return { annullato: true };
             console.warn('[Import] non riuscito:', e);
             toast(messaggio(e && e.message), 'error');
             return { annullato: true };

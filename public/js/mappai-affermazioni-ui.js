@@ -37,6 +37,11 @@
   const etichetta = s => (window.cleanLabel ? window.cleanLabel(s) : String(s == null ? '' : s));
   function leggi(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function scrivi(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* resta com'era */ } }
+  /* 0135, lotto 1: `mappai_catena_perche` spento salvo '1' — la regola è del core */
+  function catenaAccesa() {
+    const C = window.MappAIMaterialiAttesaCore;
+    try { return !!(C && C.catenaAccesa && C.catenaAccesa(localStorage)); } catch (e) { return false; }
+  }
 
   /* ── 1. IL RIQUADRO DEL SETUP ─────────────────────────────────────────────── */
   function disegnaSetup(host) {
@@ -456,7 +461,8 @@
       '<p class="text-sm" data-aff-nota>' + esc(t('aff_block_note', 'Una frase vicina nella fonte non è una frase verificata: indica soltanto dove guardare. Qui si legge e basta: si decide sulle segnalazioni.')) + '</p>' +
       /* giro 4 (E3): nel Banco non c'è ancora nessun materiale — si dice che
          cosa succederà con «Genera materiali», e perché */
-      (a.causalScartato ? '<p class="text-sm" data-aff-causal>' + esc(quarantena
+      /* 0135, lotto 1: con `mappai_catena_perche` spento la catena non si genera, e la nota non ha niente da dire */
+      (a.causalScartato && catenaAccesa() ? '<p class="text-sm" data-aff-causal>' + esc(quarantena
         ? t('aff_causal_will_drop', 'Con «Genera materiali» la catena dei perché che hai rivisto non verrà usata') + ': ' + motivoNessi(a.causalMotivo) + '. ' +
           t('aff_causal_will_rebuild', 'Se chiedi la catena, sarà ricavata dal testo usato per i materiali, senza le tue modifiche.')
         : t('aff_causal_dropped_if', 'Con la quarantena la catena dei perché che hai rivisto non andrebbe ai materiali') + ': ' + motivoNessi(a.causalMotivo) + '.') + '</p>' : '');

@@ -427,11 +427,17 @@
     }
 
     function _openReport(html) {
+        const comando = window.MappAIDocBar;
+        const foglio = '<!doctype html><html><head><meta charset="utf-8"><title>Meta-analisi</title><style>' +
+            (comando?.stileComando?.('.stampa-report button') || '') + '@media print{.stampa-report{display:none}}</style></head><body style="margin:0;background:#fff;">' + html +
+            '<div class="stampa-report" style="text-align:center;padding:16px;"><button type="button" onclick="window.print()" title="Stampa" aria-label="Stampa">' + (comando?.icona('printer') || '') + '</button></div></body></html>';
+        const blockedMsg = 'Popup bloccato: consenti le finestre';
+        if (window.MappAIStudyExport?.openPrintable) return window.MappAIStudyExport.openPrintable(foglio, { autoPrint: true, blockedMsg });
         const w = window.open('', '_blank');
-        if (!w) { if (window.showToast) window.showToast('Popup bloccato: consenti le finestre', 'error'); return; }
-        w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Meta-analisi</title></head><body style="margin:0;background:#fff;">' + html +
-            '<div style="text-align:center;padding:16px;"><button onclick="window.print()" style="padding:8px 20px;border:1px solid #6366f1;background:#6366f1;color:#fff;border-radius:8px;cursor:pointer;">Stampa / PDF</button></div></body></html>');
+        if (!w) { if (window.showToast) window.showToast(blockedMsg, 'error'); return; }
+        w.document.write(foglio);
         w.document.close();
+        w.focus?.(); w.print?.();
     }
 
     // Dashboard interattiva in-app (overlay full-screen navigabile per gruppo/allievo).
@@ -445,6 +451,7 @@
         ov.id = 'meta-dashboard';
         ov.className = 'fixed inset-0 z-[3500] bg-white flex flex-col';
         ov.style.color = 'var(--mm-testo, #404040)';
+        const printLabel = window.t ? window.t('de_print', 'Stampa') : 'Stampa';
         const tierChips = TIERS.map(t => '<button data-tier="' + t.id + '" class="dash-tier" title="' + t.label + '" style="font-size:11px;padding:3px 9px;border-radius:99px;border:1px solid #cbd5e1;cursor:pointer;background:#fff;color:#64748b;">' + t.label.split(' ')[0] + '</button>').join('');
         ov.innerHTML =
             '<div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--mm-bordo, #cbd5e1);flex-wrap:wrap;">' +
@@ -452,7 +459,8 @@
                 '<div style="font-size:12px;color:var(--mm-testo-3, #64748b);">' + students.length + ' gruppi · anonimo</div>' +
                 '<div style="flex:1;min-width:20px;"></div>' +
                 '<div id="dash-tiers" style="display:flex;gap:4px;flex-wrap:wrap;">' + tierChips + '</div>' +
-                '<button id="dash-print" style="font-size:13px;padding:6px 12px;border:1px solid #6366f1;background:#6366f1;color:#fff;border-radius:8px;cursor:pointer;">Stampa / PDF</button>' +
+                '<button id="dash-print" title="' + printLabel + '" aria-label="' + printLabel + '" style="padding:6px 12px;border:1px solid #6366f1;background:#6366f1;color:#fff;border-radius:8px;cursor:pointer;">' +
+                '<i data-lucide="printer" class="w-4 h-4" aria-hidden="true"></i></button>' +
                 '<button id="dash-close" style="font-size:13px;padding:6px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">Chiudi</button>' +
             '</div>' +
             '<div style="flex:1;display:flex;min-height:0;">' +
@@ -460,7 +468,7 @@
                 '<div id="dash-content" style="flex:1;overflow-y:auto;padding:20px;font-family:system-ui,sans-serif;"></div>' +
             '</div>';
         document.body.appendChild(ov);
-
+        if (window.safeCreateIcons) window.safeCreateIcons({ root: ov });
         const item = (id, label, badge, active) =>
             '<div data-nav="' + id + '" style="padding:8px 10px;border-radius:8px;cursor:pointer;margin-bottom:4px;font-size:14px;background:' + (active ? '#eef2ff' : 'transparent') + ';color:' + (active ? '#4338ca' : '#334155') + ';display:flex;justify-content:space-between;align-items:center;gap:6px;">' + label + (badge || '') + '</div>';
         function renderTiers() {

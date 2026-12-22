@@ -4,7 +4,7 @@
  *
  * Due banchi, tutti e due sul codice VERO.
  *
- * 1. I gestori di main.js (`save-vault`, `load-vault`, `get-all-vaults` con `walkMappe`),
+ * 1. I gestori di main.js (`save-vault`, `load-vault`, `get-all-vaults` annuale),
  *    ritagliati come `mainHandlers()` di tests/review-store.test.js, su una cartella
  *    temporanea: l'id di progetto sta in `index.yaml` in colonna 0, e le chiavi
  *    `projectId` annidate in `generationUsage` non si leggono mai come identità.
@@ -55,14 +55,17 @@ function mainHandlers(base) {
     yaml: require('js-yaml'), ReviewStore: S, FilesCore: FC,
     ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
     _contaNodiInCartella: () => 0,
-    mapsBaseDir: () => path.join(base, 'Mappe'), studentsBaseDir: () => path.join(base, 'Allievi'),
+    mapsBaseDir: () => path.join(base,'Progetti'), filesOrganized:()=>true,
+    NomeCartellaCore:require('../public/js/mappai-nome-cartella-core'),
+    classiFile:()=>path.join(base,'classi.json'),studyRootsForListing:()=>[],
     /* 0123 lotto 4: i confini del disco — la cartella temporanea del sistema è la radice */
     Confini: require('../public/js/mappai-confini-core.js'), crypto: require('node:crypto'), process,
-    app: { getPath: () => os.tmpdir() }, mappaiRootDir: () => os.tmpdir(), documentsDir: () => os.tmpdir(),
+    app: { getPath: () => os.tmpdir() }, mappaiRootDir: () => base, documentsDir: () => os.tmpdir(),
     shell: { trashItem: async () => { throw new Error('Nessun cestino atteso in questo test'); } }
   });
   { const a = source.indexOf('/* ── I CONFINI DEL DISCO'); vm.runInContext(source.slice(a, source.indexOf('const ReviewStore = require(', a)), ctx); }   // 0123 lotto 4
-  for (const name of ['_vaultWalkMd', '_vaultPruneEmptyDirs', '_fmDellApp', '_notaDellApp', 'walkMappe']) {
+  vm.runInContext(source.slice(source.indexOf('function cartellaReale('),source.indexOf('function strutturaAccesa(')),ctx);
+  for (const name of ['_vaultWalkMd', '_vaultPruneEmptyDirs', '_fmDellApp', '_notaDellApp']) {
     const start = source.indexOf('function ' + name + '(');
     assert.ok(start >= 0, 'main.js: function ' + name);
     vm.runInContext(source.slice(start, source.indexOf('\n}', start) + 2), ctx);
@@ -85,6 +88,7 @@ const mappaDaSalvare = over => Object.assign({ extractionMode: 'mindmap', rootNo
 const mappaScrittaAMano = () => ({ extractionMode: 'mindmap', rootNodeLabel: 'Prova',
   nodes: [{ id: 'root', label: 'Prova', level: 0, group: 0, x: 640, y: 400 }], links: [], customColors: {} });
 const inColonna0 = id => new RegExp('^projectId: "?' + id + '"?$', 'm');
+const progetto = FC.datiProgetto({titolo:'Prova',anno:'2026/27',materia:'Storia'});
 async function dallElenco(h, dir) {
   const all = await h['get-all-vaults']();
   const v = (all || []).find(x => x.fullPath === dir);
@@ -94,9 +98,9 @@ async function dallElenco(h, dir) {
 
 test('0061: M1. save-vault scrive projectId in colonna 0; load-vault e get-all-vaults lo restituiscono', async t => {
   const base = cartellaTemporanea(t), h = mainHandlers(base);
-  const dir = path.join(base, 'Mappe', '4R', 'Storia', 'Prova');
+  const dir = path.join(base,'Progetti',progetto.anno,FC.nomeProgetto(progetto));
   const id = 'proj_1790000000001';
-  const save = await h['save-vault']({}, { folderPath: dir, mapData: mappaDaSalvare({ projectId: id }) });
+  const save = await h['save-vault']({}, { folderPath: dir, mapData: mappaDaSalvare({ projectId: id, progetto }) });
   assert.equal(save.success, true, save.error);
   assert.match(fs.readFileSync(path.join(dir, 'index.yaml'), 'utf8'), inColonna0(id));
   const load = await h['load-vault']({}, dir);
@@ -107,10 +111,10 @@ test('0061: M1. save-vault scrive projectId in colonna 0; load-vault e get-all-v
 
 test('0061: M2. un mapData senza projectId conserva quello già su disco, anche dopo due salvataggi di fila', async t => {
   const base = cartellaTemporanea(t), h = mainHandlers(base);
-  const dir = path.join(base, 'Mappe', '4R', 'Storia', 'Prova');
+  const dir = path.join(base,'Progetti',progetto.anno,'Prova');
   const id = 'proj_1790000000002';
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.yaml'), 'projectId: ' + id + '\nextractionMode: mindmap\nrootNodeLabel: Prova\nlastUpdated: "2026-09-28T10:00:00.000Z"\n');
+  fs.writeFileSync(path.join(dir, 'index.yaml'), 'projectId: ' + id + '\nprogetto: '+JSON.stringify(progetto)+'\nextractionMode: mindmap\nrootNodeLabel: Prova\nlastUpdated: "2026-09-28T10:00:00.000Z"\n');
   for (let i = 0; i < 2; i++) {
     const save = await h['save-vault']({}, { folderPath: dir, mapData: mappaScrittaAMano() });
     assert.equal(save.success, true, save.error);
@@ -122,49 +126,30 @@ test('0061: M2. un mapData senza projectId conserva quello già su disco, anche 
 
 test('0061: M3. un projectId fuori forma non si scrive e non cancella quello valido', async t => {
   const base = cartellaTemporanea(t), h = mainHandlers(base);
-  const dir = path.join(base, 'Mappe', '4R', 'Storia', 'Prova');
+  const dir = path.join(base,'Progetti',progetto.anno,'Prova');
   const id = 'proj_1790000000003';
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.yaml'), 'projectId: ' + id + '\nextractionMode: mindmap\nrootNodeLabel: Prova\n');
+  fs.writeFileSync(path.join(dir, 'index.yaml'), 'projectId: ' + id + '\nprogetto: '+JSON.stringify(progetto)+'\nextractionMode: mindmap\nrootNodeLabel: Prova\n');
   const save = await h['save-vault']({}, { folderPath: dir, mapData: mappaDaSalvare({ projectId: 'tutor_ai_projects' }) });
-  assert.equal(save.success, true, save.error);
+  assert.equal(save.success, false);
   const testo = fs.readFileSync(path.join(dir, 'index.yaml'), 'utf8');
   assert.ok(!testo.includes('tutor_ai_projects'), 'la forma sbagliata non entra nel vault');
   assert.match(testo, inColonna0(id), 'quello valido resta');
   assert.equal((await h['load-vault']({}, dir)).data.projectId, id);
 });
 
-test('0061: M4. il ripiego riga per riga prende solo la chiave in colonna 0, mai quelle annidate', async t => {
-  // rotto apposta (chiave duplicata: js-yaml lancia), con la chiave annidata come nei file veri
-  const rotto = colonna0 => (colonna0 ? 'projectId: ' + colonna0 + '\n' : '') +
-    'extractionMode: mindmap\nrootNodeLabel: Svizzera e 2a GM\nrootNodeLabel: Svizzera e 2a GM\n' +
-    'generationUsage:\n  usedModel: google/gemma-4-31B-it\n  costRecords:\n    - provider: infomaniak\n' +
-    '      model: google/gemma-4-31B-it\n      project: Svizzera e 2a GM\n      projectId: proj_1788975818955\n' +
-    'lastUpdated: "2026-09-28T10:00:00.000Z"\n';
-  assert.throws(() => require('js-yaml').load(rotto()), /duplicated/, 'il file deve far lanciare js-yaml');
-  await t.test('solo la chiave annidata → nessun id', async t2 => {
-    const base = cartellaTemporanea(t2), h = mainHandlers(base);
-    const dir = path.join(base, 'Mappe', '4R', 'Storia', 'Rotto');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'index.yaml'), rotto());
-    const load = await h['load-vault']({}, dir);
-    assert.equal(load.success, true, load.error);
-    assert.equal(load.data.rootNodeLabel, 'Svizzera e 2a GM', 'il ripiego riga per riga ha letto il file');
-    assert.equal(load.data.projectId, undefined, 'load-vault');
-    assert.equal((await dallElenco(h, dir)).projectId, undefined, 'readVaultInfo');
-  });
-  await t.test('con la chiave in colonna 0 → quell\'id', async t2 => {
-    const base = cartellaTemporanea(t2), h = mainHandlers(base);
-    const dir = path.join(base, 'Mappe', '4R', 'Storia', 'Rotto');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'index.yaml'), rotto('proj_1790000000001'));
-    const load = await h['load-vault']({}, dir);
-    assert.equal(load.success, true, load.error);
-    assert.equal(load.data.projectId, 'proj_1790000000001', 'load-vault');
-    assert.equal((await dallElenco(h, dir)).projectId, 'proj_1790000000001', 'readVaultInfo');
-  });
+test('ADR 0039, indice illeggibile isolato anche con ID valido o annidato', async t => {
+  const base=cartellaTemporanea(t), h=mainHandlers(base);
+  for (const [nome,chiave] of [['annidato','usage:\n  projectId: '],['diretto','projectId: ']]) {
+    const dir=path.join(base,'Progetti',progetto.anno,nome);
+    fs.mkdirSync(dir,{recursive:true});
+    const testo=chiave+'proj_1790000000001\nrootNodeLabel: A\nrootNodeLabel: B\n';
+    fs.writeFileSync(path.join(dir,'index.yaml'),testo);
+    assert.equal((await h['load-vault']({},dir)).success,false);
+    assert.equal((await h['get-all-vaults']()).length,0);
+    assert.equal(fs.readFileSync(path.join(dir,'index.yaml'),'utf8'),testo);
+  }
 });
-
 test('0061: M5. un vault vecchio senza la chiave: load-vault e get-all-vaults non inventano niente', async t => {
   const base = cartellaTemporanea(t), h = mainHandlers(base);
   const dir = path.join(base, 'Mappe', '4R', 'Storia', 'Vecchio');
@@ -174,13 +159,12 @@ test('0061: M5. un vault vecchio senza la chiave: load-vault e get-all-vaults no
     'generationUsage:\n  costRecords:\n    - project: Vecchio\n      projectId: proj_1788975818955\n' +
     'lastUpdated: "2026-09-01T10:00:00.000Z"\n');
   const load = await h['load-vault']({}, dir);
-  assert.equal(load.success, true, load.error);
-  assert.equal(load.data.projectId, undefined, 'load-vault');
-  assert.equal((await dallElenco(h, dir)).projectId, undefined, 'get-all-vaults');
+  assert.equal(load.success, false);
+  assert.equal((await h['get-all-vaults']()).length,0);
 });
 
 // Aggiunta del 30/09 (§6): il ripiego riga per riga di `save-vault`, che M2-M4 non vedevano.
-test('0061: M6. save-vault, file rotto: conserva l\'id in colonna 0, non quello annidato che viene prima', async t => {
+test('ADR 0039, un indice storico illeggibile resta intatto anche dopo una richiesta di salvataggio', async t => {
   const base = cartellaTemporanea(t), h = mainHandlers(base);
   const dir = path.join(base, 'Mappe', '4R', 'Storia', 'Rotto');
   // chiave duplicata: js-yaml lancia; la riga annidata dei consumi viene PRIMA di quella in colonna 0
@@ -192,8 +176,9 @@ test('0061: M6. save-vault, file rotto: conserva l\'id in colonna 0, non quello 
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'index.yaml'), rotto);
   const save = await h['save-vault']({}, { folderPath: dir, mapData: mappaScrittaAMano() });
-  assert.equal(save.success, true, save.error);
+  assert.equal(save.success, false);
   const testo = fs.readFileSync(path.join(dir, 'index.yaml'), 'utf8');
+  assert.equal(testo,rotto);
   assert.match(testo, inColonna0('proj_1790000000001'), 'l\'id in colonna 0 resta');
   assert.ok(!/^projectId: "?proj_1788975818955/m.test(testo), 'quello annidato non diventa l\'identità');
 });

@@ -404,6 +404,8 @@
   const uid = prefix => prefix + '-' + window.crypto.randomUUID();
   let active = null, editorOpen = false, additionalOpen = false;
   const enabled = () => { try { return localStorage.getItem('mappai_percorso_lettura') === '1'; } catch (_) { return false; } };
+  // 0137: l'interfaccia nuova di ELABORA per la lettura; '0' = quella di prima.
+  const ui2 = () => { try { return localStorage.getItem('mappai_lettura_ui2') !== '0'; } catch (_) { return true; } };
   function requireEnabled() { if (!enabled()) throw new Error(t('pl_disabled', 'Il percorso di lettura è in sola consultazione.')); }
   function ensure(ok, message) { if (!ok) throw new Error(message || t('pl_stale', 'Il progetto è cambiato. Riapri il percorso prima di continuare.')); }
   function identity() {
@@ -557,7 +559,7 @@
   }
   const clock = () => window.performance?.now ? window.performance.now() : Date.now();
   const tokenCount = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-  function readingTransport(a, guard, measurements) {
+  function readingTransport(a, guard, measurements, senzaChiave) {
     const config = clone(a.manifest.config || {}), draft = a.session.getDraft();
     ensure(window.fetchModelAPI && window.MappAIModelliCore && typeof window.salvageTruncatedJSON === 'function',
       t('pl_runtime_missing', 'Il percorso di lettura non è disponibile in questa versione.'));
@@ -571,7 +573,7 @@
       const model = config.aiContext?.model || document.getElementById('model-select')?.value ||
         localStorage.getItem(provider === 'infomaniak' ? 'infomaniak_selected_model' : 'gemini_selected_model') || '';
       const apiKey = window.getProviderKey?.(provider);
-      ensure(typeof apiKey === 'string' && apiKey.trim(), t('rv_retry_key', 'Per riprovare il controllo automatico occorre una chiave AI disponibile.'));
+      ensure(typeof apiKey === 'string' && apiKey.trim(), senzaChiave || t('rv_retry_key', 'Per riprovare il controllo automatico occorre una chiave AI disponibile.'));
       const productId = provider === 'infomaniak' ? String(document.getElementById('infomaniak-product-id')?.value ||
         state().infomaniakProductId || localStorage.getItem('infomaniak_product_id') || '').trim() : '';
       const context = { provider, model, productId, runId: uid('lettura-ai'), vaultPath: a.path,
@@ -865,7 +867,7 @@
         }
         await checkActivities(a, progress, guard); return;
       }
-      const transport = readingTransport(a, guard, progress.measurements);
+      const transport = readingTransport(a, guard, progress.measurements, t('pl_generation_key', 'Per preparare le attività serve una chiave AI: aggiungila nelle impostazioni dell’AI.'));
       let frozen = false;
       try {
         if (window.MappAITune?.congela) {
@@ -1033,12 +1035,13 @@
       margins: { top: v.marginTop, right: v.marginRight, bottom: v.marginBottom, left: v.marginLeft },
       typography: { fontId: v.font, fontSize: v.size, lineHeight: v.line, paragraphGap: v.gap, letterSpacing: v.spacing } });
   }
-  async function choosePrint(a, title, activityIds, materialId) {
+  async function choosePrint(a, title, activityIds, materialId, from) {
     const draft = a.session.getDraft(), P = window.MappAIPercorsoLetturaPrint;
     const section = t('pl_print_settings', 'Impaginazione della verifica');
     const key = 'mappai_lettura_print_presets';
     const docOptions = documentOptions(a, materialId);
-    let saved = [], values = { ...P.defaults(docOptions.fontId || documentFont(a)), includeHelp: docOptions.includeHelp, includeGuide: docOptions.includeGuide }, selected = '', name = '', message = '', acceptedPrint = null;
+    // 0137 (A2): dal pannello «Crea e apri PDF» si parte dai suoi valori e si torna lì con «Usa queste impostazioni».
+    let saved = [], values = from?.values ? { ...from.values } : { ...P.defaults(docOptions.fontId || documentFont(a)), includeHelp: docOptions.includeHelp, includeGuide: docOptions.includeGuide }, selected = '', name = '', message = '', acceptedPrint = null;
     try { saved = P.presets(JSON.parse(localStorage.getItem(key) || '[]')); }
     catch (_) { message = t('pl_print_presets_read_failed', 'Non riesco a leggere i preset di stampa. Puoi comunque esportare.'); }
     function store(list) {
@@ -1047,7 +1050,8 @@
       catch (_) { throw new Error(t('pl_print_preset_failed', 'Il preset non è stato salvato. Le impostazioni restano disponibili.')); }
       saved = clean;
     }
-    const field = (id, tipo, etichetta, extra) => ({ id, tipo, etichetta, valore: values[id], ...(extra || {}) });
+    // 0137 (A2): i numeri si mostrano arrotondati (lo spazio di serie è 15/26 em: «0.5769230769230769» diventa «0.58»).
+    const field = (id, tipo, etichetta, extra) => ({ id, tipo, etichetta, valore: tipo === 'numero' && Number.isFinite(Number(values[id])) ? Math.round(Number(values[id]) * 100) / 100 : values[id], ...(extra || {}) });
     function schema() { return { titolo: section, icona: 'printer', taglia: 'l',
       sezioni: [{ titolo: section, campi: [
         field('mode', 'scelta', t('pl_print_mode', 'Contenuto del PDF'), { opzioni: [
@@ -1078,7 +1082,8 @@
       ] }, { testo: t('pl_print_private_notice', 'Gli aiuti inclusi entrano nella versione fissa. Le guide restano in un PDF separato; la scheda allievo non contiene risposte o soluzioni.') }],
       azioni: [{ id: 'cancel', etichetta: t('mm_annulla', 'Annulla') },
         { id: 'preview', etichetta: t('pl_print_preview', 'Anteprima'), chiude: false },
-        { id: 'export', etichetta: t('pl_print_export', 'Crea la versione'), ruolo: 'primario', chiude: false }],
+        { id: 'export', etichetta: t('pl_pdf_layout_use', 'Usa queste impostazioni'),
+          icona: 'check', ruolo: 'primario', chiude: false }],
       suApertura(box) {
         [['line', '.05'], ['gap', 'any'], ['spacing', '.01']].forEach(([id, step]) => {
           const field = box.querySelector('[data-campo="' + id + '"]'); if (field) field.step = step;
@@ -1122,13 +1127,17 @@
         if (event.azione !== 'preview') return;
         try {
           a.assertCurrent(); const options = printOptions(event.valori, title, draft, 'anteprima', 'anteprima');
-          const html = await P.preparePdf(C.projectPublicContent(draft, activityIds, options), options, window.MappAIFont); a.assertCurrent();
+          const render = materialRow(a, materialId).audience === 'teacher'
+            ? P.prepareGuidePdf(draft, activityIds, options, window.MappAIFont)
+            : P.prepareWorkingPrint(draft, { ...options, activityIds }, window.MappAIFont);
+          const html = await render; a.assertCurrent();
           await window.MappAIModal.open({ titolo: t('pl_print_preview', 'Anteprima'), taglia: 'xl', layout: 'console', piena: true,
             nav: [{ id: 'preview', etichetta: section, attiva: true }], tela: { id: 'lettura-anteprima', forma: 'colonna' }, sezioni: [],
             azioni: [{ id: '__chiudi', etichetta: t('mm_chiudi', 'Chiudi') }],
             suApertura(box) {
               const frame = document.createElement('iframe'); frame.title = t('pl_print_preview', 'Anteprima');
-              frame.className = 'lettura-print-preview'; frame.setAttribute('sandbox', ''); frame.srcdoc = html;
+              frame.className = 'lettura-print-preview'; frame.setAttribute('sandbox', '');
+              frame.srcdoc = window.MappAIDocBar?.vesteAnteprimaHtml?.(html) || html;
               box.querySelector('[data-tela="lettura-anteprima"]').appendChild(frame);
             }
           });
@@ -1229,6 +1238,34 @@
     if (i < 0) records.push(clone(record)); else records[i] = clone(record);
     next.reading.exports = records; await readingManifest(a, next, a.assertCurrent);
   }
+  async function nomeVersione(a, base, format, files, reserved, chiedi, personale) {
+    // Riserva spazio anche al nome del PDF separato della guida.
+    const encoder = new TextEncoder(), N = window.MappAINomePdf;
+    for (let numero = 1; ; numero++) {
+      const automatico = base + ' — Versione ' + numero;
+      let stem = automatico;
+      const suffisso = Array.from(String(personale || '').trim()).slice(0, 120);
+      while (suffisso.length) {
+        const nome = N.componi(automatico, suffisso.join('')).slice(0, -4);
+        if (nome.startsWith(automatico) && encoder.encode(nome + ' — Guida docente.pdf').length <= 255) { stem = nome; break; }
+        suffisso.pop();
+      }
+      let occupato = false;
+      for (const relPath of files(stem)) {
+        if (reserved.has(relPath.toLocaleLowerCase())) { occupato = true; break; }
+        const esiste = await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath }); a.assertCurrent();
+        if (esiste?.ok) { occupato = true; break; }
+        ensure(missingFile(esiste, relPath), t('pl_export_read', 'Non riesco a leggere i file già salvati.'));
+      }
+      if (occupato) continue;
+      if (chiedi && personale === undefined) {
+        personale = await N.scegliParte(stem + '.' + format); a.assertCurrent();
+        if (personale === null) return null;
+        if (personale) { numero--; continue; }
+      }
+      return stem;
+    }
+  }
   async function exportVersion(request) {
     requireEnabled(); const a = active; ensure(a); assertMaterialsApproved(a);
     ensure(typeof request?.title === 'string' && request.title.trim() && Array.isArray(request.activityIds) && request.activityIds.length,
@@ -1236,7 +1273,8 @@
     const title = request.title.trim(), activityIds = request.activityIds.slice();
     const docOptions = documentOptions(a, request.materialId);
     const values = request.format === 'html' ? { ...window.MappAIPercorsoLetturaPrint.defaults(docOptions.fontId || documentFont(a)),
-      includeHelp: docOptions.includeHelp, includeGuide: docOptions.includeGuide } : await choosePrint(a, title, activityIds, request.materialId);
+      includeHelp: docOptions.includeHelp, includeGuide: docOptions.includeGuide } : request.print ?
+      window.MappAIPercorsoLetturaPrint.preferences(request.print, documentFont(a)) : await choosePrint(a, title, activityIds, request.materialId);
     if (!values) return false;
     return operation(async () => {
       requireEnabled(); assertMaterialsApproved(a);
@@ -1250,17 +1288,11 @@
         createdAt: new Date().toISOString(), print }); a.assertCurrent(); assertMaterialsApproved(a);
       const base = window.MappAIPercorsoLetturaMaterials.fileName(title);
       const reserved = new Set((a.manifest.reading.exports || []).flatMap(r => Object.values(r.paths || {})).map(p => p.toLocaleLowerCase()));
-      let number = 1, fileStem, paths;
-      for (;;) {
-        fileStem = base + ' — Versione ' + number++; paths = C.versionPaths(verificaId, versioneId, fileStem);
-        if ([paths.pdf, paths.html, paths.guidePdf].some(p => reserved.has(p.toLocaleLowerCase()))) continue;
-        let occupied = false;
-        for (const relPath of [paths.pdf, paths.html, paths.guidePdf]) {
-          const existing = await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath }); a.assertCurrent();
-          if (existing?.ok) occupied = true; else ensure(missingFile(existing, relPath), t('pl_export_read', 'Non riesco a leggere i file già salvati.'));
-        }
-        if (!occupied) break;
-      }
+      const fileStem = await nomeVersione(a, base, request.format || 'pdf', stem => {
+        const p = C.versionPaths(verificaId, versioneId, stem); return [p.pdf, p.html, p.guidePdf];
+      }, reserved, request.chiediNome, request.nomePersonale);
+      if (fileStem === null) return false;
+      const paths = C.versionPaths(verificaId, versioneId, fileStem);
       const record = { verificaId, versioneId, title, status: 'preparing', fingerprint: packet.assigned.fingerprint,
         paths, fileStem, snapshot: packet.guide, format: request.format === 'html' ? 'html' : 'pdf' };
       // Il registro privato conserva la copia fissa anche se il primo writer della guida fallisce.
@@ -1524,8 +1556,113 @@
         (row.audience === 'teacher' ? t('pl_documents_guide', 'Guida docente') : t('pl_documents_student', 'Scheda allievo')) + ' · ' + row.activityIds.length,
       formato: row.audience === 'source' && a.manifest.reading.originalPath ? a.manifest.reading.originalPath.split('.').pop().toUpperCase() : 'HTML',
       modificabile: enabled() && row.audience !== 'source', clonabile: enabled() && row.audience !== 'source',
-      eliminabile: enabled() && row.audience !== 'source', archivio: true, data: ''
+      eliminabile: enabled() && row.audience !== 'source', archivio: true, data: '',
+      ...(ui2() ? { nome: window.MappAIPercorsoLetturaMaterials.nomeBreve(row.title, prefissiNome(a)) } : {})
     }));
+  }
+  // 0137 (A1): i nomi in ELABORA senza il titolo del progetto davanti (interno o della cartella).
+  function prefissiNome(a) {
+    const d = a.session.getDraft();
+    return [d.title, d.title.replace(/\.(pdf|docx|txt)$/i, ''), String(a.path || '').split(/[\\/]/).pop()];
+  }
+  // 0137 (A1): i gruppi di ELABORA a interruttore acceso. Stati e file arrivano in modo asincrono:
+  // il primo disegno mostra «…», all'arrivo `onReady` ridisegna una volta sola.
+  let tabelle = null;
+  async function infoConsegnate(a) {
+    const out = {};
+    for (const r of a.manifest.reading.exports || []) {
+      const x = out[r.versioneId] = {};
+      try {
+        const pub = await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath: r.paths?.public });
+        if (pub?.ok && typeof pub.base64 === 'string') {
+          const j = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(pub.base64), c => c.charCodeAt(0))));
+          x.createdAt = j.createdAt; x.attivita = j.content?.activities?.length;
+        }
+      } catch (_) { /* senza data la riga c'è lo stesso */ }
+      if (r.paths?.pdf) x.pdf = !!(await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath: r.paths.pdf }))?.ok;
+    }
+    a.assertCurrent(); return out;
+  }
+  function elaboraTabelle(onReady) {
+    if (!ui2()) return null;
+    const a = active; if (!a) return null;
+    try { a.assertCurrent(); } catch (_) { return null; }
+    const d = a.session.getDraft(), reading = a.manifest.reading;
+    const chiave = JSON.stringify([d.activities.map(x => [x.id, x.revision]), reading.confirmations || {}, reading.exports || [],
+      reading.documents || {}, a.manifest.review?.final?.stage || '']);
+    if (!tabelle || tabelle.a !== a || tabelle.chiave !== chiave) {
+      const corrente = tabelle = { a, chiave, stati: null, info: null };
+      Promise.all([materialStates(a), infoConsegnate(a)]).then(([stati, info]) => {
+        if (tabelle !== corrente) return;
+        corrente.stati = stati; corrente.info = info; if (typeof onReady === 'function') onReady();
+      }, () => {});
+    }
+    return gruppiElabora(a, tabelle);
+  }
+  function gruppiElabora(a, cache) {
+    const M = window.MappAIPercorsoLetturaMaterials, rows = elaboraMaterials(), prefissi = prefissiNome(a);
+    const az = (id, icona, etichetta, solo = true) => ({ id, icona, etichetta, ruolo: 'quieto', soloIcona: solo });
+    // «Continua» e «Riprendi» completano un lavoro a metà: vestono come il chip «Completa validazione» di ELABORA (`_conChip`),
+    // testo senza icona, ruolo secondario; la colonna si misura come lì (Space Mono 12px ≈ 7,2px a carattere, + 54)
+    const chip = (id, etichetta) => ({ id, etichetta, ruolo: 'secondario' }), chipCol = et => Math.ceil(et.length * 7.2) + 54;
+    const nomeCol = { etichetta: t('lt_col_nome', 'Nome') }, azCol = k => ({ etichetta: t('mm_azioni', 'Azioni'), ordinabile: false,
+      larghezza: 'calc(' + k + ' * var(--mm-ctl-h) + ' + (k - 1) + ' * var(--mm-btn-gap))' });
+    const gemelle = new Set(rows.map(r => M.guidaGemella(rows, r)?.id).filter(Boolean));
+    const gruppi = [];
+    for (const m of rows) {
+      if (gemelle.has(m.id)) continue;
+      let g = gruppi.find(x => x.titolo === m.tipo);
+      if (!g) {
+        g = { id: 'g:lettura-' + (m.audience === 'source' ? 'source' : m.format), titolo: m.tipo, righe: [],
+          colonne: m.audience === 'source' ? [nomeCol] : [nomeCol, { etichetta: t('pl_col_activities', 'Attività'), larghezza: '12ch' },
+            { etichetta: t('pl_col_reread', 'Rilette'), larghezza: '12ch' }, azCol(4)] };
+        gruppi.push(g);
+      }
+      if (m.audience === 'source') {
+        const originale = String(a.manifest.reading.originalPath || '').split('/').pop();
+        g.righe.push({ id: 'm:' + m.id, chiude: false, celle: [originale || m.nome] }); continue;
+      }
+      const n = m.activityIds.length, k = cache.stati ? m.activityIds.filter(id => cache.stati[id]?.current).length : null;
+      const azioni = [];
+      if (m.modificabile) azioni.push(az('modifica:' + m.id, 'pencil', t('ec_modifica', 'Modifica')));
+      if (m.clonabile) azioni.push(az('clona:' + m.id, 'copy', t('ec_clona_t', 'Fai una copia')));
+      if (m.eliminabile) azioni.push(az('del:' + m.id, 'trash-2', t('lt_sm_delete', 'Elimina')));
+      g.righe.push({ id: 'm:' + m.id, chiude: false, celle: [m.nome, String(n),
+        k === null ? '…' : t('pl_reread_count', '{k} di {n}').replace('{k}', k).replace('{n}', n), { azioni }] });
+    }
+    if (!a.session.getDraft().activities.length) gruppi.push({ id: 'g:lettura-da-fare', titolo: t('pl_todo', 'Da completare'),
+      colonne: [nomeCol, { ...azCol(1), larghezza: chipCol(t('pl_todo_continue', 'Continua')) + 'px' }], righe: [{ id: 'm:lettura-fonte', chiude: false, celle: [t('pl_todo_source', 'Controlla il testo e genera le attività'),
+        { azioni: [chip('continua:lettura-fonte', t('pl_todo_continue', 'Continua'))] }] }] });
+    const righe = M.consegnate(a.manifest.reading.exports, cache.info || {}, prefissi, t);
+    if (righe.length) gruppi.push({ id: 'g:lettura-consegnate', titolo: t('pl_delivered', 'Verifiche consegnate'),
+      colonne: [nomeCol, { etichetta: t('pl_col_date', 'Data'), larghezza: '14ch' }, { etichetta: t('pl_col_activities', 'Attività'), larghezza: '12ch' }, azCol(3)],
+      righe: righe.map(r => {
+        const id = 'lettura-ver:' + r.versioneId, guasta = r.stato !== 'ok';
+        const nota = r.stato === 'manca-pdf' ? ' · ' + t('pl_delivered_no_pdf', 'PDF non trovato') :
+          r.stato === 'da-completare' ? ' · ' + t('pl_version_pending', 'da completare') : '';
+        const azioni = guasta ? (enabled() ? [chip('riprendi:' + id, t('pl_delivered_resume', 'Riprendi'))] : []) :
+          [az('apri-pdf:' + id, 'file-text', t('pl_delivered_open_pdf', 'Apri il PDF')),
+            ...(r.guida ? [az('apri-guida:' + id, 'notebook-pen', t('pl_delivered_open_guide', 'Apri la guida del docente'))] : []),
+            az('cartella:' + id, 'folder-open', window.tApriCartella ? window.tApriCartella() : t('pl_open_folder', 'Apri la cartella'))];
+        return { id: 'm:' + id, chiude: false, celle: [r.nome + nota, r.data, r.attivita === null ? '' : String(r.attivita), { azioni }] };
+      }) });
+    return gruppi;
+  }
+  // 0137 (A1): apre il PDF, la guida o la cartella di una versione consegnata.
+  async function openDelivered(versioneId, kind) {
+    const a = active; ensure(a); a.assertCurrent();
+    const r = (a.manifest.reading.exports || []).find(x => x.versioneId === versioneId);
+    ensure(r, t('pl_delivered_missing', 'Il PDF non è stato trovato.'));
+    if (kind === 'cartella') {
+      const rel = r.paths?.pdf || r.paths?.public || '', dir = rel.split('/').slice(0, -1).join('/');
+      const res = await window.electronAPI.pipelineOpenFolder({ folderPath: a.path + (dir ? '/' + dir : '') });
+      ensure(res?.ok, t('pl_delivered_missing', 'Il PDF non è stato trovato.')); return true;
+    }
+    const relPath = kind === 'guida' ? r.paths?.guidePdf : r.paths?.pdf;
+    ensure(relPath, t('pl_delivered_missing', 'Il PDF non è stato trovato.'));
+    const res = await window.electronAPI.pipelineOpenFile({ vaultPath: a.path, relPath });
+    if (!res?.ok) tabelle = null;
+    ensure(res?.ok, t('pl_delivered_missing', 'Il PDF non è stato trovato.')); return true;
   }
   function materialRow(a, id) {
     const draft = a.session.getDraft();
@@ -1536,7 +1673,7 @@
     ensure(row, t('pl_document_missing', 'Il materiale non è più disponibile.')); return row;
   }
   function documentFont(a) {
-    return a.manifest.reading.documentFont || window.MappAIFont?.attivo?.() || 'space-mono';
+    return a.manifest.reading.documentFont || window.MappAIFont?.attivo?.() || window.MappAIFontCore?.DEFAULT;
   }
   async function cloneElaboraMaterial(id, title) {
     requireEnabled(); const a = active; ensure(a);
@@ -1558,17 +1695,22 @@
   async function deleteElaboraMaterial(id) {
     requireEnabled(); const a = active; ensure(a);
     return operation(async () => {
-      a.assertCurrent(); const row = materialRow(a, id); ensure(row.key && row.audience !== 'source');
+      a.assertCurrent(); const first = materialRow(a, id); ensure(first.key && first.audience !== 'source');
+      // 0137 (A1): con l'elenco nuovo la guida sta dentro la scheda, quindi se ne va con lei.
+      const twin = ui2() ? window.MappAIPercorsoLetturaMaterials.guidaGemella(
+        window.MappAIPercorsoLetturaMaterials.list(a.session.getDraft(), a.manifest.reading, t), first) : null;
       const next = clone(a.manifest);
-      next.reading.documents = { ...next.reading.documents, [row.key]: { ...next.reading.documents?.[row.key], audience: row.audience, format: row.format, activityIds: row.activityIds, hidden: true } };
-      // Solo il derivato di lavoro è eliminabile: canonico, riferimenti e versioni fisse restano nel progetto.
-      const stored = await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath: row.relPath }); a.assertCurrent();
-      const preview = next.reading.documents[row.key].preview;
-      if (stored?.ok && preview?.path === row.relPath && await bytesFingerprint(stored.base64) === preview.sha256) {
-        a.assertCurrent();
-        const removed = await window.electronAPI.deleteVaultFile({ vaultPath: a.path, relPath: row.relPath }); a.assertCurrent();
-        ensure(removed?.ok, t('lt_file_del_ko', 'Non è stato possibile eliminare il file'));
-      } else ensure(stored?.ok || missingFile(stored, row.relPath), t('pl_read_failed', 'Il testo salvato non è leggibile.'));
+      for (const row of twin ? [first, twin] : [first]) {
+        next.reading.documents = { ...next.reading.documents, [row.key]: { ...next.reading.documents?.[row.key], audience: row.audience, format: row.format, activityIds: row.activityIds, hidden: true } };
+        // Solo il derivato di lavoro è eliminabile: canonico, riferimenti e versioni fisse restano nel progetto.
+        const stored = await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath: row.relPath }); a.assertCurrent();
+        const preview = next.reading.documents[row.key].preview;
+        if (stored?.ok && preview?.path === row.relPath && await bytesFingerprint(stored.base64) === preview.sha256) {
+          a.assertCurrent();
+          const removed = await window.electronAPI.deleteVaultFile({ vaultPath: a.path, relPath: row.relPath }); a.assertCurrent();
+          ensure(removed?.ok, t('lt_file_del_ko', 'Non è stato possibile eliminare il file'));
+        } else ensure(stored?.ok || missingFile(stored, row.relPath), t('pl_read_failed', 'Il testo salvato non è leggibile.'));
+      }
       await readingManifest(a, next, a.assertCurrent); return true;
     });
   }
@@ -1583,7 +1725,7 @@
     ensure(typeof value.title === 'string' && value.title.trim() && (value.fontId === '' || window.MappAIFontCore?.valido(value.fontId)) &&
       typeof value.includeHelp === 'boolean' && typeof value.includeGuide === 'boolean');
     return operation(async () => {
-      ensure(await window.MappAIFont.precaricaIncorporabile(value.fontId || window.MappAIFont.attivo?.() || 'space-mono'), t('pl_write_failed', 'Il testo non è stato salvato.')); a.assertCurrent();
+      ensure(await window.MappAIFont.precaricaIncorporabile(value.fontId || documentFont(a)), t('pl_write_failed', 'Il testo non è stato salvato.')); a.assertCurrent();
       const next = clone(a.manifest), row = id ? materialRow(a, id) : null;
       if (row?.key) {
         next.reading.documents = next.reading.documents || {};
@@ -1695,7 +1837,9 @@
       async onSave(value) { a.assertCurrent(); await saveElaboraOptions(value, materialId); a.assertCurrent(); options?.onChanged?.(); },
       onExit() { a.assertCurrent(); options?.onExit?.(); },
       async onReview() { a.assertCurrent(); const result = await materialsActions(a, options?.onChanged).onReview(); a.assertCurrent(); editor.refresh(result); },
-      onExport(format) { a.assertCurrent(); return createElaboraVersion({ format, materialId }); },
+      onExport(format, destinazionePdf, values, draft, nomePersonale) {
+        a.assertCurrent(); return createElaboraVersion({ format, materialId, destinazionePdf, values, draft, nomePersonale });
+      },
       async onPrint(value) {
         a.assertCurrent(); const draft = window.MappAIPercorsoLetturaMaterials.subset(a.session.getDraft(), materialRow(a, materialId)), P = window.MappAIPercorsoLetturaPrint;
         const print = { ...value, language: draft.language, typography: { fontId: value.fontId || documentFont(a) } };
@@ -1717,20 +1861,61 @@
       async save() { a.assertCurrent(); return toolbar.save(); },
       destroy() { toolbar.destroy(); editor.destroy(); frame.remove(); editorOpen = false; } };
   }
+  async function scaricaLettura(a, material, request) {
+    a.assertCurrent(); assertMaterialsApproved(a);
+    const draft = request.draft || a.session.getDraft(), ids = request.activityIds || material.activityIds;
+    const M = window.MappAIPercorsoLetturaMaterials, P = window.MappAIPercorsoLetturaPrint;
+    const print = printOptions(request.print, request.title, draft, uid('verifica'), uid('versione'));
+    const nome = M.fileName(request.title), jobs = [];
+    if (material.audience !== 'teacher') {
+      const receipts = Object.values(a.manifest.reading.confirmations || {});
+      const content = request.draft ? C.projectPublicContent(draft, ids, print) :
+        (await C.freezeVersion(draft, ids, receipts, { title: request.title, verificaId: print.verificaId,
+          versioneId: print.versioneId, createdAt: new Date().toISOString(), print })).assigned.content;
+      jobs.push([nome + '.pdf', () => P.preparePdf(content, print, window.MappAIFont)]);
+    }
+    if (material.audience === 'teacher' || print.includeGuide) {
+      const file = material.audience === 'teacher' ? nome + '.pdf' : nome + ' — Guida docente.pdf';
+      jobs.push([file, () => P.prepareGuidePdf(draft, ids, print, window.MappAIFont)]);
+    }
+    const files = [];
+    for (const [file, render] of jobs) {
+      a.assertCurrent();
+      const html = await render(); a.assertCurrent();
+      const pdf = await window.electronAPI.htmlToPdf({ html, options: { landscape: false } }); a.assertCurrent();
+      ensure(pdf?.ok && window.MappAIPipelineCore.validatePdfB64(pdf.base64)?.ok, t('de_pdf_ko', 'Impossibile creare il PDF.'));
+      files.push([file, pdf.base64]);
+    }
+    for (const [file, bytes] of files) { a.assertCurrent(); await window.MappAINomePdf.scarica(file, bytes); }
+    return true;
+  }
   async function createElaboraVersion(options) {
     requireEnabled(); const a = active; ensure(a); assertMaterialsApproved(a);
     const format = options?.format; ensure(format === 'pdf' || format === 'html');
     const material = materialRow(a, options?.materialId);
+    const doc = documentOptions(a, options.materialId), P = window.MappAIPercorsoLetturaPrint;
+    const meta = options.values || doc;
+    const currentPrint = { ...P.defaults(meta.fontId || documentFont(a)), includeHelp: meta.includeHelp, includeGuide: meta.includeGuide };
+    if (format === 'pdf' && options.destinazionePdf === 'scarica') {
+      return scaricaLettura(a, material, { title: meta.title, print: currentPrint, draft: options.draft });
+    }
+    if (format === 'pdf' && options.destinazionePdf === 'salva' && material.audience !== 'teacher') {
+      return exportVersion({ title: meta.title, format, activityIds: material.activityIds, materialId: options.materialId, print: currentPrint,
+        chiediNome: true, nomePersonale: options.nomePersonale });
+    }
     if (material.audience === 'teacher') {
       // Una guida è un documento privato: non passa dal workbook dell'allievo.
-      const doc = documentOptions(a, options.materialId), P = window.MappAIPercorsoLetturaPrint;
-      const values = format === 'pdf' ? await choosePrint(a, doc.title, material.activityIds, options.materialId) :
-        { ...P.defaults(doc.fontId || documentFont(a)), includeHelp: doc.includeHelp };
+      const values = format === 'pdf' && !options.destinazionePdf ? await choosePrint(a, doc.title, material.activityIds, options.materialId) : currentPrint;
       if (!values) return false;
       return operation(async () => {
         a.assertCurrent(); assertMaterialsApproved(a);
-        const draft = a.session.getDraft(), snapshot = clone(draft);
-        const print = printOptions(values, doc.title, snapshot, uid('guida'), uid('versione'));
+        const snapshot = clone(options.draft || a.session.getDraft());
+        const print = printOptions(values, meta.title, snapshot, uid('guida'), uid('versione'));
+        const stem = window.MappAIPercorsoLetturaMaterials.fileName(meta.title);
+        const percorso = name => 'Documenti/' + name + '.' + format;
+        const name = await nomeVersione(a, stem, format, s => [percorso(s)], new Set(), format === 'pdf', options.nomePersonale);
+        if (name === null) return false;
+        const relPath = percorso(name);
         const html = format === 'pdf' ? await P.prepareGuidePdf(snapshot, material.activityIds, print, window.MappAIFont) :
           await P.prepareWorkingGuide(snapshot, material.activityIds, print, window.MappAIFont);
         a.assertCurrent();
@@ -1740,14 +1925,6 @@
           ensure(pdf?.ok && window.MappAIPipelineCore.validatePdfB64(pdf.base64)?.ok, t('pl_pdf_failed', 'Il PDF non è stato prodotto.'));
           output = { base64: pdf.base64 };
         }
-        const stem = window.MappAIPercorsoLetturaMaterials.fileName(doc.title);
-        let relPath, number = 1;
-        for (;;) {
-          relPath = 'Documenti/' + stem + ' — Versione ' + number++ + '.' + format;
-          const existing = await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath }); a.assertCurrent();
-          if (existing?.ok) continue;
-          ensure(missingFile(existing, relPath), t('pl_export_read', 'Non riesco a leggere i file già salvati.')); break;
-        }
         await saveFixed(a, relPath, output); a.assertCurrent();
         if (window.electronAPI.pipelineOpenFile) {
           const opened = await window.electronAPI.pipelineOpenFile({ vaultPath: a.path, relPath }); a.assertCurrent();
@@ -1756,10 +1933,11 @@
         return { ok: true, paths: { guide: relPath } };
       });
     }
+    if (format === 'pdf' && ui2()) return openPdfPanel(a, options?.materialId);
     const E = window.MappAIPercorsoLetturaEditor, states = await materialStates(a); a.assertCurrent();
     const labels = E.materialsLabels(); labels.title = labels.selection;
     labels.export = format === 'html' ? t('pl_create_html', 'Crea HTML') : t('de_pdf', 'Crea PDF');
-    let editor, result = null;
+    let editor, result = null, destinazionePdf;
     try {
       await window.MappAIModal.open({ titolo: labels.selection, icona: 'files', taglia: 'xl',
         layout: 'console', piena: true, tela: { id: 'lettura-verifica', forma: 'colonna' }, sezioni: [],
@@ -1767,10 +1945,10 @@
         sporco: () => !!editor?.isBusy(),
         azioni: [{ id: '__chiudi', etichetta: t('mm_chiudi', 'Chiudi') },
           { id: 'versions', etichetta: t('pl_versions', 'Versioni della verifica'), chiude: false },
-          { id: 'create', etichetta: labels.export, ruolo: 'primario', chiude: false }],
+          { id: 'create', etichetta: labels.export, menuPdf: format === 'pdf', ruolo: 'primario', chiude: false }],
         suAzione(event) {
           if (event.azione === 'versions') return openVersions(a);
-          if (event.azione === 'create') return editor?.exportSelection();
+          if (event.azione === 'create') { destinazionePdf = event.destinazionePdf; return editor?.exportSelection(); }
         },
         suApertura(box) {
           box.classList?.add('lettura-materials-console');
@@ -1784,12 +1962,102 @@
             draft: versionDraft, states, labels, mode: 'compose', externalExport: true, ...materialsActions(a),
             initialSelection: selectedMaterial.activityIds.filter(id => states[id]?.current),
             async onExport(request) {
-              a.assertCurrent(); result = await exportVersion({ ...request, format, materialId: options?.materialId }); return result;
+              a.assertCurrent();
+              if (destinazionePdf === 'scarica') return scaricaLettura(a, material, { ...request, print: currentPrint });
+              result = await exportVersion({ ...request, format, materialId: options?.materialId, chiediNome: format === 'pdf' }); return result;
             }
           });
         }
       });
     } finally { editor?.destroy(); }
+    return result;
+  }
+  // 0137 (A2): il pannello unico «Crea e apri PDF» — sostituisce compositore, impaginazione e versioni.
+  async function openPdfPanel(a, materialId) {
+    const E = window.MappAIPercorsoLetturaEditor, M = window.MappAIPercorsoLetturaMaterials, P = window.MappAIPercorsoLetturaPrint, F = window.MappAIFontCore;
+    const material = materialRow(a, materialId), doc = documentOptions(a, materialId), states = await materialStates(a); a.assertCurrent();
+    // il G2 si rilegge a ogni calcolo: una correzione salvata dal pannello lo riapre (saveActivity), e il pannello deve saperlo
+    const approvato = () => { try { assertMaterialsApproved(a); return true; } catch (_) { return false; } };
+    const labels = E.pdfPanelLabels();
+    const serie = { ...P.defaults(doc.fontId || documentFont(a)), includeHelp: doc.includeHelp, includeGuide: doc.includeGuide };
+    const calcola = (scelti, stati) => M.pannelloPdf(M.subset(a.session.getDraft(), materialRow(a, materialId)).sequence
+      .filter(b => b.kind === 'activity').map(b => b.activityId), scelti, stati, approvato(), t);
+    const progetto = String(a.path).split(/[\\/]/).pop() || a.session.getDraft().title, nome = M.nomeBreve(material.title, prefissiNome(a));
+    const titolo = nome;   // A3: il pannello è l'editor della scheda, non più solo «Crea e apri PDF»
+    let panel, result = null;
+    window.MappAIDocEditor?.assicuraStili?.();
+    try {
+      // 0137 (A2, decisione 7): la veste degli editor — niente colonna di sinistra e niente piede; «Esci» e «Crea e apri PDF»
+      // stanno nella barra del pannello. Il bottone di chiusura della testata resta la sola uscita del motore.
+      await window.MappAIModal.open({ titolo, icona: 'file-down', taglia: 'xl', layout: 'console', piena: true,
+        tela: { id: 'lettura-pdf' }, sezioni: [], nav: [], azioni: [], sporco: () => !!panel?.isBusy() || !!panel?.hasUnsaved(),
+        suApertura(box) {
+          box.classList?.add('lettura-materials-console', 'lettura-pdf-console');
+          window.MappAIConsoleBento?.montaPercorso(box, { livelli: [
+            { et: t('ui_landing_elabora', 'Elabora') }, { et: progetto }, { et: nome, qui: true }] });
+          const chiudi = () => box.querySelector('[data-azione="__chiudi"]')?.click();
+          panel = E.mountPdfPanel(box.querySelector('[data-tela="lettura-pdf"]'), {
+            draft: M.subset(a.session.getDraft(), material), states, values: { ...serie }, serie, labels, calcola, passo: M.passoStampa,
+            title: nome, sub: progetto + ' · ' + labels.sub, initialSelection: material.activityIds,
+            fonts: F ? F.elenco().map(f => ({ id: f.id, etichetta: f.etichetta, stack: F.stackDi(f.id) })) : [],
+            async onConfirm(id) { a.assertCurrent(); return confirmActivity(id); },
+            // A3: la correzione dentro la cornice si salva come nell'editor di sempre (riletta svuotata, G2 riaperto)
+            async onSave(item) {
+              requireEnabled(); a.assertCurrent(); const saved = await saveActivity(item); a.assertCurrent();
+              return { draft: M.subset(saved.draft, materialRow(a, materialId)), states: saved.states };
+            },
+            async onMove(id, direction) {
+              return operation(async () => {
+                requireEnabled(); a.assertCurrent(); const now = a.session.getDraft();
+                const index = now.sequence.findIndex(b => b.kind === 'activity' && b.activityId === id);
+                await a.session.save(M.move(now, index, direction, materialRow(a, materialId).activityIds)); a.assertCurrent();
+                return { draft: M.subset(a.session.getDraft(), materialRow(a, materialId)), states: await materialStates(a) };
+              });
+            },
+            // la stampa (icona in barra): la copia di lavoro delle domande scelte, nessuna versione (come «Stampa» dell'editor di prima)
+            async onPrint(request) {
+              a.assertCurrent(); ensure(request.activityIds.length, t('pl_pdf_none', 'Scegli almeno una domanda.'));
+              const P = window.MappAIPercorsoLetturaPrint, draft = M.subset(a.session.getDraft(), { ...materialRow(a, materialId), activityIds: request.activityIds });
+              const v = P.preferences(request.print, documentFont(a));
+              const html = await P.prepareWorkingPrint(draft, { title: doc.title, language: draft.language, mode: v.mode, includeHelp: v.includeHelp, includeGuide: v.includeGuide,
+                margins: { top: v.marginTop, right: v.marginRight, bottom: v.marginBottom, left: v.marginLeft },
+                typography: { fontId: v.font, fontSize: v.size, lineHeight: v.line, paragraphGap: v.gap, letterSpacing: v.spacing } }, window.MappAIFont);
+              a.assertCurrent(); ensure(window.MappAIStudyExport?.openPrintable);
+              return window.MappAIStudyExport.openPrintable(html, { autoPrint: true });
+            },
+            // «HTML» nella barra: la versione fissa HTML di sempre, con le domande scelte (stesse regole del PDF)
+            async onHtml(request) {
+              a.assertCurrent();
+              const done = await exportVersion({ title: doc.title, activityIds: request.activityIds, format: 'html', materialId });
+              ensure(done?.ok, t('pl_materials_failed', 'Operazione non riuscita. Le scelte sono conservate.')); a.assertCurrent();
+              if (window.electronAPI.pipelineOpenFile && done.paths?.html) {
+                const opened = await window.electronAPI.pipelineOpenFile({ vaultPath: a.path, relPath: done.paths.html }); a.assertCurrent();
+                ensure(opened?.ok, t('ec_apri_ko', 'Non riesco ad aprire questo documento.'));
+              }
+              result = done;
+            },
+            async onLayout(current) { a.assertCurrent(); return choosePrint(a, doc.title, material.activityIds, materialId, { values: current }); },
+            async onReview() {
+              a.assertCurrent(); const r = await materialsActions(a).onReview(); a.assertCurrent();
+              return { draft: M.subset(r.draft, materialRow(a, materialId)), states: r.states };
+            },
+            async onCreate(request) {
+              a.assertCurrent();
+              const done = await exportVersion({ title: doc.title, activityIds: request.activityIds, format: 'pdf', materialId, print: request.print, chiediNome: true });
+              if (done === false) return false;
+              ensure(done?.ok, t('pl_pdf_failed', 'Il PDF non è stato prodotto.'));
+              result = done;
+              if (window.electronAPI.pipelineOpenFile) {
+                const opened = await window.electronAPI.pipelineOpenFile({ vaultPath: a.path, relPath: done.paths.pdf }); a.assertCurrent();
+                ensure(opened?.ok, t('ec_apri_ko', 'Non riesco ad aprire questo documento.'));
+              }
+            },
+            onDownload(request) { return scaricaLettura(a, material, { ...request, title: doc.title }); },
+            onExit: chiudi
+          });
+        }
+      });
+    } finally { panel?.destroy(); }
     return result;
   }
   async function openMaterials(a) {
@@ -1827,78 +2095,117 @@
       a.assertCurrent(); return openCurrent();
     }
   }
+  async function apriOriginale(a) {
+    a.assertCurrent(); const relPath = a.manifest.reading.originalPath;
+    ensure(/^Fonti\/[^/]+\.(pdf|docx)$/i.test(relPath));
+    const opened = await window.electronAPI.pipelineOpenFile({ vaultPath: a.path, relPath });
+    ensure(opened?.ok, t('pl_read_failed', 'Il testo salvato non è leggibile.'));
+  }
+  async function disegnaPdf(a, relPath, host, opz) {
+    ensure(window.pdfjsLib?.getDocument, t('pl_read_failed', 'Il testo salvato non è leggibile.'));
+    const letto = await window.electronAPI.readVaultFile({ vaultPath: a.path, relPath }); a.assertCurrent();
+    ensure(letto?.ok && letto.base64, t('pl_read_failed', 'Il testo salvato non è leggibile.'));
+    const bin = atob(letto.base64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    // lo zoom (gate del 1/11) ridisegna le pagine alla grandezza nuova: nitide, e più larghe della colonna si scorrono
+    const zoom = Number(opz?.zoom) > 0 ? Number(opz.zoom) : 1;
+    const cs = window.getComputedStyle ? window.getComputedStyle(host) : null;   // la larghezza utile, senza i margini interni dell'area
+    const utile = (host.clientWidth || 600) - (cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0);
+    const pdf = await apriPdf(bytes), larga = Math.max(280, utile) * zoom, dpr = window.devicePixelRatio || 1;
+    try {
+      host.textContent = '';   // via «Apertura dell'originale…»: arrivano le pagine
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n), scala = larga / page.getViewport({ scale: 1 }).width, vp = page.getViewport({ scale: scala * dpr });
+        const fig = document.createElement('figure'), cap = document.createElement('figcaption'), canvas = document.createElement('canvas');
+        fig.className = 'lettura-source-pagina'; cap.textContent = t('pl_source_page', 'Pagina') + ' ' + n;
+        canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height); canvas.style.width = Math.round(larga) + 'px';
+        fig.append(cap, canvas); host.append(fig);
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      }
+    } finally { try { pdf.destroy(); } catch (_) { /* già chiuso */ } }   // i disegni restano sulle tele
+  }
+  function originaleDi(a) {
+    const prov = a.session.getDraft().source.provenance, rel = a.manifest.reading.originalPath || '';
+    const apri = rel ? () => apriOriginale(a) : null;
+    if (prov.kind === 'pdf' && /\.pdf$/i.test(rel)) return { nome: prov.name, apri, disegna: (host, opz) => disegnaPdf(a, rel, host, opz) };
+    return { nome: prov.name, apri, testo: typeof prov.originalText === 'string' ? prov.originalText : '' };
+  }
   async function openCurrent(options) {
     options = options || {};
     let a = active;
     if (!a || a.path !== state()?.activeVaultPath) {
       ensure(isActive() && state()?.activeVaultPath);
       const loaded = await window.electronAPI.loadVault(state().activeVaultPath);
-      ensure(loaded?.success); return openVault({ folderPath: state().activeVaultPath, data: loaded.data });
+      ensure(loaded?.success); return openVault({ folderPath: state().activeVaultPath, data: loaded.data }, options);
     }
     a.assertCurrent(); if (editorOpen) return;
     if (a.session.getDraft().activities.length) {
       if (window.MappAIElaboraConsole?.open) return window.MappAIElaboraConsole.open();
       return openMaterials(a);
     }
+    // 0137 (A1): chi entra in ELABORA vede l'elenco; la fonte si apre dalla riga «Da completare».
+    if (options.daElabora && ui2() && window.MappAIElaboraConsole?.open) return window.MappAIElaboraConsole.open();
     const E = window.MappAIPercorsoLetturaEditor; ensure(E?.mountSource && window.MappAIModal);
-    editorOpen = true; let editor, wantsReview = false, wantsGeneration = false, wantsConfigure = false;
+    editorOpen = true; let editor, wantsReview = false, wantsGeneration = false, wantsConfigure = false, wantsElabora = false;
     if (document.documentElement) document.documentElement.dataset.manSezionePendente = 'elabora';
-    const sourceApproved = window.MappAIReviewCore.gate(a.manifest.review, a.session.sourceDb(), a.manifest.review.sources).allowed;
+    const approvato = () => window.MappAIReviewCore.gate(a.manifest.review, a.session.sourceDb(), a.manifest.review.sources).allowed;
+    const sourceApproved = approvato(), docMode = ui2();   // 0137 (B2): il documento continuo, a interruttore acceso
+    const chiudi = box => box.querySelector('[data-azione="__chiudi"]')?.click();
+    async function configura(box) {
+      requireEnabled(); a.assertCurrent();
+      ensure(await C.draftFingerprint(editor.getDraft()) === await C.draftFingerprint(a.session.getDraft()),
+        t('pl_save_text_first', 'Salva le modifiche al testo prima di cambiare le attività richieste.'));
+      a.assertCurrent(); wantsConfigure = true; wantsElabora = false; chiudi(box);
+    }
+    async function genera(box) {
+      requireEnabled(); assertSourceApproved(a);
+      ensure(await C.draftFingerprint(editor.getDraft()) === await C.draftFingerprint(a.session.getDraft()),
+        t('pl_review_first', 'Conferma il testo in G1 prima di preparare le attività.'));
+      a.assertCurrent(); wantsGeneration = true; wantsElabora = false; chiudi(box);
+    }
     try {
       await window.MappAIModal.open({ titolo: a.session.getDraft().title, icona: 'book-open',
-        taglia: 'xl', layout: 'console', piena: true, tela: { id: 'lettura-fonte', forma: 'colonna' },
-        sezioni: a.generationError ? [{ testo: a.generationError }] : [],
-        nav: [{ id: 'fonte', etichetta: t('pl_source_choice', 'Fonte'), icona: 'book-open', attiva: true }],
+        taglia: 'xl', layout: 'console', piena: true, tela: docMode ? { id: 'lettura-fonte' } : { id: 'lettura-fonte', forma: 'colonna' },
+        sezioni: !docMode && a.generationError ? [{ testo: a.generationError }] : [],
+        nav: docMode ? [] : [{ id: 'fonte', etichetta: t('pl_source_choice', 'Fonte'), icona: 'book-open', attiva: true }],
         sporco() {
           if (!editor) return false;
           try { const d = editor.getDraft(), saved = a.session.getDraft();
             return JSON.stringify([d.source.paragraphs, d.sequence]) !== JSON.stringify([saved.source.paragraphs, saved.sequence]);
           } catch (_) { return true; }
         },
-        azioni: [{ id: '__chiudi', etichetta: t('mm_chiudi', 'Chiudi') },
+        azioni: docMode ? [] : [{ id: '__chiudi', etichetta: t('mm_chiudi', 'Chiudi') },
           ...(enabled() ? [{ id: 'configure', etichetta: t('pl_configure', 'Modifica le attività da preparare'), chiude: false }] : []),
           ...(a.manifest.reading.originalPath ? [{ id: 'original', etichetta: t('pl_open_original', 'Apri il file originale'), chiude: false }] : []), ...(sourceApproved && enabled() ? [
           { id: 'generate', etichetta: t('pl_generate', 'Genera le attività'), ruolo: 'primario', chiude: false }] : [])],
         async suAzione(event, box) {
-          if (event.azione === 'original') {
-            try { a.assertCurrent(); const relPath = a.manifest.reading.originalPath;
-              ensure(/^Fonti\/[^/]+\.(pdf|docx)$/i.test(relPath));
-              const opened = await window.electronAPI.pipelineOpenFile({ vaultPath: a.path, relPath });
-              ensure(opened?.ok, t('pl_read_failed', 'Il testo salvato non è leggibile.'));
-            } catch (error) { window.showToast?.(error.message, 'error'); }
-            return;
-          }
-          if (event.azione === 'configure') {
-            try {
-              requireEnabled(); a.assertCurrent();
-              ensure(await C.draftFingerprint(editor.getDraft()) === await C.draftFingerprint(a.session.getDraft()),
-                t('pl_save_text_first', 'Salva le modifiche al testo prima di cambiare le attività richieste.'));
-              a.assertCurrent(); wantsConfigure = true; box.querySelector('[data-azione="__chiudi"]').click();
-            } catch (error) { window.showToast?.(error.message, 'error'); }
-            return;
-          }
-          if (event.azione !== 'generate') return;
-          try { requireEnabled(); assertSourceApproved(a);
-            ensure(await C.draftFingerprint(editor.getDraft()) === await C.draftFingerprint(a.session.getDraft()),
-              t('pl_review_first', 'Conferma il testo in G1 prima di preparare le attività.'));
-            a.assertCurrent(); wantsGeneration = true; box.querySelector('[data-azione="__chiudi"]').click();
-          } catch (error) { window.showToast?.(error.message, 'error'); }
+          const lavoro = { original: () => apriOriginale(a), configure: () => configura(box), generate: () => genera(box) }[event.azione];
+          if (!lavoro) return;
+          try { await lavoro(); } catch (error) { window.showToast?.(error.message, 'error'); }
         },
         suApertura(box) {
           box.classList?.add('lettura-source-console');
+          if (docMode) { box.classList?.add('lettura-source-console--doc'); window.MappAIDocEditor?.assicuraStili?.(); }
           window.MappAIConsoleBento?.montaPercorso(box, { livelli: [
             { et: t('ui_landing_elabora', 'Elabora') }, { et: a.session.getDraft().title },
             { et: t('pl_source_title', 'Controlla il testo'), qui: true }
           ] });
+          // 0137 (A1): la briciola «Elabora» chiude la fonte e porta all'elenco del progetto.
+          if (ui2()) box.querySelector?.('.mn-briciole button.mn-briciole__l')?.addEventListener?.('click', () => {
+            wantsElabora = true; box.querySelector('[data-azione="__chiudi"]')?.click();
+          });
           editor = E.mountSource(box.querySelector('[data-tela="lettura-fonte"]'), {
             draft: a.session.getDraft(), labels: E.sourceLabels(), readOnly: !enabled() || !!a.session.getDraft().activities.length,
+            ...(docMode ? { documento: true, errore: a.generationError || '', approvato: () => enabled() && approvato(),
+              avvisa: (testo, tipo) => window.showToast?.(testo, tipo), onExit: () => { wantsElabora = false; chiudi(box); },
+              onConfigure: enabled() ? () => configura(box) : null, onGenerate: () => genera(box), originale: originaleDi(a) } : {}),
             onSave: candidate => operation(() => saveSource(a, candidate)),
             async onReview(candidate) {
               requireEnabled(); a.assertCurrent();
               await operation(async () => {
                 if (await C.draftFingerprint(candidate) !== await C.draftFingerprint(a.session.getDraft())) await saveSource(a, candidate);
               });
-              wantsReview = true;
+              wantsReview = true; wantsElabora = false;   // dopo un «Torna indietro» sulla briciola vince l'azione scelta
               box.querySelector('[data-azione="__chiudi"]').click();
               return a.session.getDraft();
             }
@@ -1906,6 +2213,7 @@
         }
       });
     } finally { editor?.destroy(); editorOpen = false; }
+    if (wantsElabora && window.MappAIElaboraConsole?.open) return window.MappAIElaboraConsole.open();
     // Il Banco ha il proprio focus trap: la finestra fonte si chiude prima.
     if (wantsReview) {
       await reviewSource(a); a.assertCurrent(); rememberReading(a);
@@ -1929,7 +2237,9 @@
       a.assertCurrent(); return openCurrent();
     }
   }
-  async function openVault(input) {
+  // 0137 (A1): `options` arriva solo da openCurrent; dall'esterno (scelta del progetto, «Apri vault», riapertura)
+  // un percorso si apre come una pagina di ELABORA: senza attività mostra l'elenco con «Da completare».
+  async function openVault(input, options) {
     ensure(input?.data?.extractionMode === 'lettura' && typeof input.folderPath === 'string');
     if (editorOpen) throw new Error(t('pl_close_editor', 'Chiudi il testo aperto prima di aprire un altro progetto.'));
     await operation(async () => {
@@ -1954,7 +2264,26 @@
       const a = await adopt(draft, path, manifest, [sourceEntry(draft)], before);
       finishAdoption(a);
     });
-    return openCurrent();
+    return openCurrent(options === undefined ? { daElabora: true } : options);
+  }
+  // 0137 (B1): i paragrafi di un PDF dalle righe che pdf.js dà già (posizione e corpo), senza toccare extractPdfPages.
+  // Il testo di ogni riga lo compone MappAIPdfTesto come per il resto dell'app (stesso interruttore dell'unione):
+  // importSource tiene i blocchi solo se hanno le parole del testo estratto. Senza pdf.js o con un errore: null, la divisione di oggi.
+  function apriPdf(data) { return window.pdfjsLib.getDocument({ data, isEvalSupported: false }).promise; }   // CVE-2024-4367
+  async function pdfBlocks(file) {
+    if (!ui2() || !window.pdfjsLib?.getDocument || !window.MappAIPdfTesto?.testoPagina || typeof file?.arrayBuffer !== 'function') return null;
+    let pdf = null;
+    try {
+      let nativa = true; try { nativa = localStorage.getItem('mappai_pdf_unione_nativa') !== '0'; } catch (_) { nativa = true; }
+      pdf = await apriPdf(await file.arrayBuffer());
+      const pagine = [];
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const content = await (await pdf.getPage(n)).getTextContent();
+        pagine.push({ n, righe: C.righeDaPezzi(content.items, items => window.MappAIPdfTesto.testoPagina(items, { nativa })) });
+      }
+      return C.paragrafiDaRighe(pagine);
+    } catch (_) { return null; }
+    finally { try { pdf?.destroy?.(); } catch (_) { /* già chiuso */ } }
   }
   async function create(selection, plan, options) {
     options = options || {};
@@ -1975,10 +2304,12 @@
     ensure(source && title, t('pl_title_required', 'Scegli la fonte e indica un titolo.'));
     let context = null;
     if (window.MappAIClasses?.ensureGenerationContext) {
-      context = await window.MappAIClasses.ensureGenerationContext(); before(); if (!context) return false;
+      // 0137 C2 (Giacomo, al gate di B): «Chi» e «Cosa» li ha già scritti il riquadro giallo, che senza di loro tiene spento «Genera
+      // percorso»: come «solo la mappa» (0103) la finestra «Per chi è questa mappa?» non si apre; resta la rete per una classe di più materie
+      context = await window.MappAIClasses.ensureGenerationContext(ui2() ? { contestoDaCrea: true } : undefined); before(); if (!context) return false;
     }
     await operation(async () => {
-      before(); requireEnabled(); let text, pages = [], kind;
+      before(); requireEnabled(); let text, pages = [], kind, blocks = null;
       const name = source.name || source.file?.name || title;
       if (source.type === 'text') {
         kind = 'text';
@@ -1987,12 +2318,13 @@
       } else if (source.type === 'pdf' || /\.pdf$/i.test(name)) {
         kind = 'pdf'; ensure(source.file && window.extractPdfPages, t('pl_reload_file', 'Aggiungi di nuovo il file originale nelle fonti.'));
         const extracted = await window.extractPdfPages(source.file); before(); text = extracted.text; pages = extracted.pages;
+        blocks = await pdfBlocks(source.file); before();
       } else {
         kind = 'docx'; ensure(source.file && source.path && window.electronAPI.parseDocx, t('pl_reload_file', 'Aggiungi di nuovo il file originale nelle fonti.'));
         text = await window.electronAPI.parseDocx(source.path); before();
       }
       ensure(typeof text === 'string' && text.trim(), t('pl_no_text', 'Non è stato trovato testo selezionabile. Scegli un altro file o incolla il testo.'));
-      const draft = C.importSource({ kind, text, pages, name, title,
+      const draft = C.importSource({ kind, text, pages, blocks, name, title,
         language: typeof getMapLanguage === 'function' ? getMapLanguage() : 'it',
         projectId: 'proj_' + Date.now(), percorsoId: uid('percorso'), sourceId: uid('fonte') }, () => uid('p'));
       draft.plan = clone(plan); draft.selection = clone(selection);
@@ -2040,17 +2372,24 @@
   function mountCreatePlanner(host) {
     if (!enabled() || !host || host.dataset.letturaMounted) return null;
     const E = window.MappAIPercorsoLetturaEditor; ensure(E?.mountPlanner);
+    // 0137 C1: a interruttore acceso si parte dal percorso pronto adatto al tipo di testo, mai da 0 attività
     const mounted = E.mountPlanner(host, { labels: E.plannerLabels(), idPrefix: uid('attivita'), purpose: 'informativo', genre: 'articolo', layout: 'bento', externalAction: true,
+      partiDaPronto: ui2(),
       onPrepare: (selection, plan) => create(selection, plan, { quick: true }),
       onChange(value) {
         createPlanState = value;
         document.dispatchEvent(new CustomEvent('mappai-reading-plan-changed'));
       } });
     createPlanner = mounted;
+    // 0137 C (gate): col percorso pronto il piano è già pieno al montaggio, ma l'avviso partito durante il montaggio trovava
+    // creationStatus() a 0 (createPlanner non c'era ancora) e «Genera percorso» restava «Genera materiali»: si avvisa CREA di nuovo
+    if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('mappai-reading-plan-changed'));
     host.dataset.letturaMounted = '1'; host.hidden = false; return mounted;
   }
   window.MappAIPercorsoLettura = Object.freeze({ ...Pure, enabled, isActive, mountCreatePlanner, creationStatus, startFromCreate, create,
     open: openCurrent, openCurrent, openVault, generateActivities, reviewActivities, confirmActivity, saveActivity, savePlan, moveBlock, exportVersion, resumeExport,
     elaboraMaterials, prepareElaboraDocument, mountElaboraEditor, createElaboraVersion, setElaboraFont, openAdditionalActivities,
-    cloneElaboraMaterial, deleteElaboraMaterial });
+    cloneElaboraMaterial, deleteElaboraMaterial, elaboraTabelle, openDelivered,
+    // 0137 (A3): a interruttore acceso ELABORA apre il pannello anche da «Modifica» (riga e anteprima): l'editor è uno solo
+    editorUnico: () => { try { return enabled() && ui2(); } catch (_) { return false; } } });
 }());

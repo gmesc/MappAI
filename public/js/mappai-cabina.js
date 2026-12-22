@@ -39,6 +39,7 @@
            a scorrere una tabella per arrivare all'altra. */
         { id: 'allievi', chiave: 'cb_v_allievi', testo: 'Allievi', icona: 'user-round' },
         { id: 'classi', chiave: 'cb_v_classi_solo', testo: 'Classi', icona: 'graduation-cap' },
+        { id: 'cartoncini', chiave: 'cb_v_cartoncini', testo: 'Cartoncini', icona: 'cartoncino' },
         { gruppo: 'cb_g_app', gruppoTesto: 'L’app' },
         { id: 'aspetto', chiave: 'cb_v_aspetto', testo: 'Aspetto e leggibilità', icona: 'type' },
         { id: 'ai', chiave: 'cb_v_ai', testo: 'Impostazioni AI', icona: 'bot' },
@@ -46,8 +47,7 @@
         { gruppo: 'cb_g_studio', gruppoTesto: 'Imparare' },
         { id: 'consigli', chiave: 'cb_v_consigli', testo: 'Consigli di studio', icona: 'lightbulb' },
         { id: 'tutorial', chiave: 'cb_v_tutorial', testo: 'Tutorial', icona: 'book-open' },
-        /* La guida illustrata per i docenti vive sul web, non nell'app: la voce apre
-           il browser (come i collegamenti di insegnai.ch) e non cambia vista. */
+        /* La pagina offre i percorsi del kit e rimanda alla guida illustrata online. */
         { id: 'guida-online', chiave: 'cb_v_guida', testo: 'Guida per i docenti', icona: 'book-marked' },
         { gruppo: 'cb_g_note', gruppoTesto: 'Note d’uso' },
         { id: 'termini', chiave: 'cb_v_termini', testo: 'Termini & Condizioni', icona: 'scroll-text' },
@@ -88,9 +88,12 @@
     function _vuoto() {
         return {
             voce: 'profilo', profilo: null, rid: null,
-            ud: { stato: 'vuoto', records: [], catalogo: [], vaultDisponibile: false, storico: false, ctx: null, sel: '', fCtx: '', fMat: '', drill: null, tabella: {} },
+            tabClassi: { ordine: { colonna: 0, verso: 1 } },
+            tabAllievi: { ordine: { colonna: 0, verso: 1 } },
+            ud: { stato: 'vuoto', records: [], catalogo: [], vaultDisponibile: false, storico: false, ctx: null, sel: '', fCtx: '', fMat: '', drill: null },
             err: { stato: 'vuoto', records: [], totale: 0, file: '', disco: false },
             cart: { stato: 'vuoto', organizzata: false, root: '', documenti: '' },
+            mazzo: { numero: 12, lato: 'lungo', ambito: 'singolo' },
             /* la segnalazione che si sta scrivendo: sopravvive al cambio di
                categoria (che ridisegna) e al giro in un'altra vista */
             fb: { cat: 'ui', testo: '' }
@@ -107,10 +110,11 @@
         C.stato = 'carico';
         api.filesRootGet().then(function (st) {
             C.organizzata = !!(st && st.organized);
+            C.annuale = !!st?.projectsBaseDir;
             C.root = (st && (st.rootDir || st.filesRoot)) || '';
             C.documenti = (st && st.documentsDir) || '';
             /* 0104: la struttura della beta.8 e il suo registro */
-            return api.strutturaStato ? api.strutturaStato() : null;
+            return !C.annuale && api.strutturaStato ? api.strutturaStato() : null;
         }).then(function (rs) {
             C.riordino = (rs && rs.ok) ? rs : null;
         }).catch(function () { }).then(function () {
@@ -139,6 +143,11 @@
         });
     }
 
+    const nomeClasse = window.MappAIAccesso?.nomeClasse || (nome => nome);
+    function etichettaClasse(c, classi = _classi(), formato) {
+        return window.MappAIAccesso?.etichettaClasse?.(c, classi, formato) ??
+            (formato ? formato(c, nomeClasse(c.name), false) : nomeClasse(c.name));
+    }
     function _classi() {
         try { return (window.MappAIClasses && window.MappAIClasses.list()) || []; } catch (e) { return []; }
     }
@@ -189,8 +198,9 @@
         var f = document.querySelector('.mappai-files-overlay');
         if (f) {
             return function () {
-                f.remove();
-                if (_st) { _st.cart.stato = 'vuoto'; _caricaCartelle(); }
+                var chiudi = f.querySelector('.fx-close');
+                if (chiudi && chiudi.onclick) chiudi.onclick(); // rispetta il blocco durante il setup
+                else f.remove();
             };
         }
         var m = document.getElementById('class-accounts-modal');
@@ -261,9 +271,23 @@
             U.vaultDisponibile = Array.isArray(r[1]);
             var projects = [];
             try { projects = JSON.parse(localStorage.getItem('tutor_ai_projects') || '[]'); } catch (e) { }
-            U.catalogo = _UC().vaultProjects(U.records, r[1] || [], projects);
+            // Le cartelle annuali hanno anche sede e anno nel percorso. Nei
+            // filtri usare il nome della classe e la materia del progetto.
+            const vault = (r[1] || []).map(v => {
+                if (v?.progetto?.tipo !== 'allievo') return v;
+                const p = window.MappAIClasses?.profiloProgetto?.(v.progetto);
+                return { ...v, studentDir: p?.nickname || '', profiloId: p?.profiloId || v.progetto.profiloId };
+            });
+            U.catalogo = _UC().vaultProjects(U.records, vault, projects);
+            const dati = new Map(vault.filter(v => v?.progetto?.tipo === 'classe')
+                .map(v => ['vault:' + v.fullPath, v.progetto]));
             U.ctx = { byKey: {}, classi: [], materie: [], allievi: [] };
             U.catalogo.forEach(function (p) {
+                const progetto = dati.get(p.key);
+                if (progetto) {
+                    p.classe = progetto.classe || p.classe;
+                    p.materia = progetto.materia || p.materia;
+                }
                 U.ctx.byKey[p.key] = p;
                 [['classe', 'classi'], ['materia', 'materie'], ['allievo', 'allievi']].forEach(function (c) {
                     if (p[c[0]] && U.ctx[c[1]].indexOf(p[c[0]]) < 0) U.ctx[c[1]].push(p[c[0]]);
@@ -277,10 +301,7 @@
         });
     }
 
-    function _ctxDi(chiave) {
-        var idx = (_st.ud.ctx && _st.ud.ctx.byKey) || {};
-        return idx[chiave] || { classe: '', materia: '', allievo: '' };
-    }
+
     /* `conSel` false = i record che alimentano l'ELENCO delle mappe: le due
        tendine restringono l'elenco, la riga scelta restringe il cruscotto. */
     function _progettiConsumi(conSel) {
@@ -290,7 +311,7 @@
             if (conSel && U.sel && c.key !== U.sel) return false;
             if (U.fCtx) {
                 if (U.fCtx.indexOf('cls:') === 0 && c.classe !== U.fCtx.slice(4)) return false;
-                if (U.fCtx.indexOf('all:') === 0 && c.allievo !== U.fCtx.slice(4)) return false;
+                if (U.fCtx.indexOf('all:') === 0 && (c.profiloId || c.allievo) !== U.fCtx.slice(4)) return false;
             }
             if (U.fMat && c.materia !== U.fMat) return false;
             return true;
@@ -306,14 +327,43 @@
     function _opzioniContesto() {
         var ctx = _st.ud.ctx || { classi: [], allievi: [] };
         var out = [{ valore: '', etichetta: t('cb_ud_tutti', '— tutte le classi e gli allievi —') }];
-        var visti = {};
-        _classi().forEach(function (c) { if (c.name && !visti['c' + c.name]) { visti['c' + c.name] = 1; out.push({ valore: 'cls:' + c.name, etichetta: c.name }); } });
-        (ctx.classi || []).forEach(function (n) { if (!visti['c' + n]) { visti['c' + n] = 1; out.push({ valore: 'cls:' + n, etichetta: n }); } });
-        _allievi().forEach(function (p) {
-            var n = p && p.nickname;
-            if (n && !visti['a' + n]) { visti['a' + n] = 1; out.push({ valore: 'all:' + n, etichetta: n }); }
-        });
-        (ctx.allievi || []).forEach(function (n) { if (!visti['a' + n]) { visti['a' + n] = 1; out.push({ valore: 'all:' + n, etichetta: n }); } });
+        const classi = _classi();
+        // Il filtro consumi raggruppa per nome salvato. Se comprende più
+        // classi non attribuire il totale alla sede della prima.
+        const gruppi = new Map();
+        for (const c of classi) {
+            if (!c.name) continue;
+            if (!gruppi.has(c.name)) gruppi.set(c.name, []);
+            gruppi.get(c.name).push(c);
+        }
+        for (const nome of ctx.classi || []) if (!gruppi.has(nome)) gruppi.set(nome, []);
+        const opzioni = Array.from(gruppi, ([name, gruppo]) => gruppo.length === 1 ? gruppo[0] : { name });
+        function descrivi(c, nome, ambigua) {
+            const n = gruppi.get(c.name).length;
+            if (n > 1) return nome + ' · ' + t('cb_ud_classi_omonime', '{n} classi').replace('{n}', n);
+            if (!ambigua) return nome;
+            return n ? classeSedeAnno(c, nome) : nome + ' · ' + t('cb_ud_senza_profilo', 'Senza profilo');
+        }
+        for (const c of opzioni) {
+            out.push({ valore: 'cls:' + c.name, etichetta: etichettaClasse(c, opzioni, descrivi) });
+        }
+        const nomi = new Map();
+        for (const p of _allievi()) {
+            if (!p?.nickname || !p.profiloId) continue;
+            if (!nomi.has(p.nickname)) nomi.set(p.nickname, []);
+            nomi.get(p.nickname).push(p);
+        }
+        for (const [nome, gruppo] of nomi) {
+            gruppo.forEach((p, i) => {
+                const classe = classi.find(c => c.id === p.classId);
+                const dettaglio = classe ? etichettaClasse(classe) : nomeClasse(p.classeManuale || '');
+                const etichetta = gruppo.length === 1 ? nome : [nome, dettaglio, i + 1].filter(Boolean).join(' · ');
+                out.push({ valore: 'all:' + p.profiloId, etichetta });
+            });
+        }
+        for (const nome of ctx.allievi || []) {
+            if (!nomi.has(nome)) out.push({ valore: 'all:' + nome, etichetta: nome });
+        }
         return out;
     }
     function _opzioniMateria() {
@@ -329,48 +379,60 @@
     }
 
     function _tabellaMappe() {
-        var C = _UC();
-        var recs = _recordFiltrati(false);
-        var progetti = _progettiConsumi(false);
-        var tasso = (window.MappAIUsageDash && window.MappAIUsageDash.rate) ? window.MappAIUsageDash.rate() : 1;
-        var kb = function (m) { try { return (typeof matchModelKB === 'function') ? matchModelKB(m) : null; } catch (e) { return null; } };
-        var costo = function (lista) {
-            var a = C.aggregate(lista, { kbLookup: kb, usdChf: tasso });
-            return { chf: C.fmtChf(a.totals.total), chiamate: C.fmtTok(a.totals.calls) };
-        };
-        var tot = costo(recs);
-        var righe = [_riga('udp:', [
-            { testo: _st.ud.storico ? t('cb_ud_tutte_storico', 'Tutti i progetti e lo storico') : t('cb_ud_tutte_vault', 'Tutti i progetti nel vault'), bollino: _st.ud.sel ? '' : 'attivo', titolo: t('cb_ud_sel', 'Selezione corrente') },
-            '', '', '', tot.chiamate, tot.chf
+        const dash = window.MappAIUsageDash;
+        const intestazioni = dash.misure();
+        const righe = [_riga('udp:', [
+            t('cb_totale_progetti', 'Totale di tutti i progetti'),
+            ...dash.riepilogo(_recordFiltrati(false))
         ])];
         righe[0].fissa = true;
-        progetti.forEach(function (p) {
-            var c = _ctxDi(p.key);
-            var q = costo(p.records);
-            var creata = p.created;
-            var data = creata ? new Date(creata) : null;
-            var ultima = data && !isNaN(data.getTime())
-                ? data.toLocaleString(window.currentLang || 'it', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-            righe.push(_riga('udp:' + p.key, [
-                { testo: p.label + (p.nelVault ? '' : ' · ' + t('cb_ud_storico_tag', 'Storico non associato al vault')), bollino: _st.ud.sel === p.key ? 'attivo' : '', titolo: t('cb_ud_sel', 'Selezione corrente') },
-                c.allievo || c.classe || '—', c.materia || '—',
-                { testo: ultima, ordine: data && !isNaN(data.getTime()) ? data.getTime() : null }, q.chiamate, p.records.length ? q.chf : '—'
-            ]));
-        });
+        for (const p of _progettiConsumi(false)) {
+            const nome = p.label + (p.nelVault ? '' : ' · ' + t('cb_ud_storico_tag', 'Storico non associato al vault'));
+            righe.push(_riga('udp:' + p.key, [nome, ...dash.riepilogo(p.records)]));
+        }
         return {
-            id: 'ud-mappe', titolo: t('cb_ud_mappe', 'Mappe'), collassabile: true,
-            colonneIndipendenti: true, statoColonne: _st.ud.tabella,
-            colonne: [
-                { etichetta: t('cb_ud_c_mappa', 'Mappa'), larghezza: '300px' },
-                { etichetta: t('cb_ud_c_ctx_short', 'Classe/Allievo'), larghezza: '160px' },
-                { etichetta: t('cb_ud_c_mat', 'Materia'), larghezza: '150px' },
-                { etichetta: t('cb_ud_c_created', 'Data di creazione'), larghezza: '165px' },
-                { etichetta: t('ud_calls', 'Chiamate AI'), larghezza: '110px' },
-                { etichetta: t('ud_cost_total', 'Totale') }
-            ],
-            vuota: t('cb_ud_nessuna', 'Nessuna mappa con questi filtri.'),
-            righe: righe
+            id: 'ud-mappe', collassabile: true, ridimensionabile: false,
+            titolo: _st.ud.sel ? t('cb_progetto', 'Progetto') + ': ' + _etichettaSelezione() : t('cb_progetti', 'Progetti'),
+            colonne: [t('cb_progetto', 'Progetto'), ...intestazioni].map(etichetta => ({etichetta, ordinabile: false})),
+            righe
         };
+    }
+
+    function montaProgettiConsumi(area) {
+        const tab = area.querySelector('[data-sez="ud-mappe"]');
+        if (!tab) return;
+        const doc = tab.ownerDocument;
+        const filtri = area.querySelector('.mm-filtri');
+        tab.prepend(filtri);
+        const azioni = doc.createElement('div');
+        azioni.className = 'cb-ud-azioni';
+        azioni.append(...filtri.querySelectorAll('button[data-azione]'));
+        filtri.append(azioni);
+        const tasso = filtri.querySelector('[data-campo="ud-tasso"]');
+        tasso.step = '0.01';
+        const wrap = tab.querySelector('.mm-tab-wrap');
+        wrap.scrollTop = _st.ud.scrollY || 0;
+        wrap.scrollLeft = _st.ud.scrollX || 0;
+        for (const riga of tab.querySelectorAll('tr[data-azione]')) {
+            const key = riga.dataset.azione.slice(4);
+            const p = _st.ud.ctx.byKey[key];
+            const cella = riga.cells[0];
+            const radio = doc.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'cb-ud-progetto';
+            radio.value = key;
+            radio.checked = key === _st.ud.sel;
+            const label = doc.createElement('label');
+            label.append(radio, cella.textContent);
+            if (p) label.title = [p.label, p.allievo || nomeClasse(p.classe), p.materia,
+                p.created && new Date(p.created).toLocaleDateString()].filter(Boolean).join(' · ');
+            cella.replaceChildren(label);
+            riga.removeAttribute('role');
+            riga.removeAttribute('tabindex');
+            // Il radio usa il gestore della riga anche quando si seleziona con le frecce.
+            label.addEventListener('click', e => e.stopPropagation());
+            radio.addEventListener('change', () => riga.click());
+        }
     }
 
     /* Il cruscotto lo disegna la dashboard: è lo stesso che apre il bottone
@@ -386,21 +448,296 @@
         var table = wrap && wrap.querySelector('table');
         if (!table) return;
         function misura() {
-            // Intestazione, riepilogo e fino a 15 progetti: dimensioni non scalate dallo zoom.
+            // Intestazione, riepilogo e fino a sei progetti: dimensioni non scalate dallo zoom.
             var scala = table.getBoundingClientRect().width / table.offsetWidth;
             if (!scala) return;
             var altezza = table.tHead ? table.tHead.getBoundingClientRect().height / scala : 0;
             wrap.style.setProperty('--cb-consumi-testa', altezza + 'px');
-            Array.from(table.tBodies[0].rows).slice(0, 16).forEach(function (r) { altezza += r.getBoundingClientRect().height / scala; });
+            Array.from(table.tBodies[0].rows).slice(0, 7).forEach(function (r) { altezza += r.getBoundingClientRect().height / scala; });
             if (altezza) wrap.style.setProperty('--cb-consumi-lista', altezza + 'px');
         }
         misura();
         _consumiResize = new ResizeObserver(misura);
         _consumiResize.observe(table);
     }
+    function vaiDallaCabina(box, apri) {
+        if (_profiloSporco()) {
+            toast(t('cb_salva_prima', 'Salva prima le modifiche del profilo insegnante.'), 'info');
+            return;
+        }
+        box.querySelector('.mm-close').click();
+        apri();
+    }
+
+    async function progettiRecenti(box, sezione, tipo, destinatario) {
+        if (!window.electronAPI?.getAllVaults || !window.MappAITeach?.openConsole) return;
+        const doc = box.ownerDocument;
+        const titolo = doc.createElement('h3');
+        titolo.textContent = t('cb_progetti_recenti', 'Progetti recenti');
+        const elenco = doc.createElement('div');
+        elenco.className = 'cb-recenti';
+        sezione.append(titolo, elenco);
+        try {
+            const inventario = await window.electronAPI.getAllVaults();
+            if (!box.isConnected) return;
+            const recenti = inventario.filter(v => v.fullPath && destinatario && v.progetto?.tipo === tipo &&
+                (tipo === 'allievo' ? window.MappAIClasses.profiloProgetto(v.progetto)?.profiloId : v.progetto.destinatario) === destinatario)
+                .sort((a,b) => b.mtime - a.mtime).slice(0, 4);
+            if (!recenti.length) elenco.textContent = tipo === 'allievo'
+                ? t('cb_no_progetti_allievo', 'Nessun progetto per questo allievo.')
+                : t('lt_no_projects_class', 'Nessun progetto per questa classe.');
+            const icone = await Promise.all(recenti.map(async v => {
+                const materialiChat = v.extractionMode === 'materiali-chat'
+                    ? await window.MappAIIconeMaterialiChat?.leggiProgetto(window.electronAPI, v) : null;
+                return window.MappAITeach.iconaProgetto({ v, type: v.extractionMode, dossier: v.dossier, materialiChat });
+            }));
+            if (!elenco.isConnected) return;
+            for (const [indice, v] of recenti.entries()) {
+                const apri = doc.createElement('button');
+                apri.type = 'button';
+                apri.className = 'mm-btn';
+                const materia = doc.createElement('span');
+                materia.className = 'cb-chip';
+                materia.textContent = v.progetto.materia;
+                apri.innerHTML = MM().icona(icone[indice]);
+                const nome = doc.createElement('span');
+                nome.className = 'cb-recente-nome';
+                nome.textContent = v.progetto.titolo;
+                apri.append(nome);
+                if (v.progetto.materia) apri.append(materia);
+                apri.addEventListener('click', () => vaiDallaCabina(box,
+                    () => window.MappAITeach.openConsole('path:' + v.fullPath)));
+                elenco.append(apri);
+            }
+            window.safeCreateIcons?.();
+        } catch (e) {
+            elenco.textContent = t('cb_recenti_errore', 'Elenco dei progetti non disponibile.');
+        }
+    }
+
+    function menuMaterie(contenitore, classe, modifica) {
+        const doc = contenitore.ownerDocument;
+        const classi = window.MappAIClasses;
+        const assegnate = classi.disciplinesOf(classe);
+        const materie = new Set([...(window.MappAITeacherProfile?.disciplineList?.() || []), ...assegnate]);
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = 'mm-btn';
+        b.textContent = t('cb_c_materie', 'Materie');
+        contenitore.append(b);
+        if (!materie.size) {
+            b.addEventListener('click', () => modifica.click());
+            return;
+        }
+        const menu = doc.createElement('div');
+        menu.id = 'cb-scelta-materie';
+        menu.className = 'mm-pdf-menu';
+        menu.popover = 'auto';
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-label', b.textContent);
+        b.setAttribute('popovertarget', menu.id);
+        b.setAttribute('aria-haspopup','dialog');
+        b.setAttribute('aria-expanded','false');
+        menu.addEventListener('beforetoggle', e => b.setAttribute('aria-expanded',String(e.newState === 'open')));
+        const icona = doc.createElement('i');
+        icona.dataset.lucide = 'chevron-down';
+        b.append(icona);
+        for (const nome of materie) {
+            const label = doc.createElement('label');
+            label.className = 'mm-menu-voce';
+            const campo = doc.createElement('input');
+            campo.type = 'checkbox';
+            campo.checked = assegnate.includes(nome);
+            campo.value = nome;
+            campo.autofocus = !menu.childElementCount;
+            label.append(campo, nome);
+            menu.append(label);
+        }
+        menu.addEventListener('change', e => {
+            if (classi.illeggibile || classi.getActive()?.id !== classe.id) {
+                e.target.checked = !e.target.checked;
+                toast(t('cls_save_ko','Classi non salvate su disco.'), 'error');
+                return;
+            }
+            classe.disciplines = Array.from(menu.querySelectorAll('input:checked'), campo => campo.value);
+            if (!classe.disciplines.includes(classi.activeDiscipline())) classi.setActiveDiscipline(classe.disciplines[0] || '');
+            // save notifica il cambio dei profili e ricostruisce tabella, chip e menu.
+            classi.save();
+            const nuovo = doc.getElementById(menu.id);
+            if (nuovo && nuovo !== menu) {
+                nuovo.showPopover({source: doc.querySelector('[popovertarget="cb-scelta-materie"]')});
+                Array.from(nuovo.querySelectorAll('input')).find(campo => campo.value === e.target.value)?.focus();
+            }
+        });
+        contenitore.append(menu);
+    }
+
+    // Mantiene i controlli del motore (azioni, focus, ordinamento e scorciatoie).
+    function montaPagina(box) {
+        const area = box.querySelector?.('.mm-console__area');
+        if (!area?.ownerDocument || area.querySelector('.cb-heading')) return;
+        const doc = area.ownerDocument;
+        const voce = box.querySelector('.mm-nav__v.is-attiva');
+        if (!voce) return;
+        box.classList.add('cb-kit');
+        box.dataset.pagina = _st.voce;
+        voce.setAttribute('aria-current', 'page');
+        const testa = doc.createElement('div');
+        testa.className = 'cb-heading';
+        const titolo = doc.createElement('h1');
+        titolo.textContent = voce.querySelector('.mm-nav__t').textContent;
+        titolo.title = titolo.textContent;
+        testa.append(titolo);
+        area.prepend(testa);
+        const maniglia = box.querySelector('[data-nav-toggle]');
+        maniglia?.addEventListener('click', () => { _st.navChiusa = !box.classList.contains('is-nav-chiusa'); });
+        if (_st.voce === 'profilo') {
+            const materie = area.querySelector('[data-sez="pr-materie"]');
+            const nota = materie?.querySelector('.mm-hint');
+            const comandi = materie?.querySelector('.mm-sez__azioni');
+            if (nota && comandi) {
+                const testo = nota.textContent;
+                const titolo = materie.querySelector('.mm-sez__t').textContent;
+                const aiuto = doc.createElement('button');
+                aiuto.type = 'button';
+                aiuto.className = 'cb-aiuto-materie';
+                aiuto.title = t('cb_materie_aiuto', 'Aiuto sulle materie del profilo');
+                aiuto.setAttribute('aria-label', aiuto.title);
+                aiuto.setAttribute('aria-haspopup', 'dialog');
+                aiuto.innerHTML = '<i data-lucide="circle-help" aria-hidden="true"></i>';
+                aiuto.addEventListener('click', async () => {
+                    await MM().avviso({ titolo, testo, icona: 'circle-help' });
+                    aiuto.focus();
+                });
+                comandi.append(aiuto);
+                nota.remove();
+            }
+        }
+        if (_st.voce === 'aspetto') {
+            const esempio = doc.createElement('p');
+            esempio.className = 'mm-testo cb-frase';
+            esempio.textContent = t('cb_frase_font', 'Il passaggio di stato dell’acqua può essere osservato anche a temperatura ambiente.');
+            area.querySelector('[data-sez="cb-testo-lingue"] .mm-sez__c')?.append(esempio);
+            for (const b of area.querySelectorAll('[data-sez="fn-elenco"] .mm-voce')) {
+                const note = b.querySelector('.mm-voce__s')?.textContent;
+                if (note) b.title = note;
+            }
+        }
+        for (const nome of area.querySelectorAll(':is([data-sez="fn-elenco"],[data-sez="fb-cat"]) .mm-voce__n')) {
+            nome.dataset.misura = nome.textContent;
+        }
+        if (_st.voce === 'cartoncini') {
+            montaMazzo(box, area);
+        }
+        if (_st.voce === 'consumi') montaProgettiConsumi(area);
+        if (!VISTE_PROFILI.includes(_st.voce)) return;
+        const allievi = _st.voce === 'allievi';
+        const tab = area.querySelector('[data-sez="tb-' + _st.voce + '"]');
+        const nuovo = area.querySelector(allievi ? '[data-azione="nuovo-allievo"]' : '[data-azione="nuova-classe"]');
+        const comando = area.querySelector(allievi ? '[data-azione="colonne-allievi"]' : '[data-azione="anno-archivio"]');
+        if (nuovo) testa.append(nuovo);
+        if (comando) tab.prepend(comando);
+        if (allievi) {
+            tab.classList.toggle('cb-estesa', !!_st.dettagliAllievi);
+            comando?.setAttribute('aria-expanded', String(!!_st.dettagliAllievi));
+        }
+        const scorre = tab.querySelector('.mm-tab-wrap');
+        scorre.tabIndex = 0;
+        scorre.setAttribute('role', 'region');
+        scorre.setAttribute('aria-label', allievi ? t('cb_tb_allievi', 'Profili allievi') : titolo.textContent);
+        for (const riga of tab.querySelectorAll('tbody tr[data-azione]')) {
+            const nome = riga.cells[0];
+            const sede = riga.cells[allievi ? 3 : 4];
+            const scelta = doc.createElement('button');
+            scelta.type = 'button';
+            scelta.textContent = nome.textContent;
+            scelta.className = 'cb-scelta';
+            scelta.setAttribute('aria-pressed', String(!!nome.querySelector('.mm-bollino--attivo')));
+            if (sede.textContent !== '—') scelta.setAttribute('aria-description', sede.textContent);
+            scelta.dataset.azione = riga.dataset.azione;
+            riga.removeAttribute('tabindex');
+            riga.removeAttribute('role');
+            nome.replaceChildren(scelta);
+            if (sede.textContent !== '—') {
+                const chip = doc.createElement('span');
+                chip.className = 'cb-chip';
+                chip.textContent = sede.textContent;
+                sede.replaceChildren(chip);
+            }
+        }
+        const dettaglio = area.querySelector('[data-sez="cb-attiva"]');
+        if (dettaglio) {
+            tab.after(dettaglio.parentElement);
+            const modifica = dettaglio.querySelector('.mm-rimando');
+            modifica.title = modifica.textContent;
+            modifica.setAttribute('aria-label', modifica.textContent);
+            modifica.innerHTML = '<i data-lucide="pencil" aria-hidden="true"></i>';
+            if (allievi) {
+                window.safeCreateIcons?.();
+                progettiRecenti(box, dettaglio, 'allievo', window.MappAIClasses.activeStudentId?.());
+                return;
+            }
+            const materie = doc.createElement('div');
+            materie.className = 'cb-materie';
+            menuMaterie(materie, _attiva(), modifica);
+            for (const nome of window.MappAIClasses.disciplinesOf(_attiva())) {
+                const chip = doc.createElement('span');
+                chip.className = 'cb-chip';
+                chip.textContent = nome;
+                materie.append(chip);
+            }
+            dettaglio.querySelector('.mm-sez__c').prepend(materie);
+            window.safeCreateIcons?.();
+            progettiRecenti(box, dettaglio, 'classe', _attiva().id);
+        }
+    }
+
     function _riempiTela(box) {
         _fermaMisuraConsumi();
         if (!box) return;
+        montaPagina(box);
+        if (_st.voce === 'profilo') {
+            const cartelle = box.querySelector?.('[data-piega="pr-cartelle"]');
+            cartelle?.addEventListener('click', () => { _st.cartAperta = cartelle.getAttribute('aria-expanded') === 'false'; });
+            box.querySelectorAll?.('[data-azione="pr-modifica-nome"], [data-azione="pr-modifica-materie"]').forEach(b => {
+                b.setAttribute('aria-label', b.textContent);
+                b.title = b.textContent;
+                b.innerHTML = '<i data-lucide="pencil" aria-hidden="true"></i>';
+            });
+            const materia = box.querySelector?.('[data-campo="pr-materia"]');
+            materia?.addEventListener('keydown', e => {
+                if (e.key !== 'Enter' || e.isComposing) return;
+                e.preventDefault();
+                box.querySelector('[data-azione="pr-aggiungi-materia"]').click();
+            });
+            if (window.safeCreateIcons) window.safeCreateIcons();
+        }
+        const campiMenu = {
+            aspetto: '[data-sez="cb-testo-lingue"] select[data-campo]',
+            cartoncini: '[data-sez="cb-mazzo"] select[data-campo]',
+            consumi: 'select[data-campo^="ud-"]'
+        }[_st.voce];
+        if (campiMenu && window.MappAIDocEditor) {
+            const editor = window.MappAIDocEditor;
+            editor.assicuraStili();
+            box.querySelectorAll(campiMenu).forEach(select => {
+                editor.menuDaSelect(select, { id: 'cabina-' + select.dataset.campo });
+            });
+        }
+        if (_st.voce === 'cartoncini') {
+            var nota = box.querySelector('[data-sez="cb-mazzo-intro"] .mm-sez__esito');
+            if (nota) {
+                var parti = nota.textContent.split('**');
+                if (parti.length > 1) nota.replaceChildren(...parti.map(function (testo, i) {
+                    if (i % 2 === 0) return testo;
+                    var enfasi = nota.ownerDocument.createElement('strong');
+                    enfasi.textContent = testo;
+                    return enfasi;
+                }));
+            }
+            aggiornaFacceCartoncino(box);
+            return;
+        }
         if (_st.voce === 'ai') {
             var hAi = box.querySelector('[data-tela="ai"]');
             if (hAi) _portaAi(hAi);
@@ -415,8 +752,12 @@
             host.textContent = t('cb_ud_no_dash', 'Il cruscotto dei consumi non è caricato.');
             return;
         }
-        host.innerHTML = UD.contentHtml(_recordFiltrati(true), { drillCat: _st.ud.drill });
-        UD.wireContent(host, function (cat) { _st.ud.drill = cat; _ridisegna(); });
+        host.innerHTML = UD.contentHtml(_recordFiltrati(true), { drillCat: _st.ud.drill, registro: _st.ud.records });
+        UD.wireContent(host, function (cat) {
+            _st.ud.drill = cat;
+            const nuova = _ridisegna();
+            nuova?.querySelector('#ud-drill-back, #ud-chart-cat button[data-donut-slice]')?.focus({preventScroll:true});
+        });
         if (window.safeCreateIcons) window.safeCreateIcons();
     }
 
@@ -495,6 +836,19 @@
         { id: 'uc6', chiave: 'cb_tu_uc6', titolo: 'Stessa scheda, due classi diverse',
           testo: 'Genera una volta con la classe a registro semplice e una con quella a registro ricco: i fatti restano gli stessi, cambiano frasi ed esempi, e i materiali finiscono ognuno nella cartella della sua classe. «Fai una copia» in ELABORA ti dà varianti della stessa verifica per due gruppi.' }
     ];
+    const percorsiGuida = [
+        ['build', 'Preparare un materiale', 'Scegli una fonte e prepara le domande.', 'Apri Crea'],
+        ['elabora', 'Modificare il foglio della classe', 'Apri un progetto della classe e modifica uno dei materiali disponibili.', 'Apri Elabora'],
+        ['teach', 'Raccogliere le risposte', 'Apri il quiz con cartoncini e confronta le risposte dopo ogni giro.', 'Apri Insegna']
+    ];
+
+    function schedeGuida() {
+        return percorsiGuida.map(([modo, titolo, testo, comando]) => ({
+            id: 'guida-' + modo, titolo: t('cb_guida_' + modo, titolo), testo: t('cb_guida_' + modo + '_d', testo),
+            azioni: [{id: 'percorso:' + modo, etichetta: t('cb_guida_' + modo + '_apri', comando), icona: 'arrow-up-right', chiude: false}]
+        }));
+    }
+
     function _vistaTutorial(s) {
         s.area = 'due';
         s.sezioni.push({
@@ -519,6 +873,7 @@
         CASI.forEach(function (c) {
             s.sezioni.push({ id: 'tu-' + c.id, titolo: t(c.chiave + '_t', c.titolo), testo: t(c.chiave + '_d', c.testo) });
         });
+        s.sezioni.push(...schedeGuida());
         s.nota = t('cb_tu_nota', 'Ogni passo si prova con la stessa fonte: cambiano la profondità e chi disegna la mappa, non l’argomento.');
         return s;
     }
@@ -594,6 +949,7 @@
         var FC = window.MappAIFilesCore;
         /* 0104 (ADR 0023): con la struttura della beta.8 sono tre, e sono quelle */
         var R = _st && _st.cart && _st.cart.riordino;
+        if (_st?.cart?.annuale) return [FC.SUB.projects, ...FC.RADICE_V2].join(' · ');
         if (FC && FC.RADICE_V2 && R && R.struttura === 2) return FC.RADICE_V2.join(' · ');
         var base = (FC && FC.SUB) ? Object.keys(FC.SUB).filter(function (k) { return k !== 'system'; }).map(function (k) { return FC.SUB[k]; }) : [];
         return base.concat([t('cb_ca_diag', 'Diagnostica')]).join(' · ');
@@ -649,7 +1005,7 @@
            la richiamerebbe — il riquadro resterebbe su «Cerco la cartella…»
            per sempre. Idempotente: al secondo giro lo stato non è più vuoto. */
         if (C.stato === 'vuoto') { _caricaCartelle(); C = _st.cart; }
-        var sez = { id: 'pr-cartelle', titolo: t('cb_ca_t', 'Gestione cartelle'), largo: true };
+        var sez = { id: 'pr-cartelle', titolo: t('cb_ca_t', 'Gestione cartelle'), largo: true, collassabile: true, chiusa: !_st.cartAperta };
         /* 0076 (ADR 0018): a interruttore acceso «Libera spazio» c'è SEMPRE quando
            c'è l'app, e la riga «Spazio di lavoro» anche negli stati in cui prima
            mancava — il 03/10 il docente col cassetto pieno non aveva niente da
@@ -1025,23 +1381,13 @@
         return sez;
     }
 
-    /* ── Allievi · Classi ────────────────────────────────────────────────────
-       Due viste gemelle: la TABELLA in alto (è quello che si viene a vedere) e
-       sotto i due comandi — «Crea profilo» e «Generico». Una regola sola in
-       comune: il clic sulla riga ATTIVA quel contesto, il comando in coda apre
-       la scheda per modificarla. */
+    /* Il nome attiva il contesto. Solo la matita ne apre la modifica. */
     function _righeContesto() {
-        var att = _attiva(), all = _allievo();
-        var gest = function (id) {
-            return {
-                /* NON `quieto`: quel ruolo, in una cella di comandi, diventa
-                   rosso al passaggio — è la veste del cestino di riga. Su
-                   «Gestisci» prometterebbe una perdita che non c'è. */
-                azioni: [{
-                    id: id, etichetta: t('cls_manage', 'Gestisci'), icona: 'settings-2',
-                    soloIcona: true
-                }]
-            };
+        var att = _attiva(), all = window.MappAIClasses?.activeStudentId?.();
+        const adattamento = {
+            semplice: t('cls_lang_base', 'Base (BES/DSA)'),
+            medio: t('cls_lang_medium', 'Medio (normale)'),
+            ricco: t('cls_lang_advanced', 'Avanzato')
         };
         var pallino = function (attivo, speciale, nome) {
             return {
@@ -1054,26 +1400,29 @@
 
         return {
             classi: _classi().map(function (c) {
+                const conteggio = window.MappAIClasses.disciplinesOf(c).length;
                 return _riga('cls:' + c.id, [
-                    pallino(!!(att && att.id === c.id), _speciale('cls', c), c.name),
-                    c.grade || '—',
-                    (c.register && t('cb_reg_' + c.register, c.register)) || '—',
-                    (window.MappAIClasses.disciplinesOf(c) || []).join(' · ') || '—',
-                    String((c.students || []).length),
-                    gest('cls-edit:' + c.id)
+                    pallino(!!(att && att.id === c.id), _speciale('cls', c), etichettaClasse(c)),
+                    { testo: String((c.students || []).length), ordine: (c.students || []).length },
+                    adattamento[c.register] || '—',
+                    { testo: String(conteggio), ordine: conteggio },
+                    c.sede || '—'
                 ]);
             }),
             allievi: _allievi().map(function (p, i) {
                 var cls = p.classId ? window.MappAIClasses.get(p.classId) : null;
-                var attivo = !!(all && p.nickname && p.nickname.toLowerCase() === all.toLowerCase());
+                var attivo = !!all && p.profiloId === all;
                 return _riga('stu:' + i, [
                     pallino(attivo, _speciale('stu', p), p.nickname || '—'),
-                    cls ? cls.name : '—',
-                    p.grade || '—',
-                    p.age ? String(p.age) : '—',
-                    (p.register && t('cb_reg_' + p.register, p.register)) || '—',
-                    (p.notes && String(p.notes).trim()) || '—',
-                    gest('stu-edit:' + i)
+                    cls ? etichettaClasse(cls) : nomeClasse(p.classeManuale || '') || '—',
+                    adattamento[p.register] || '—',
+                    cls?.sede || '—',
+                    ...(_st.dettagliAllievi ? [
+                        p.grade || '—', p.age ? String(p.age) : '—',
+                        (p.notes && String(p.notes).trim()) || '—'
+                    ] : []),
+                    { azioni: [{ id: 'stu-edit:' + i, icona: 'pencil', soloIcona: true,
+                        etichetta: t('stu_edit_title', 'Profilo allievo') + ' · ' + p.nickname }] }
                 ]);
             })
         };
@@ -1085,56 +1434,514 @@
         var att = _attiva(), all = _allievo();
         return all
             ? t('cb_ctx_allievo', 'Contesto attivo: allievo ') + all
-            : (att ? t('cb_ctx_classe', 'Contesto attivo: classe ') + att.name
+            : (att ? t('cb_ctx_classe', 'Contesto attivo: classe ') + etichettaClasse(att)
                 : t('cb_ctx_generico', 'Contesto attivo: generico — nessuna taratura.'));
     }
 
+    function annoVisibile(anno) { return window.MappAIFilesCore.annoVisibile(anno); }
+    function classeSedeAnno(c, nome) { return [nome, c.sede, annoVisibile(c.year)].filter(Boolean).join(' · '); }
+    function classeArchiviata(c, conAnno = true) {
+        const anno = annoVisibile(c.year);
+        const elenco = (window.MappAIClasses?.data?.archivedClasses || []).filter(v => annoVisibile(v.year) === anno);
+        const label = etichettaClasse(c, elenco, (v, nome) => [nome, v.sede || '—'].join(' · '));
+        return conAnno && anno ? anno + ' · ' + label : label;
+    }
+
     function _vistaClassi(s) {
+        const attiva = _attiva();
         s.tabelle = [{
-            id: 'tb-classi', titolo: t('cb_tb_classi', 'Profili classe'),
+            id: 'tb-classi', collassabile: false, ridimensionabile: false,
+            statoColonne: _st.tabClassi,
             vuota: t('cb_classe_nessuna', 'Nessuna classe. Creane una per tarare i contenuti sul livello dei tuoi allievi.'),
             colonne: [
-                { etichetta: t('cb_c_classe', 'Classe'), larghezza: '200px' },
-                { etichetta: t('cb_c_grado', 'Grado'), larghezza: '120px' },
-                { etichetta: t('cb_c_registro', 'Registro'), larghezza: '150px' },
+                { etichetta: t('cb_c_classe', 'Classe') },
+                { etichetta: t('cb_c_allievi', 'Allievi') },
+                { etichetta: t('cb_c_adattamento', 'Adattamento') },
                 { etichetta: t('cb_c_materie', 'Materie') },
-                { etichetta: t('cb_c_allievi', 'Allievi'), larghezza: '90px' },
-                { etichetta: t('cb_c_azioni', 'Azioni'), larghezza: '76px', ordinabile: false }
+                { etichetta: t('cls_sede', 'Sede') }
             ],
             righe: _righeContesto().classi
         }];
-        /* I comandi vivono nel piè, che dentro la console sta DENTRO l'area:
-           così stanno sotto la tabella, che è quello che si viene a vedere. */
+        if (attiva) {
+            s.sezioni.push({ id: 'cb-attiva', titolo: etichettaClasse(attiva),
+                rimandi: [{ id: 'cls-edit:' + attiva.id, etichetta: t('cls_class_details', 'Dettagli della classe'),
+                    soloIcona: true, icona: 'pencil', chiude: false }] });
+        }
         s.azioni = [
             { id: 'ctx-generico', etichetta: t('cls_generic', 'Generico'), icona: 'circle-dashed', chiude: false },
-            { id: 'nuova-classe', etichetta: t('cb_crea_profilo', 'Crea profilo'), icona: 'plus', ruolo: 'primario', chiude: false }
+            comandoStampaCartoncini(),
+            { id: 'nuova-classe', etichetta: t('cls_new_title', 'Nuova classe'), icona: 'plus', ruolo: 'primario', chiude: false }
+        ];
+        s.nota = _notaContesto();
+        if (window.electronAPI?.fineAnno) {
+            if (window.localStorage?.getItem('mappai_fine_anno') !== '0' && _classi().length) {
+                s.azioni.unshift({ id: 'anno-archivia', etichetta: t('fa_archivia', 'Archivia classe'), icona: 'archive', chiude: false });
+            }
+            s.azioni.unshift({ id: 'anno-archivio', etichetta: t('fa_archivio', 'Archivio delle classi'), icona: 'archive', chiude: false });
+        }
+        return s;
+    }
+
+    async function archivioClassi() {
+        const archivio = window.MappAIClasses?.data?.archivedClasses || [];
+        const anni = [...new Set(archivio.map(c => annoVisibile(c.year)))].sort().reverse();
+        const scelta = await MM().open({
+            titolo: t('fa_archivio', 'Archivio delle classi'),
+            suApertura(box) { box.classList.add('cb-archivio'); },
+            sezioni: anni.length ? anni.map((anno, i) => ({
+                id: 'anni-archiviati-' + i, titolo: t('cls_year', 'Anno scolastico') + ' ' + anno,
+                collassabile: true, chiusa: i > 0,
+                azioni: archivio.filter(c => annoVisibile(c.year) === anno)
+                    .sort((a,b) => nomeClasse(a.name).localeCompare(nomeClasse(b.name), 'it', {numeric:true}) || (a.sede || '').localeCompare(b.sede || ''))
+                    .map(c => ({ id: 'anno-storico:' + c.id, etichetta: classeArchiviata(c, false), chiude: true }))
+            })) : [{ id: 'vuoto', testo: t('fa_vuoto', 'Nessuna classe archiviata.') }],
+            azioni: [{ id: 'fine', etichetta: t('mm_chiudi', 'Chiudi') }]
+        });
+        if (scelta?.azione?.startsWith('anno-storico:')) await consultaAnnualita(scelta.azione.slice('anno-storico:'.length));
+    }
+
+    async function operazioneAnno(input) {
+        const r = await window.electronAPI.fineAnno(input);
+        if (!r?.ok) throw new Error(r?.error || t('fa_errore', 'Operazione non riuscita.'));
+        return r;
+    }
+
+    function aiutoAnno(azione) {
+        const info = {
+            archivia: ['fa_archivia', 'Archivia classe', 'fa_riepilogo', 'Progetti e attività restano nell’archivio.'],
+            riusa: ['fa_riusa', 'Riusa in altra classe', 'fa_solo_didattica', 'Copia mappa, fonti e materiali.'],
+            continua: ['fa_continua', 'Continua con la stessa classe', 'fa_solo_didattica', 'Collega la nuova annualità alla precedente.']
+        }[azione];
+        return MM().avviso({ titolo:t(info[0],info[1]), testo:t(info[2],info[3]), icona:'circle-help' });
+    }
+
+    async function archiviaClasse(classe) {
+        const classi = classe ? [classe] : _classi();
+        const scelta = await MM().open({
+            titolo: t('fa_archivia', 'Archivia classe'), icona: 'archive',
+            suApertura(box) { box.classList.add('mm-annualita'); },
+            sezioni: [{ campi: [
+                { id: 'classe', tipo: 'scelta', valore: classe?.id || '', etichetta: t('cb_c_classe', 'Classe'), opzioni: classi.map(c =>
+                    ({ valore: c.id, etichetta: etichettaClasse(c, classi, classeSedeAnno) })) },
+                { id: 'anno', tipo: 'testo', valore: annoVisibile(classe?.year), etichetta: t('fa_anno', 'Anno scolastico (es. 2025-2026)'), obbligatorio: true }
+            ] }], azioni: [{ id: 'no', etichetta: t('mm_annulla', 'Annulla') }, { id: 'ok', etichetta: t('fa_verifica', 'Verifica'), ruolo: 'primario' }]
+        });
+        if (scelta?.azione !== 'ok') return;
+        const richiesta = { classId: scelta.valori.classe, year: scelta.valori.anno };
+        const r = await operazioneAnno({ ...richiesta, azione: 'anteprima' });
+        const titoli = r.progetti.map(p => [p.discDir, p.progetto?.titolo || p.folderName].filter(Boolean).join(' · '));
+        if (!await MM().conferma({ titolo: [nomeClasse(r.piano.name), r.piano.sede, annoVisibile(r.piano.year)].filter(Boolean).join(' · '),
+            testo: [t('fa_riepilogo', 'La classe esce dagli elenchi attivi. I progetti e le attività svolte restano consultabili in archivio.'), ...titoli].join('\n'),
+            conferma: t('fa_archivia', 'Archivia classe') })) return;
+        const aperto = typeof appState !== 'undefined' && appState.activeVaultPath;
+        const idAperto = typeof StorageManager !== 'undefined' && StorageManager.currentProjectId;
+        if (window.mappaiOccupato?.() || r.progetti.some(p => p.fullPath === aperto || p.projectId === idAperto)) {
+            throw new Error(t('fa_occupato', 'Chiudi prima il progetto aperto e attendi il salvataggio.'));
+        }
+        const esito = await operazioneAnno({ ...richiesta, azione: 'archivia', firma: r.firma });
+        window.MappAIClasses.applicaFineAnno(esito.registro);
+        _ridisegna();
+        return true;
+    }
+
+    async function consultaAnnualita(classId) {
+        const r = await operazioneAnno({ azione: 'consulta', classId });
+        const attivita = await window.electronAPI.studySessionsList();
+        if (!attivita.success) throw new Error(attivita.error);
+        const ids = new Set(r.progetti.filter(p => !p.incerto).map(p => p.projectId));
+        const sessioni = (attivita.rows || []).filter(s => ids.has(s.projectId));
+        const legacy = (attivita.rows || []).filter(s => !s.projectId && s.className === r.anno.name);
+        const prosegui = t('fa_continua_classe','Continua con la {classe}').replace('{classe}', () => nomeClasse(r.anno.name));
+        const scelta = await MM().open({
+            titolo: classeArchiviata(r.anno),
+            taglia: 'l', icona: 'archive',
+            sezioni: [{ titolo: t('fa_progetti', 'Progetti e materiali'), azioni: r.progetti.map((p,i) =>
+                ({ id: 'p'+i, etichetta: p.incerto ? p.projectId + ' · ' + t('fa_incerto', 'Da verificare') :
+                    [p.discDir, p.progetto?.titolo || p.folderName].filter(Boolean).join(' · '), spento: !!p.incerto, icona: 'folder' })) },
+            { titolo: t('fa_attivita', 'Attività svolte'), azioni: sessioni.map((s,i) =>
+                ({ id: 's'+i, etichetta: [s.date, s.activity, s.map].filter(Boolean).join(' · '), icona: 'folder' })),
+                testo: legacy.length ? t('fa_legacy', 'Attività senza ID non attribuite') + ': ' + legacy.length : '' }],
+            azioni: [
+                ...(ids.size && window.localStorage?.getItem('mappai_fine_anno') !== '0' ? [
+                    { id:'riusa', etichetta:t('fa_riusa','Riusa in altra classe') },
+                    { id:'aiuto-riusa', etichetta:t('fa_riusa','Riusa in altra classe') + ' · ?', icona:'circle-help', soloIcona:true, chiude:false },
+                    { id:'continua', etichetta:prosegui },
+                    { id:'aiuto-continua', etichetta:prosegui + ' · ?', icona:'circle-help', soloIcona:true, chiude:false }
+                ] : []),
+                { id: 'fine', etichetta: t('mm_chiudi', 'Chiudi') }],
+            suApertura(box) {
+                box.classList.add('mm-annualita', 'mm-archivio-classe');
+                // Come yearAction del kit, il comando resta accanto al suo aiuto.
+                for (const id of ['riusa','continua']) {
+                    const pulsante = box.querySelector('[data-azione="' + id + '"]');
+                    const aiuto = box.querySelector('[data-azione="aiuto-' + id + '"]');
+                    if (!pulsante || !aiuto) continue;
+                    const gruppo = document.createElement('div');
+                    gruppo.className = 'mm-azione-anno';
+                    pulsante.before(gruppo);
+                    gruppo.append(pulsante,aiuto);
+                }
+            },
+            suAzione(ev,box) {
+                if (!ev.azione.startsWith('aiuto-')) return;
+                const comando = box.querySelector('[data-azione="' + ev.azione + '"]');
+                aiutoAnno(ev.azione.slice(6)).then(() => comando?.focus());
+                return false;
+            }
+        });
+        const id = scelta?.azione || '';
+        if (id === 'riusa' || id === 'continua') return scegliRiuso(r, id === 'continua');
+        let aperto;
+        if (/^p\d+$/.test(id)) aperto = await operazioneAnno({ azione: 'apri-progetto', classId, projectId: r.progetti[Number(id.slice(1))].projectId });
+        if (/^s\d+$/.test(id)) aperto = await window.electronAPI.studySessionOpenFolder({ dir: sessioni[Number(id.slice(1))].dir });
+        if (aperto && (aperto.ok === false || aperto.success === false)) throw new Error(aperto.error);
+    }
+
+    async function scegliRiuso(archivio, continua) {
+        const anno = archivio.anno, disponibili = archivio.progetti.filter(p => !p.incerto);
+        const titolo = continua ? t('fa_continua','Continua con la stessa classe') : t('fa_riusa','Riusa in altra classe');
+        const nuova = { valore:'', etichetta:t('fa_crea','Crea una nuova classe') };
+        const attive = _classi();
+        const successiva = continua && attive.find(c => c.previousId === anno.id);
+        const campi = disponibili.map((p,i) => ({ id:'p'+i, tipo:'spunta', valore:false,
+            etichetta:[p.discDir,p.progetto?.titolo || p.folderName].filter(Boolean).join(' · ') }));
+        if (!continua) campi.push({ id:'dest', tipo:'scelta', etichetta:t('fa_dest','Classe di destinazione'),
+            opzioni:[...attive.map(c => ({ valore:c.id, etichetta:etichettaClasse(c, attive, classeSedeAnno) })), nuova] });
+        const scelta = await MM().open({ titolo, icona:'archive', sezioni:[{ titolo:classeArchiviata(anno), campi }],
+            suApertura(box) {
+                box.classList.add('mm-annualita');
+                const dest = box.querySelector('select[data-campo="dest"]');
+                if (dest) {
+                    window.MappAIDocEditor?.assicuraStili?.();
+                    window.MappAIDocEditor?.menuDaSelect?.(dest);
+                }
+            },
+            azioni:[{id:'no',etichetta:t('mm_annulla','Annulla')},{id:'ok',etichetta:t('fa_verifica','Verifica'),ruolo:'primario'}] });
+        if (scelta?.azione !== 'ok') return;
+        const richiesta = { classId:anno.id, continua, destId:successiva?.id || scelta.valori.dest || '',
+            progetti:disponibili.filter((p,i) => scelta.valori['p'+i]).map(p=>p.projectId) };
+        if (!richiesta.progetti.length) throw new Error(t('fa_seleziona','Seleziona almeno un progetto.'));
+        if (!richiesta.destId) {
+            const prossimo = Number(anno.year.slice(0,4))+1;
+            const nomeIniziale = continua ? nomeClasse(anno.name) : '';
+            const meta = await MM().open({ titolo:t('fa_crea','Crea una nuova classe'), icona:'graduation-cap',
+                suApertura(box) { box.classList.add('mm-annualita'); },
+                sezioni:[{ campi:[
+                {id:'nome',tipo:'testo',etichetta:t('cb_c_classe','Classe'),valore:nomeIniziale,obbligatorio:true},
+                {id:'sede',tipo:'testo',etichetta:t('fa_sede','Sede'),valore:anno.sede},
+                {id:'year',tipo:'testo',etichetta:t('cls_year','Anno scolastico'),valore:prossimo+'-'+(prossimo+1),obbligatorio:true}
+            ] }], azioni:[{id:'no',etichetta:t('mm_annulla','Annulla')},{id:'ok',etichetta:t('fa_verifica','Verifica'),ruolo:'primario'}] });
+            if (meta?.azione !== 'ok') return;
+            const nome = continua && meta.valori.nome === nomeIniziale ? anno.name : meta.valori.nome;
+            Object.assign(richiesta,{ nome, sede:meta.valori.sede, year:meta.valori.year });
+        }
+        const piano = await operazioneAnno({ ...richiesta, azione:'anteprima-riuso' });
+        const destinazione = piano.destinazione.split(' · ').map((valore, i) =>
+            i === 0 ? annoVisibile(valore) : i === 1 ? nomeClasse(valore) : valore).join(' · ');
+        const testo = [[nomeClasse(anno.name),anno.sede,annoVisibile(anno.year)].filter(Boolean).join(' · ')+' → '+destinazione,
+            t('fa_copia','Copia i progetti pronti')+' ('+piano.pronti.length+'/'+richiesta.progetti.length+')',
+            t('fa_solo_didattica','Copie locali di mappa, fonti e materiali. Iscritti, consegne e risultati restano nell’anno di origine.'),
+            ...piano.pronti.map(p => p.rel), ...piano.esclusi.map(p => p.nome+' · '+p.motivo)].join('\n');
+        if (!piano.pronti.length) { await MM().avviso({ titolo:destinazione, testo }); return; }
+        if (!await MM().conferma({ titolo:destinazione, testo, conferma:t('fa_copia','Copia i progetti pronti') })) return;
+        if (window.mappaiOccupato?.()) throw new Error(t('fa_occupato','Chiudi prima il progetto aperto e attendi il salvataggio.'));
+        const risposta = await operazioneAnno({ ...richiesta, azione:'riusa', firma:piano.firma });
+        window.MappAIClasses.applicaFineAnno(risposta.registro);
+        _ridisegna();
+        toast(t('fa_copiati','Progetti copiati')+' · '+risposta.ids.length,'success');
+    }
+
+    function comandoStampaCartoncini() {
+        return { id: 'stampa-cartoncini', etichetta: t('cb_stampa_cartoncini', 'Stampa cartoncini'), icona: 'printer', soloIcona: true, chiude: false };
+    }
+
+    function montaMazzo(box, area) {
+        const doc = area.ownerDocument;
+        const mazzo = area.querySelector('[data-sez="cb-mazzo"]');
+        const stato = _st.mazzo;
+        mazzo.parentElement.prepend(mazzo);
+        const intro = area.querySelector('[data-sez="cb-mazzo-intro"] .mm-sez__c');
+        intro.append(mazzo.querySelector('.mm-testo'));
+        const facce = doc.createElement('div');
+        facce.className = 'cb-facce';
+        for (const lato of ['fronte','retro']) {
+            const sezione = area.querySelector('[data-sez="cb-mazzo-' + lato + '"]');
+            sezione.querySelector('.mm-sez__t').textContent = lato === 'fronte' ? t('cb_card_front','Fronte') : t('cb_card_back','Retro');
+            sezione.querySelector('.mm-testo').remove();
+            facce.append(sezione);
+        }
+        mazzo.append(facce);
+        const stampa = mazzo.querySelector('[data-azione="stampa-cartoncini"]');
+        stampa.removeAttribute('data-azione');
+        const menu = doc.createElement('div');
+        menu.id = 'cb-stampa-mazzo';
+        menu.className = 'mm-pdf-menu cb-stampa-mazzo';
+        menu.popover = 'auto';
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-label', stampa.getAttribute('aria-label'));
+        stampa.setAttribute('popovertarget', menu.id);
+        stampa.setAttribute('aria-haspopup', 'dialog');
+        function bottone(label, classe, azione) {
+            const b = doc.createElement('button');
+            b.type = 'button';
+            b.className = classe;
+            b.textContent = label;
+            b.addEventListener('click', azione);
+            return b;
+        }
+        const pdf = bottone('PDF', 'mm-btn cb-mazzo-pdf', () => prepara('pdf'));
+        async function prepara(azione) {
+            if (pdf.disabled) return;
+            stampa.disabled = pdf.disabled = true;
+            try {
+                await stampaCartoncini({...stato}, {azione, destinazionePdf:'scarica', valori:{...stato}});
+            } finally { stampa.disabled = pdf.disabled = false; }
+        }
+        const ambiti = {
+            singolo: t('cb_stampa_uno','Stampa singolo'),
+            mazzo: t('cb_stampa_tutti','Stampa tutti'),
+            prova: t('cb_stampa_prova','Stampa foglio di prova')
+        };
+        for (const [ambito, testo] of Object.entries(ambiti)) {
+            menu.append(bottone(testo, 'mm-menu-voce', async () => {
+                stato.ambito = ambito;
+                pdf.title = 'PDF · ' + testo;
+                menu.hidePopover();
+                await prepara('stampa');
+                stampa.focus();
+            }));
+        }
+        pdf.title = 'PDF · ' + ambiti[stato.ambito];
+        const gruppo = doc.createElement('fieldset');
+        const legenda = doc.createElement('legend');
+        legenda.textContent = t('cb_cartoncini_lato','Ribaltamento fronte-retro');
+        gruppo.append(legenda);
+        for (const {valore,etichetta} of latiCartoncini()) {
+            const label = doc.createElement('label');
+            label.className = 'mm-menu-voce';
+            const radio = doc.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'cb-lato';
+            radio.checked = stato.lato === valore;
+            radio.addEventListener('change', () => {
+                stato.lato = valore;
+                aggiornaFacceCartoncino(box);
+            });
+            label.append(radio, etichetta);
+            gruppo.append(label);
+        }
+        menu.append(gruppo);
+        menu.addEventListener('toggle', () => {
+            if (menu.matches(':popover-open')) menu.querySelector('button').focus();
+        });
+        const prova = bottone(t('cb_prova_scanner','Prova lo scanner'), 'mm-btn cb-scanner', () =>
+            vaiDallaCabina(box, () => window.MappAITeach.setMode('teach', 'quiz-cartoncini')));
+        const icona = doc.createElement('i');
+        icona.dataset.lucide = 'scan-line';
+        icona.setAttribute('aria-hidden','true');
+        prova.prepend(icona);
+        const gruppoPdf = doc.createElement('div');
+        gruppoPdf.className = 'cb-uscita';
+        gruppoPdf.append(pdf, prova);
+        stampa.after(menu, gruppoPdf);
+        window.safeCreateIcons?.();
+    }
+
+    function _vistaCartoncini(s) {
+        s.area = 'due';
+        s.sezioni = [
+            { id: 'cb-mazzo-intro', largo: true, titolo: t('cb_mazzo_intro', 'Interattivo e senza smartphone'),
+                dati: [
+                    { etichetta: t('cb_mazzo_domande', 'Le domande'),
+                        valore: t('cb_mazzo_domande_d', 'Distribuiscile stampate su carta. Gli allievi possono leggerle e riflettere.') },
+                    { etichetta: t('cb_mazzo_ipotesi', 'Le ipotesi'),
+                        valore: t('cb_mazzo_ipotesi_d', 'Se serve, ogni allievo può scrivere una prima ipotesi personale sul retro del foglio plastificato.') },
+                    { etichetta: t('cb_mazzo_risposte', 'Poi le risposte'),
+                        valore: t('cb_mazzo_risposte_d', 'Quando vuoi, puoi proiettare le opzioni di risposta e scansionare i codici per raccogliere le scelte individuali. Poi puoi analizzarle insieme alla classe.') }
+                ],
+                sotto: t('cb_mazzo_intro_sondaggi', 'Oltre alle domande a scelta multipla con una sola risposta corretta, puoi avviare **sondaggi in cui ogni allievo può dare più risposte**.') + '\n' +
+                    t('cb_mazzo_intro_report', '**Tutti i report delle attività rimangono salvati.** Puoi avviare una nuova raccolta anche in un altro momento dell’anno per **osservare come cambiano le risposte nel tempo**.') },
+            { id: 'cb-mazzo', largo: true, nuda: true,
+                titolo: t('cb_mazzo_t', 'Il mazzo per la classe'),
+                testo: t('cb_mazzo_d', 'Ogni allievo risponde ruotando un cartoncino. Stampa i 30 fogli A4 al 100%, scegliendo lo stesso lato di ribaltamento nel PDF e nella stampante. Plastifica il mazzo e distribuiscilo quando serve, oppure lascia a ogni allievo il suo cartoncino.'),
+                campi: [
+                    { id: 'mazzo-numero', tipo: 'scelta', etichetta: t('cb_card_preview', 'Cartoncino in anteprima'),
+                        valore: String(_st.mazzo.numero), opzioni: Array.from({length: window.MappAIStampaCartoncini?.conta?.() || 30}, (_, i) => ({
+                            valore: String(i + 1), etichetta: t('cb_card', 'Cartoncino') + ' ' + (i + 1) })) }
+                ],
+                azioni: [comandoStampaCartoncini()] },
+            { id: 'cb-mazzo-fronte', titolo: t('cb_mazzo_fronte', 'Fronte · verso la fotocamera'),
+                figura: { src: 'quiz-cartoncini/esempio-12-fronte.png', larga: true,
+                    alt: t('cb_mazzo_fronte_alt', 'Fronte del cartoncino 12. Attorno al codice, A in alto, B a destra, C in basso e D a sinistra.') },
+                testo: t('cb_mazzo_fronte_d', 'Il disegno identifica il cartoncino. La lettera sul bordo superiore dà la risposta. Qui il cartoncino 12 comunica A.') },
+            { id: 'cb-mazzo-retro', titolo: t('cb_mazzo_retro', 'Retro · verso l’allievo'),
+                figura: { src: 'quiz-cartoncini/esempio-12-retro.png', larga: true,
+                    alt: t('cb_mazzo_retro_alt', 'Retro del 12, ribaltato sul lato lungo. Numero bianco nel disco nero, centro libero, A in alto, B a sinistra, C in basso e D a destra.') },
+                testo: t('cb_mazzo_retro_d', 'Per rispondere B, gira il foglio finché vedi la B in alto sul retro. Controlla la lettera e alza il cartoncino con il codice rivolto al docente.') },
+            { id: 'cb-mazzo-camera', largo: true, titolo: t('cb_mazzo_camera', 'Scegli come collegare la fotocamera'),
+                dati: [
+                    { etichetta: t('cb_mazzo_continuity', 'Mac e iPhone · Continuity'),
+                        valore: t('cb_mazzo_continuity_d', 'Interrompi la condivisione dell’hotspot dell’iPhone e lascia attivi Wi-Fi e Bluetooth. Nello scanner di INSEGNA scegli «Fotocamera di sistema», seleziona l’iPhone e premi «Attiva fotocamera».') },
+                    { etichetta: t('cb_mazzo_browser', 'Telefono via hotspot'),
+                        valore: t('cb_mazzo_browser_d', 'Prima della lezione, in «Quiz con cartoncini» scegli «Telefono via hotspot» come sorgente video e premi «Prepara telefono». Apri la pagina sul telefono e attendi «Pronto per l’uso offline». Internet serve a scaricare o aggiornare la pagina. Il sito riceve i normali dati della visita, come l’indirizzo IP. Se cancelli i dati del sito, ripeti la preparazione.') }
+                ] },
+            { id: 'cb-mazzo-hotspot', largo: true, titolo: t('cb_mazzo_hotspot', 'Dal telefono al portatile via hotspot'),
+                testo: t('cb_mazzo_hotspot_d', 'In aula, attiva l’hotspot del telefono e collegavi il portatile. Con la pagina già preparata bastano i due dispositivi e la loro rete Wi-Fi.'),
+                dati: [
+                    { etichetta: t('cb_mazzo_invito', '1. Invito sul portatile'),
+                        valore: t('cb_mazzo_invito_d', 'Premi «Abbina via hotspot». Inquadra il QR con il telefono, aprilo nello stesso browser usato per la preparazione e consenti l’accesso alla fotocamera. La parte dell’indirizzo dopo # contiene i dati dell’invito e viene letta solo sul telefono.') },
+                    { etichetta: t('cb_mazzo_conferma', '2. Conferma sul telefono'),
+                        valore: t('cb_mazzo_conferma_d', 'Sul portatile premi «Leggi la conferma con la webcam» e mostra il QR del telefono alla webcam. MappAI controlla che corrisponda all’invito e chiude la webcam. Ora puoi girare il telefono verso la classe.') },
+                    { etichetta: t('cb_mazzo_video', '3. Scansione in classe'),
+                        valore: t('cb_mazzo_video_d', 'WebRTC trasmette il video dal telefono direttamente al portatile. Sullo stesso Wi-Fi viaggiano i comandi per aprire e chiudere i giri, il testo della domanda, lo stato del giro e il numero di schede lette. I due QR permettono di collegarsi senza un server di abbinamento o di inoltro.') },
+                    { etichetta: t('cb_mazzo_locale', '4. Salvataggio locale'),
+                        valore: t('cb_mazzo_locale_d', 'Sul portatile MappAI analizza i fotogrammi in memoria e salva il numero del cartoncino e la scelta. Lo scanner non registra il video e non invia immagini, nomi o risposte al sito o a servizi di intelligenza artificiale. La finestra di prova conserva le sue raccolte in un registro locale separato.') }
+                ] },
+            { id: 'cb-mazzo-risultati', largo: true, titolo: t('cb_mazzo_risultati', 'Rivedi le risposte'),
+                testo: t('cb_mazzo_risultati_d', 'Per le raccolte avviate da INSEGNA, apri «Risultati cartoncini» e scegli classe e materia. Le risposte restano sul portatile anche quando cambi domanda o chiudi il quiz.'),
+                dati: [
+                    { etichetta: t('cb_mazzo_quiz', 'Quiz a risposta singola'),
+                        valore: t('cb_mazzo_quiz_d', 'Per ogni allievo vedi 1 punto per la risposta corretta e 0 per quella errata. Le risposte mancanti sono indicate a parte.') },
+                    { etichetta: t('cb_mazzo_sondaggio', 'Sondaggio a scelta multipla'),
+                        valore: t('cb_mazzo_sondaggio_d', 'Vedi le lettere scelte da ogni allievo e i totali per opzione. Ogni cartoncino conta una sola volta per lettera, senza punteggio.') }
+                ] }
+        ];
+        return s;
+    }
+
+    function latiCartoncini() {
+        return [{ valore: 'lungo', etichetta: t('cb_cartoncini_lungo', 'Lato lungo') },
+            { valore: 'corto', etichetta: t('cb_cartoncini_corto', 'Lato corto') }];
+    }
+
+    let aggiornamentoCartoncino = 0;
+    async function aggiornaFacceCartoncino(box) {
+        const generation = ++aggiornamentoCartoncino;
+        const {numero, lato} = _st.mazzo;
+        const titolo = box.querySelector('[data-sez="cb-mazzo"] > .mm-sez__t');
+        if (titolo) {
+            titolo.setAttribute('aria-live', 'polite');
+            titolo.textContent = t('cb_card', 'Cartoncino') + ' ' + numero;
+        }
+        const facce = ['fronte', 'retro'].map(face => box.querySelector('[data-sez="cb-mazzo-' + face + '"] .mm-fig'));
+        if (facce.some(face => !face) || !window.MappAIStampaCartoncini || !window.pdfjsLib) return;
+        let doc;
+        try {
+            const pdf = await window.MappAIStampaCartoncini.genera(lato, {numero});
+            if (generation !== aggiornamentoCartoncino || !box.isConnected) return;
+            const data = pdf.output('arraybuffer');
+            doc = await window.pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
+            const canvases = await Promise.all(facce.map(async (face, i) => {
+                const page = await doc.getPage(i + 1);
+                const viewport = page.getViewport({scale: .8});
+                const canvas = face.ownerDocument.createElement('canvas');
+                canvas.className = face.className;
+                canvas.width = Math.ceil(viewport.width);
+                canvas.height = Math.ceil(viewport.height);
+                canvas.setAttribute('role', 'img');
+                canvas.setAttribute('aria-label', (i ? t('cb_card_back', 'Retro') : t('cb_card_front', 'Fronte')) + ' · ' + t('cb_card', 'Cartoncino') + ' ' + numero);
+                await page.render({viewport, canvasContext: canvas.getContext('2d')}).promise;
+                return canvas;
+            }));
+            if (generation === aggiornamentoCartoncino && box.isConnected) facce.forEach((face,i) => face.replaceWith(canvases[i]));
+        } catch (error) {
+            if (generation === aggiornamentoCartoncino && box.isConnected) toast(t('cb_card_preview_error', 'Anteprima del cartoncino non disponibile.'), 'warning');
+        } finally { await doc?.destroy(); }
+    }
+
+    async function stampaCartoncini(anteprima, diretta) {
+        var scelta = diretta || await MM().open({
+            titolo: t('cb_stampa_cartoncini', 'Stampa cartoncini'), icona: 'printer', taglia: 's',
+            sezioni: [{ testo: t('cb_cartoncini_istruzioni', '30 cartoncini su 30 fogli A4. Scegli il lato su cui giri il foglio. Nella finestra di stampa usa lo stesso lato e la scala 100%.'),
+                campi: [{ id: 'lato', tipo: 'scelta', etichetta: t('cb_cartoncini_lato', 'Ribaltamento fronte-retro'), valore: anteprima?.lato || 'lungo',
+                    opzioni: latiCartoncini() }, ...(anteprima ? [{ id: 'ambito', tipo: 'scelta', etichetta: t('cb_card_pages', 'Fogli'), valore: 'mazzo', opzioni: [
+                        {valore: 'mazzo', etichetta: t('cb_card_deck', 'Mazzo completo')},
+                        {valore: 'singolo', etichetta: t('cb_card', 'Cartoncino') + ' ' + anteprima.numero},
+                        {valore: 'prova', etichetta: t('cb_card_test_sheet', 'Foglio di prova')}
+                    ] }] : [])] }],
+            azioni: [{ id: 'annulla', etichetta: t('mm_annulla', 'Annulla') },
+                { id: 'stampa', etichetta: t('cb_stampa_cartoncini', 'Stampa cartoncini'), icona: 'printer', soloIcona: true },
+                { id: 'pdf', etichetta: 'PDF', ruolo: 'primario', menuPdf: true }]
+        });
+        if (!scelta || !['pdf', 'stampa'].includes(scelta.azione)) return;
+        try {
+            var lato = scelta.valori.lato;
+            var ambito = scelta.valori.ambito || 'mazzo';
+            var opzioni = anteprima && ambito !== 'mazzo' ? {numero: anteprima.numero, prova: ambito === 'prova'} : undefined;
+            var parte = !opzioni ? 'cartoncini' : (opzioni.prova ? 'prova-cartoncino-' : 'cartoncino-') + opzioni.numero;
+            var proposto = 'MappAI-' + parte + '-A4-lato-' + lato + '.pdf';
+            if (scelta.azione === 'stampa') {
+                var fogli = await window.MappAIStampaCartoncini.genera(lato, opzioni);
+                await window.MappAIDocBar.stampaPdf(fogli, proposto);
+                return;
+            }
+            var nome = scelta.destinazionePdf === 'scarica' ? proposto : await window.MappAINomePdf.scegli(proposto);
+            if (!nome) return;
+            var pdf = await window.MappAIStampaCartoncini.genera(lato, opzioni);
+            await window.MappAINomePdf.scarica(nome, pdf.output('blob'));
+        } catch (e) {
+            toast(t('cb_cartoncini_errore', 'Impossibile creare il PDF dei cartoncini.'), 'error');
+        }
+    }
+
+    function _vistaAllievi(s) {
+        s.tabelle = [{
+            id: 'tb-allievi', collassabile: false, ridimensionabile: false,
+            statoColonne: _st.tabAllievi,
+            vuota: t('cb_allievi_vuoto', 'Nessun profilo. Seleziona «Nuovo allievo» per aggiungerne uno.'),
+            colonne: [
+                { etichetta: t('cb_c_allievo', 'Allievo') },
+                { etichetta: t('cb_c_classe', 'Classe') },
+                { etichetta: t('cb_c_adattamento', 'Adattamento') },
+                { etichetta: t('cls_sede', 'Sede') },
+                ...(_st.dettagliAllievi ? [
+                    { etichetta: t('cb_c_grado', 'Grado') },
+                    { etichetta: t('cb_c_eta', 'Età') },
+                    { etichetta: t('cb_c_note', 'Note per la taratura') }
+                ] : []),
+                { etichetta: '', larghezza: '52px', ordinabile: false }
+            ],
+            righe: _righeContesto().allievi
+        }];
+        const attivo = _allievo();
+        const idAttivo = window.MappAIClasses?.activeStudentId?.();
+        const indice = idAttivo ? _allievi().findIndex(p => p.profiloId === idAttivo) : -1;
+        if (indice >= 0) {
+            s.sezioni.push({ id: 'cb-attiva', titolo: attivo,
+                rimandi: [{ id: 'stu-edit:' + indice, etichetta: t('stu_edit_title', 'Profilo allievo') + ' · ' + attivo,
+                    soloIcona: true, icona: 'pencil', chiude: false }] });
+        }
+        s.azioni = [
+            { id: 'ctx-generico', etichetta: t('cls_generic', 'Generico'), icona: 'circle-dashed', chiude: false },
+            { id: 'colonne-allievi', etichetta: _st.dettagliAllievi ? t('cb_meno_colonne', 'Nascondi dettagli') : t('cb_piu_colonne', 'Mostra dettagli'), chiude: false },
+            { id: 'nuovo-allievo', etichetta: t('cb_nuovo_allievo', 'Nuovo allievo'), icona: 'plus', ruolo: 'primario', chiude: false }
         ];
         s.nota = _notaContesto();
         return s;
     }
 
-    function _vistaAllievi(s) {
-        s.tabelle = [{
-            id: 'tb-allievi', titolo: t('cb_tb_allievi', 'Profili allievo'),
-            vuota: t('stu_empty', 'Nessuna scheda studente. Creane una per un allievo che segui (es. sostegno).'),
-            colonne: [
-                { etichetta: t('cb_c_allievo', 'Allievo'), larghezza: '190px' },
-                { etichetta: t('cb_c_classe', 'Classe'), larghezza: '130px' },
-                { etichetta: t('cb_c_grado', 'Grado'), larghezza: '100px' },
-                { etichetta: t('cb_c_eta', 'Età'), larghezza: '80px' },
-                { etichetta: t('cb_c_preset', 'Preset'), larghezza: '150px' },
-                { etichetta: t('cb_c_note', 'Note per la taratura') },
-                { etichetta: t('cb_c_azioni', 'Azioni'), larghezza: '76px', ordinabile: false }
-            ],
-            righe: _righeContesto().allievi
-        }];
-        s.azioni = [
-            { id: 'ctx-generico', etichetta: t('cls_generic', 'Generico'), icona: 'circle-dashed', chiude: false },
-            { id: 'nuovo-allievo', etichetta: t('cb_crea_profilo', 'Crea profilo'), icona: 'user-plus', ruolo: 'primario', chiude: false }
-        ];
-        s.nota = t('cb_allievi_nota', 'Le schede allievo sono la taratura individuale: si creano qui con «Crea profilo».') +
-            ' · ' + _notaContesto();
-        return s;
+    async function apriRegistroConsumi() {
+        const C = _UC();
+        const scelta = await MM().open({
+            titolo: t('cb_registro_consumi','Registro dei consumi'), taglia: 'l',
+            suApertura(box) { box.classList.add('cb-registro'); },
+            tabelle: [{
+                id: 'ud-registro', ridimensionabile: false,
+                colonne: [t('cb_progetto','Progetto'), 'Provider', t('cb_modello','Modello'), 'Token IN', 'Token OUT']
+                    .map(etichetta => ({ etichetta })),
+                righe: _st.ud.records.map(r => [r.project || '—', r.provider === 'infomaniak' ? 'Infomaniak' : 'Google Gemini',
+                    r.model || '—', ...[r.inTok,r.outTok].map(n => r.usageKnown === false ? '—' : {testo:C.fmtTok(n),ordine:n})]),
+                vuota: t('ud_empty_title','Nessun consumo registrato')
+            }],
+            azioni: [
+                { id:'cartella', etichetta:t('ud_tip_folder','Apri la cartella del registro su disco'), icona:'folder-open' },
+                { id:'fine', etichetta:t('mm_chiudi','Chiudi') }
+            ]
+        });
+        if (scelta?.azione === 'cartella') {
+            if (window.electronAPI?.usageOpenFolder) window.electronAPI.usageOpenFolder();
+            else toast(t('cb_no_electron', 'Disponibile solo nell’app installata.'), 'warning');
+        }
     }
 
     function _vistaConsumi(s) {
@@ -1170,13 +1977,13 @@
                        ha già il nome SOPRA (lo emette `campoHtml` del motore dal
                        16/8), e la copia sotto spingeva il campo fuori dalla riga
                        dei bottoni (packet 0087, 8/10). */
-                    etichetta: t('ud_rate', 'Tasso USD→CHF'), min: 0.1, max: 3
+                    etichetta: '$→CHF', min: 0.1, max: 3
                 }
             ],
             azioni: [
-                { id: 'ud-stampa', etichetta: t('ud_print', 'Stampa'), icona: 'printer', chiude: false },
-                { id: 'ud-aggiorna', etichetta: t('cb_ud_aggiorna', 'Aggiorna elenco'), icona: 'refresh-cw', chiude: false },
-                { id: 'ud-cartella', etichetta: t('ud_tip_folder', 'Apri la cartella del registro su disco'), icona: 'folder-open', soloIcona: true, chiude: false }
+                { id: 'ud-stampa', etichetta: t('ud_tip_print', 'Genera il report stampabile'), icona: 'printer', soloIcona: true, chiude: false },
+                { id: 'ud-aggiorna', etichetta: t('cb_ud_aggiorna', 'Aggiorna elenco'), icona: 'refresh-cw', soloIcona: true, chiude: false },
+                { id: 'ud-registro', etichetta: t('cb_registro_consumi','Registro dei consumi'), icona: 'folder-open', soloIcona: true, chiude: false }
             ]
         });
         if (!_st.ud.vaultDisponibile) s.sezioni.push({ id: 'ud-vault-errore', nuda: true,
@@ -1210,9 +2017,21 @@
         } catch (e) { return false; }
     }
 
+    function salvaMaterieProfilo(discipline) {
+        const TP = window.MappAITeacherProfile, C = window.MappAIClasses;
+        _st.profilo.discipline = discipline;
+        TP.salva({ ...TP.get(), discipline });
+        if (C) {
+            const attiva = C.activeDiscipline();
+            const inUso = C.disciplineChoices(C.getActive() || {}).includes(attiva);
+            C.setActiveDiscipline(inUso ? attiva : '');
+        }
+    }
+
     function schema() {
         var s = {
             titolo: t('cb_titolo', 'Cabina'),
+            navChiusa: !!_st.navChiusa,
             sottotitolo: t('cb_sub', 'Il tuo profilo, il contesto di lavoro e l’AI'),
             icona: 'sliders-horizontal', taglia: 'xl', layout: 'console', piena: true,
             invio: false, veloChiude: false, sporco: _profiloSporco,
@@ -1238,6 +2057,16 @@
             if (!_st.profilo) _st.profilo = JSON.parse(JSON.stringify(TP.get()));
             s.area = 'due';
             s.sezioni = TP.sezioni(_st.profilo);
+            const [dati, sedi, materie] = s.sezioni;
+            if (dati && sedi && materie) s.sezioni = [{ ...dati, titolo: t('cb_profilo_dati', 'Dati del docente'), colonne: 0,
+                campi: [{ ...dati.campi[0], etichetta: t('cb_profilo_nome', 'Nome per i materiali') }],
+                rimandi: [{ id: 'pr-modifica-nome', etichetta: t('cb_profilo_modifica', 'Modifica profilo'), chiude: false }],
+                azioni: [{ id: 'salva-prof', etichetta: t('tp_save', 'Salva profilo'), ruolo: 'primario', icona: 'save', chiude: false }]
+            }, { ...materie, id: 'pr-materie', titolo: t('cb_profilo_materie', 'Materie del profilo docente'),
+                rimandi: [{ id: 'pr-modifica-materie', etichetta: t('cb_materie_modifica', 'Modifica materie insegnate'), chiude: false }],
+                campi: [...materie.campi, { id: 'pr-materia', etichetta: t('cb_materia_nuova', 'Nuova materia') }],
+                azioni: [{ id: 'pr-aggiungi-materia', etichetta: t('tp_materie_add','Aggiungi materia'), icona: 'plus', soloIcona: true, chiude: false }]
+            }, { ...sedi, titolo: t('cb_profilo_sedi_anno', 'Sedi e anno scolastico'), campi: [...sedi.campi, dati.campi[1]] }];
             /* In coda al profilo, non dentro: `TP.sezioni` è la fonte condivisa
                col modale storico e queste non sono cose del docente, sono cose
                dell'installazione. Stanno QUI perché è la prima schermata che si
@@ -1245,19 +2074,21 @@
                chiunque, mentre la finestra che risponde non aveva più un
                ingresso da nessuna parte. */
             s.sezioni.push(_sezCartelle());
-            /* `chiude:false`: salvare NON è uscire. La Cabina è la casa del
-               profilo — si salva e si continua, magari passando alla classe
-               attiva. Col default un'azione di piè conclude, e per giunta non
-               sarebbe mai arrivata al gestore che scrive. */
-            s.azioni = [{ id: 'salva-prof', etichetta: t('tp_save', 'Salva profilo'), ruolo: 'primario', icona: 'save', chiude: false }];
             return s;
         }
         if (_st.voce === 'classi') return _vistaClassi(s);
+        if (_st.voce === 'cartoncini') return _vistaCartoncini(s);
         if (_st.voce === 'allievi') return _vistaAllievi(s);
         if (_st.voce === 'aspetto') return _vistaAspetto(s);
         if (_st.voce === 'consumi') return _vistaConsumi(s);
         if (_st.voce === 'consigli') return _vistaConsigli(s);
         if (_st.voce === 'tutorial') return _vistaTutorial(s);
+        if (_st.voce === 'guida-online') {
+            s.sezioni = [{ id: 'guida-illustrata', titolo: t('cb_guida_illustrata', 'Guida illustrata'),
+                azioni: [{ id: 'guida-web', etichetta: t('cb_guida_web', 'Apri la guida per i docenti'), icona: 'external-link', chiude: false }]
+            }, ...schedeGuida()];
+            return s;
+        }
         if (_st.voce === 'termini') return _vistaTermini(s);
         if (_st.voce === 'privacy') return _vistaPrivacy(s);
         if (_st.voce === 'insegnai') return _vistaInsegnai(s);
@@ -1320,6 +2151,21 @@
                 testo: t('cb_fn_corsivo_avviso', 'Questo carattere non ha un corsivo suo: dove serve (la spiegazione di una risposta nei quiz) il testo viene inclinato dal computer.')
             });
         }
+        const lingue = [{valore:'it',etichetta:'Italiano'}, {valore:'en',etichetta:'English'}];
+        s.sezioni.push({
+            id: 'cb-testo-lingue', titolo: t('cb_text_languages', 'Testo e lingue'), largo: true,
+            campi: [
+                { id: 'testo-grande', tipo: 'scelta', etichetta: t('cb_text_size', 'Testo dei campi e contenuti'),
+                    valore: localStorage.getItem('mappai_testo_grande') === '1' ? 'grande' : 'standard', opzioni: [
+                        { valore: 'standard', etichetta: t('cb_text_standard', 'Standard') }, { valore: 'grande', etichetta: t('cb_text_large', 'Grande') }] },
+                { id: 'lingua-app', tipo: 'scelta', etichetta: t('cb_interface_language', 'Lingua dell’interfaccia'),
+                    valore: window.currentLanguage || 'it', opzioni: lingue },
+                { id: 'lingua-mappa', tipo: 'scelta', etichetta: t('ui_map_lang_label', 'Lingua delle mappe'),
+                    valore: localStorage.getItem('mappai_map_language') || 'ui', opzioni: [
+                        { valore: 'ui', etichetta: t('ui_map_lang_ui', 'Come l’interfaccia') }, ...lingue,
+                        { valore: 'auto', etichetta: t('ui_map_lang_auto', 'Lingua delle fonti') }] }
+            ]
+        });
         s.nota = t('cb_fn_nota', 'I caratteri sono installati dentro MappAI: funzionano anche senza collegamento a internet. In ELABORA puoi dare a un singolo documento un carattere diverso da questo.');
         return s;
     }
@@ -1350,7 +2196,7 @@
 
     /* Dove stavano prima: un segnaposto vuoto nel modale storico, così il
        ritorno è esatto anche se nel frattempo il markup attorno è cambiato. */
-    var _aiSegno = null, _aiPezzi = null;
+    var _aiSegno = null, _aiPezzi = null, _chiudiMenuModelli = null;
     function _aiCorpo() {
         var m = document.getElementById('config-ai-modal');
         if (!m) return null;
@@ -1362,11 +2208,57 @@
         var pezzi = [];
         for (var i = 0; i < riquadro.children.length; i++) {
             var el = riquadro.children[i];
-            if (el.tagName === 'BUTTON' || el.tagName === 'H2') continue;
+            if (el.tagName === 'BUTTON' || el.tagName === 'H2' || el.querySelector('#lang-btn-it, #map-language-select')) continue;
             pezzi.push(el);
         }
         return { riquadro: riquadro, pezzi: pezzi };
     }
+    // Usa i controlli esistenti con i loro listener. Le sole aggiunte della
+    // Cabina vengono rimosse prima di restituire il form al modale.
+    function organizzaAi(host) {
+        const google = host.querySelector?.('#gemini-api-key-container');
+        const token = host.querySelector?.('#infomaniak-api-key-container');
+        if (!google || !token) return null;
+        const doc = host.ownerDocument;
+        const accesso = doc.createElement('section');
+        accesso.className = 'cb-accesso';
+        const titoli = [];
+        function titolo(card, testo) {
+            if (!card) return;
+            const h = doc.createElement('h2');
+            h.textContent = testo;
+            h.className = 'cb-titolo';
+            card.prepend(h);
+            titoli.push(h);
+        }
+        google.before(accesso);
+        accesso.append(google, token);
+        titolo(accesso, t('cb_accesso_ai', 'Dati di accesso'));
+        titolo(google, 'Google Gemini');
+        titolo(token, 'Infomaniak');
+        titolo(host.querySelector('#pricing-legend'), t('cb_tariffe_ai', 'Tariffe e informazioni sul provider'));
+        const pulsanti = [...host.querySelectorAll('#provider-google,#provider-infomaniak')];
+        function selezione() {
+            for (const b of pulsanti) {
+                b.setAttribute('aria-pressed', String(b.classList.contains('bg-white')));
+                if (b.textContent.startsWith('✅')) b.textContent = b.textContent.replace(/^✅\s*/, '');
+                b.dataset.misura = b.textContent.trim();
+            }
+        }
+        const observer = new MutationObserver(selezione);
+        pulsanti.forEach(b => observer.observe(b, {childList: true, attributes: true, attributeFilter: ['class']}));
+        selezione();
+        return () => {
+            observer.disconnect();
+            pulsanti.forEach(b => {
+                b.removeAttribute('aria-pressed');
+                delete b.dataset.misura;
+            });
+            titoli.forEach(h => h.remove());
+            accesso.replaceWith(google, token);
+        };
+    }
+    var smontaAi = null;
     function _portaAi(host) {
         var c = _aiCorpo();
         if (!c || !c.pezzi.length) {
@@ -1395,6 +2287,8 @@
             return pa - pb;
         });
         for (var i = 0; i < ordinati.length; i++) host.appendChild(ordinati[i]);
+        smontaAi = organizzaAi(host);
+        _chiudiMenuModelli = window.MappAIModelliUI?.montaMenuCabina?.(host);
         /* Il modale storico non si apre più da nessuna parte, ma resta nel DOM
            col suo velo: senza questo, un click a vuoto lo riporterebbe davanti. */
         var m = document.getElementById('config-ai-modal');
@@ -1403,6 +2297,8 @@
     }
 
     function _restituisciAi() {
+        smontaAi?.(); smontaAi = null;
+        _chiudiMenuModelli?.(); _chiudiMenuModelli = null;
         if (!_aiSegno || !_aiSegno.parentNode || !_aiPezzi) { _aiSegno = null; _aiPezzi = null; return; }
         for (var i = 0; i < _aiPezzi.length; i++) _aiSegno.parentNode.insertBefore(_aiPezzi[i], _aiSegno);
         _aiSegno.parentNode.removeChild(_aiSegno);
@@ -1414,8 +2310,24 @@
        ridisegna da sé. Passare da una parte sola lascia il cruscotto vuoto. */
     function _ridisegna() {
         if (!_st || !_st.rid) return null;
+        // Se cambia il profilo selezionato, la stessa riga deve rimanere sotto
+        // il puntatore anche nei due pannelli scorrevoli del layout compatto.
+        const prima = typeof document !== 'undefined' && document.querySelector?.('.cb-kit');
+        const posizioni = [];
+        if (prima && prima.dataset.pagina === _st.voce) {
+            const pannelli = ['.mm-body--console', '.mm-console__area', '.mm-console__side'];
+            if (VISTE_PROFILI.includes(_st.voce)) pannelli.push('.mm-tab-wrap');
+            for (const selettore of pannelli) {
+                const y = prima.querySelector(selettore)?.scrollTop;
+                if (y) posizioni.push([selettore, y]);
+            }
+        }
         var box = _st.rid(schema());
         _riempiTela(box);
+        for (const [selettore, y] of posizioni) {
+            const pannello = box?.querySelector(selettore);
+            if (pannello) pannello.scrollTop = y;
+        }
         _inVista(box);
         return box;
     }
@@ -1438,6 +2350,7 @@
         if (!MM()) { if (window.showTeacherProfileModal) window.showTeacherProfileModal(); return; }
         _st = _vuoto();
         _st.sezione = (opts && opts.sezione) ? String(opts.sezione) : null;
+        _st.cartAperta = _st.sezione === 'pr-cartelle';
         var v = ALIAS[voce] || voce;
         _st.voce = IDS.indexOf(v) >= 0 ? v : 'profilo';
         var s = schema();
@@ -1479,8 +2392,12 @@
                 _st.fb.testo = ev.valori['fb-txt'];
             }
 
+            if (id === 'guida-web') { _apriEsterno(GUIDA_DOCENTI_URL); return; }
+            if (id.startsWith('percorso:') && window.MappAITeach?.setMode) {
+                vaiDallaCabina(box, () => window.MappAITeach.setMode(id.slice('percorso:'.length)));
+                return;
+            }
             if (id === '__nav') {
-                if (ev.voce === 'guida-online') { _apriEsterno(GUIDA_DOCENTI_URL); return; }   /* non è una vista */
                 if (_st.voce === 'ai') _restituisciAi();
                 _st.voce = ev.voce;
                 if (_st.voce === 'consumi') _caricaConsumi();
@@ -1500,19 +2417,72 @@
             }
 
             if (id === '__campo') {
+                if (_st.voce === 'cartoncini' && ev.valori) {
+                    if (ev.campo === 'mazzo-numero') _st.mazzo.numero = Number(ev.valori[ev.campo]);
+                    aggiornaFacceCartoncino(box);
+                }
+                if (_st.voce === 'aspetto' && ev.valori) {
+                    if (ev.campo === 'testo-grande') {
+                        const grande = ev.valori[ev.campo] === 'grande';
+                        localStorage.setItem('mappai_testo_grande', grande ? '1' : '0');
+                        document.documentElement.toggleAttribute('data-testo-grande', grande);
+                    }
+                    if (ev.campo === 'lingua-app') {
+                        window.changeLanguage(ev.valori[ev.campo]);
+                        _ridisegna()?.querySelector('#cabina-lingua-app')?.focus({preventScroll:true});
+                    }
+                    if (ev.campo === 'lingua-mappa') {
+                        localStorage.setItem('mappai_map_language', ev.valori[ev.campo]);
+                        const select = document.getElementById('map-language-select');
+                        if (select) select.value = ev.valori[ev.campo];
+                    }
+                }
                 if (_st.voce === 'consumi') {
                     var v2 = ev.valori || {};
-                    if (ev.campo === 'ud-vista') { _st.ud.storico = v2['ud-vista'] === 'storico'; _st.ud.sel = ''; _st.ud.drill = null; _st.ud.tabella = {}; }
+                    if (ev.campo === 'ud-vista') { _st.ud.storico = v2['ud-vista'] === 'storico'; _st.ud.sel = ''; _st.ud.drill = null; }
                     if (ev.campo === 'ud-ctx') { _st.ud.fCtx = v2['ud-ctx'] || ''; _st.ud.sel = ''; _st.ud.drill = null; }
                     if (ev.campo === 'ud-mat') { _st.ud.fMat = v2['ud-mat'] || ''; _st.ud.sel = ''; _st.ud.drill = null; }
                     if (ev.campo === 'ud-tasso' && window.MappAIUsageDash) window.MappAIUsageDash.setRate(v2['ud-tasso']);
-                    _ridisegna();
+                    _st.ud.scrollY = _st.ud.scrollX = 0;
+                    _ridisegna()?.querySelector(ev.campo === 'ud-tasso' ? '#mmf-ud-tasso' : '#cabina-' + ev.campo)?.focus({preventScroll:true});
                 }
                 return;
             }
             if (_st.voce === 'profilo' && window.MappAITeacherProfile &&
                 (id.indexOf('__piu-') === 0 || id.indexOf('__via-') === 0)) {
                 return window.MappAITeacherProfile.comandoElenco(_st.profilo, id, function () { _ridisegna(); });
+            }
+            if (_st.voce === 'profilo' && id === 'pr-modifica-nome') {
+                const titolo = t('cb_profilo_elimina', 'Elimina profilo');
+                return window.MappAIModal.conferma({ titolo, conferma: titolo, distruttivo: true,
+                    testo: t('cb_profilo_elimina_avviso','Il nome per i materiali verrà svuotato.') }).then(si => {
+                    if (!si || !_st) return;
+                    const TP = window.MappAITeacherProfile;
+                    _st.profilo.nickname = '';
+                    TP.salva({ ...TP.get(), nickname: '' });
+                    _ridisegna()?.querySelector('[data-azione="pr-modifica-nome"]')?.focus();
+                });
+            }
+            if (_st.voce === 'profilo' && id === 'pr-aggiungi-materia') {
+                const nome = String(ev.valori?.['pr-materia'] || '').trim();
+                if (!nome || _st.profilo.discipline.includes(nome)) return;
+                salvaMaterieProfilo([..._st.profilo.discipline, nome]);
+                _ridisegna()?.querySelector('[data-campo="pr-materia"]')?.focus();
+                return;
+            }
+            if (_st.voce === 'profilo' && id === 'pr-modifica-materie') {
+                const elenco = _st.profilo.discipline.slice(), modifica = t('cb_materie_modifica', 'Modifica materie insegnate');
+                return window.MappAIModal.open({ titolo: modifica, icona: 'pencil', invio: false,
+                    sezioni: [elenco.length ? { testo: t('cb_materie_scegli','Seleziona le materie da rimuovere dal profilo docente.'),
+                        campi: elenco.map((etichetta, i) => ({ id: 'materia-' + i, tipo: 'spunta', etichetta })) }
+                        : { testo: t('cb_materie_vuote', 'Il profilo docente non ha materie.') }],
+                    azioni: [{ id: 'no', etichetta: t('mm_annulla', 'Annulla') }, ...(elenco.length ? [
+                        { id: 'elimina', etichetta: t('cb_materie_conferma', 'Conferma eliminazioni'), ruolo: 'distruttivo' }] : [])]
+                }).then(r => {
+                    if (r?.azione !== 'elimina' || !_st) return;
+                    salvaMaterieProfilo(elenco.filter((_, i) => !r.valori['materia-' + i]));
+                    _ridisegna()?.querySelector('[data-azione="pr-modifica-materie"]')?.focus();
+                });
             }
             /* Il carattere dell'app. `imposta` scrive, applica e annuncia;
                qui basta ridisegnare, così la spunta si sposta e la console si
@@ -1533,6 +2503,12 @@
             }
 
             // ── Allievi & Classi ───────────────────────────────────────────
+            if (id === 'anno-archivia' || id === 'anno-archivio') {
+                const op = id === 'anno-archivia' ? archiviaClasse() : archivioClassi();
+                op.catch(e => toast(e.message, 'error'));
+                return;
+            }
+            if (id === 'stampa-cartoncini') { stampaCartoncini(_st.voce === 'cartoncini' ? {..._st.mazzo} : null); return; }
             if (id.indexOf('cls-edit:') === 0) {
                 if (window.MappAIClasses && window.MappAIClasses.openClassEdit) {
                     window.MappAIClasses.openClassEdit(id.slice(9));
@@ -1549,7 +2525,7 @@
             }
             if (id.indexOf('cls:') === 0) {
                 try { window.MappAIClasses.setActive(id.slice(4)); } catch (e) { }
-                _ridisegna();
+                _ridisegna()?.querySelector('.cb-scelta[aria-pressed="true"]')?.focus({ preventScroll: true });
                 return;
             }
             if (id.indexOf('stu:') === 0) {
@@ -1558,7 +2534,7 @@
                     window.MappAIClasses.setActiveStudent(p);
                     toast(t('stu_activated', 'Scheda attiva per la taratura.'), 'success');
                 }
-                _ridisegna();
+                _ridisegna()?.querySelector('.cb-scelta[aria-pressed="true"]')?.focus({ preventScroll: true });
                 return;
             }
             if (id === 'ctx-generico') {
@@ -1575,6 +2551,15 @@
                 }
                 return;
             }
+            if (id === 'colonne-allievi') {
+                _st.dettagliAllievi = !_st.dettagliAllievi;
+                // Grado, età e note non sono ordinabili quando sono nascosti.
+                if (!_st.dettagliAllievi && _st.tabAllievi.ordine.colonna >= 4) {
+                    _st.tabAllievi.ordine = { colonna: 0, verso: 1 };
+                }
+                _ridisegna()?.querySelector('[data-azione="colonne-allievi"]')?.focus({preventScroll:true});
+                return;
+            }
             if (id === 'nuovo-allievo') {
                 if (window.MappAIClasses && window.MappAIClasses.openStudentCreate) {
                     window.MappAIClasses.openStudentCreate(); _alza('#class-accounts-modal');
@@ -1589,9 +2574,12 @@
             }
             if (id.indexOf('udp:') === 0) {
                 var k = id.slice(4);
-                _st.ud.sel = (_st.ud.sel === k) ? '' : k;   // secondo clic = torna a tutte
+                const wrap = box?.querySelector('[data-sez="ud-mappe"] .mm-tab-wrap');
+                _st.ud.scrollY = wrap?.scrollTop;
+                _st.ud.scrollX = wrap?.scrollLeft;
+                _st.ud.sel = k;
                 _st.ud.drill = null;
-                _ridisegna();
+                _ridisegna()?.querySelector('[name="cb-ud-progetto"]:checked')?.focus({preventScroll:true});
                 return;
             }
             if (id === 'ud-stampa') {
@@ -1600,7 +2588,8 @@
                 }
                 return;
             }
-            if (id === 'ud-cartella' || id === 'apri-cartella-consumi') {
+            if (id === 'ud-registro') { apriRegistroConsumi(); return; }
+            if (id === 'apri-cartella-consumi') {
                 if (window.electronAPI && window.electronAPI.usageOpenFolder) window.electronAPI.usageOpenFolder();
                 else toast(t('cb_no_electron', 'Disponibile solo nell’app installata.'), 'warning');
                 return;
@@ -1781,11 +2770,22 @@
        tira indietro da sé), quindi l'ascolto può restare acceso una volta sola. */
     if (typeof document !== 'undefined') {
         document.addEventListener('mappai-profili-cambiati', function () {
+            // Il docente può tornare ai consumi senza chiudere CABINA.
+            // Il filtro è per ID, ma le etichette in memoria possono essere vecchie.
+            if (_st?.ud?.stato === 'pronto') {
+                _st.ud.stato = 'vuoto';
+                if (_st.ud.fCtx.startsWith('all:') && !window.MappAIClasses?.profiloPerId?.(_st.ud.fCtx.slice(4))) {
+                    _st.ud.fCtx = _st.ud.sel = '';
+                    _st.ud.drill = null;
+                }
+                if (_st.voce === 'consumi') _caricaConsumi();
+            }
             if (_st && VISTE_PROFILI.indexOf(_st.voce) >= 0) _ridisegna();
         });
     }
 
-    window.MappAICabina = { apri: apri, VOCI: VOCI, _schema: function () { if (!_st) _st = _vuoto(); return schema(); } };
+    try { document.documentElement.toggleAttribute('data-testo-grande', localStorage.getItem('mappai_testo_grande') === '1'); } catch (e) { }
+    window.MappAICabina = { apri: apri, VOCI: VOCI, archiviaClasse, aiutoAnno, _schema: function () { if (!_st) _st = _vuoto(); return schema(); } };
     window.openCabina = apri;
     console.log('[MappAICabina] console «Cabina» caricata');
 })();

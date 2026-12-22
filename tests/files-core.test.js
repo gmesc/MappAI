@@ -191,6 +191,7 @@ test('variantiDaPotare: lo stesso documento in un altro carattere sì, una copia
     'Quiz-VF-Clima - TM Sans.pdf', 'Sintesi-Clima - TM Sans.html', 'Quiz-MC-Clima - TM Sans.html', 'set-1.json'];
   assert.deepStrictEqual(FC.variantiDaPotare(dir, 'Quiz-MC-Clima - TM Sans.pdf').sort(), ['Quiz-MC-Clima - TestMe Sans.pdf', 'Quiz-MC-Clima.pdf']);
   assert.deepStrictEqual(FC.variantiDaPotare(dir, 'Quiz-MC-Clima - Atkinson Hyperlegible.pdf').sort(), ['Quiz-MC-Clima - TM Sans.pdf', 'Quiz-MC-Clima - TestMe Sans.pdf', 'Quiz-MC-Clima.pdf']);
+  assert.deepStrictEqual(FC.variantiDaPotare(dir, 'Quiz-MC-Clima - Atkinson Hyperlegible Next.pdf').sort(), ['Quiz-MC-Clima - TM Sans.pdf', 'Quiz-MC-Clima - TestMe Sans.pdf', 'Quiz-MC-Clima.pdf']);
   assert.deepStrictEqual(FC.variantiDaPotare(dir, 'Quiz-MC-Clima.pdf').sort(), ['Quiz-MC-Clima - TM Sans.pdf', 'Quiz-MC-Clima - TestMe Sans.pdf']);
   assert.deepStrictEqual(FC.variantiDaPotare(dir, 'Sintesi-Clima - TM Alt.html'), ['Sintesi-Clima - TM Sans.html'], 'stessa estensione soltanto');
   assert.deepStrictEqual(FC.variantiDaPotare(dir, 'set-1.json'), []);

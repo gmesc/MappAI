@@ -27,6 +27,8 @@ function dom() {
     if (!n) return null;
     if (wrappers.has(n)) return wrappers.get(n);
     const e = { n, listeners: {},
+      get dataset() { return { chatItem: $(n).attr('data-chat-item'), chatAction: $(n).attr('data-chat-action'), issue: $(n).attr('data-issue') }; },
+      showModal() { $(n).attr('open', ''); }, close() { $(n).removeAttr('open'); },
       setAttribute(k, v) { $(n).attr(k, String(v)); },
       getAttribute(k) { return $(n).attr(k); },
       appendChild(child) { $(n).append(child.n); return child; },
@@ -34,6 +36,8 @@ function dom() {
       remove() { $(n).remove(); },
       querySelector(s) { return wrap($(n).find(s).get(0)); },
       querySelectorAll(s) { return $(n).find(s).toArray().map(wrap); },
+      contains(other) { return !!other && (other.n === n || $(other.n).parents().toArray().includes(n)); },
+      closest(s) { return wrap($(n).closest(s)[0]); },
       focus() { active = this; }, getClientRects() { return this.hidden || $(n).parents('[hidden]').length ? [] : [{}]; },
       addEventListener(k, fn) { this.listeners[k] = fn; },
       classList: {
@@ -73,6 +77,7 @@ function runtime(opts = {}) {
     MappAIReviewContext: require('../public/js/mappai-review-context'),
     MappAIGroundingCore: require('../public/js/mappai-grounding-core.js'),
     MappAIConfrontoCore: require('../public/js/mappai-confronto-core.js'),
+    MappAIMaterialiAttesaCore: require('../public/js/mappai-materiali-attesa-core.js'),   /* 0135: la regola della catena */
     t: (_key, fallback) => fallback, renderGraph() {}, getSystemKey: () => 'mock-key',
     MappAIPipeline: { run: async () => { calls.pipeline++; } },
     buildVaultMapData: () => ({ ...st.db, reviewRevision: st._reviewRevision, reviewCommit: st._reviewCommit }),
@@ -101,6 +106,98 @@ function runtime(opts = {}) {
     load: file => vm.runInContext(fs.readFileSync(require.resolve('../public/js/' + file), 'utf8'), ctx) };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('la revisione chat apre solo il documento richiesto e scarta un’apertura tardiva al cambio di progetto', async () => {
+  const h = runtime(), ref = { vaultPath: '/vault', projectId: 'project', documentId: 'doc' };
+  const host = h.dom.document.body.appendChild(h.dom.document.createElement('div'));
+  let finish;
+  h.window.MappAIChatMaterialiVault = { readReview: requested => {
+    assert.deepEqual(requested, ref);
+    return new Promise(resolve => { finish = resolve; });
+  } };
+  const opening = h.R.openChatMaterial(ref, 'b', { host });
+  h.st.activeVaultPath = '/other';
+  finish({ items: [{ id: 'b' }] });
+  assert.equal(await opening, false);
+  assert.equal(h.dom.document.getElementById('mappai-teacher-review'), null);
+  assert.equal(h.calls.manifest, 0);
+  assert.equal(h.calls.pipeline, 0);
+  h.st.activeVaultPath = '/vault';
+  h.window.MappAIChatMaterialiVault.readReview = async () => ({ items: [{ id: 'a' }] });
+  await assert.rejects(h.R.openChatMaterial(ref, 'b', { host }), /non è più disponibile/);
+});
+
+test('Banco senza foglio indirizza la chat al documento richiesto di ELABORA', async () => {
+  const h = runtime(), ref = { vaultPath: '/vault', projectId: 'project', documentId: 'sintesi', type: 'summary' };
+  let opened;
+  h.window.MappAIChatMaterialiVault = { open(args) { opened = clone(args); return true; } };
+  assert.equal(await h.R.openChatMaterial(ref, 'p2'), true);
+  assert.deepEqual(opened, { ...ref, bancoChat: true, bancoItemId: 'p2' });
+  assert.equal(h.dom.document.getElementById('mappai-teacher-review'), null);
+});
+
+test('Banco da un sottotitolo apre il corpo associato e mantiene separata la revisione da mappa', async () => {
+  const h = runtime(), ref = { projectId: 'project', vaultPath: '/vault', documentId: 'sintesi' };
+  const row = { id: 'p2', blockIds: ['h2', 'p2'], version: 1, sourceIds: [], status: 'unchecked', structure: { ok: true },
+    decisions: [], issues: [], material: { kind: 'synthesis', sectionHeading: 'Osservazioni', text: 'Nel bicchiere aperto...' } };
+  h.window.MappAIChatMaterialiVault = { readReview: async () => ({ origin: 'none', title: 'La prova', items: [row], sources: [] }) };
+  h.window.MappAIChatMaterialiRevisione = { isRunning: () => false };
+  h.window.MappAIBancoVeste = require('../public/js/mappai-banco-veste');
+  h.window.addEventListener = h.window.removeEventListener = () => {};
+  const host = h.dom.document.body.appendChild(h.dom.document.createElement('div'));
+  let selected, returned;
+  assert.equal(await h.R.openChatMaterial(ref, 'h2', { host, selectRow: row => { selected = row.id; },
+    returnToText: opts => { returned = opts; } }), true);
+  assert.equal(host.querySelector('[data-chat-nav]').value, 'p2');
+  assert.equal(selected, 'p2');
+  assert.match(host.querySelector('[data-chat-nav]').textContent, /Osservazioni/);
+  assert.match(host.querySelector('.de-banco-item-preview').textContent, /Nel bicchiere aperto/);
+  assert.equal(host.querySelector('[data-chat-action=retry]'), null);
+  assert.equal(h.R.closeChatMaterial(), true);
+  assert.equal(returned.restore, true);
+  assert.equal(returned.row.id, 'p2');
+  assert.equal(host.querySelector('.de-banco-panel'), null);
+  assert.equal(h.calls.pipeline, 0);
+  assert.equal(h.calls.manifest, 0);
+});
+
+test('cambiare sezione aggiorna il foglio e una proposta in scrittura blocca doppio clic, cambio sezione e ritorno', async () => {
+  const h = runtime(), ref = { projectId: 'project', vaultPath: '/vault', documentId: 'quiz' };
+  const item = id => ({ id, version: 2, sourceIds: [], status: 'checked', structure: { ok: true }, decisions: [], issues: [],
+    material: { kind: 'mc', question: 'Domanda ' + id, options: ['Uno', 'Due'], correctIndex: 0 } });
+  const a = item('a'), b = item('b');
+  b.issues.push({ id: 'errore', problem: 'Soluzione da correggere', target: { field: 'correctIndex' }, after: 1, hasProposal: true });
+  const data = { origin: 'sources', items: [a, b], sources: [] };
+  const locks = [], selected = [], returns = [];
+  let finish, calls = 0;
+  h.window.MappAIChatMaterialiVault = { readReview: async () => data, applyProposal: async (r, id, issue, opts) => {
+    assert.equal(id, 'b'); assert.equal(issue, 'errore'); assert.equal(opts.version, 2);
+    calls++; await new Promise(resolve => { finish = resolve; });
+  } };
+  h.window.MappAIChatMaterialiRevisione = { isRunning: () => false };
+  h.window.MappAIBancoVeste = require('../public/js/mappai-banco-veste');
+  h.window.addEventListener = h.window.removeEventListener = () => {};
+  const host = h.dom.document.body.appendChild(h.dom.document.createElement('div'));
+  await h.R.openChatMaterial(ref, null, { host, setWriting: b => locks.push(b),
+    returnToText: result => returns.push(result), selectRow: row => selected.push(row.id) });
+  const panel = host.querySelector('.de-banco-panel'), nav = host.querySelector('[data-chat-nav]');
+  assert.deepEqual(selected, ['b']);
+  nav.value = 'a'; nav.onchange();
+  nav.value = 'b'; nav.onchange();
+  assert.deepEqual(selected, ['b', 'a', 'b']);
+  const accept = host.querySelector('[data-chat-action=accept]');
+  panel.listeners.click({ target: accept }); panel.listeners.click({ target: accept });
+  assert.deepEqual(locks, [true]);
+  assert.equal(calls, 1);
+  assert.equal(nav.disabled, true);
+  assert.equal(h.R.closeChatMaterial(), false);
+  finish(); await tick();
+  assert.deepEqual(locks, [true, false]);
+  assert.equal(returns.length, 1);
+  assert.equal(returns[0].changed, true);
+  assert.equal(returns[0].row.id, 'b');
+  assert.equal(host.querySelector('.de-banco-panel'), null);
+});
 
 function setupJudge() {
   const profile = require('../tools/smoke/modelli-per-fase').profile();
@@ -1800,7 +1897,7 @@ test('a short generated batch stays visible in material review after reopening',
   const h = runtime(), m = finalManifest([{ id: 'mc', kind: 'mc', question: 'Circuito?', options: ['Sì', 'No'], correctIndex: 0 }]);
   m.review.drafts = { B: { 'mc-auto': { title: 'Quiz MC', generation: { requested: 12, produced: 9 } } } };
   const modal = h.R.open('/vault', m, { final: true });
-  assert.match(modal.querySelector('#mrv-batch-coverage').textContent, /Quiz MC: 9 \/ 12/);
+  assert.match(modal.querySelector('#mrv-batch-coverage').textContent, /Quiz MC: le quantità iniziali per area non sono disponibili/);
   assert.match(modal.querySelector('#mrv-batch-coverage').textContent, /alla generazione/);
 });
 
@@ -2351,7 +2448,7 @@ test('0042 giro 2: il documento dei nessi che non va ai materiali si dice, nel B
   db.causalDoc = CC.docFromChains(CC.buildChains({ nodes: db.nodes, links: db.links }), {});
   const report = { contratto: 'mappai-giudice@2', stato: 'completo', copertura: { nodiEsaminati: ['a', 'b'], nodiSaltati: [] },
     issues: [{ id: 'fame', target: { kind: 'node', id: 'a', field: 'desc' }, problem: 'La fonte parla di carestia.' }] };
-  const h = conStrato(runtime({ localStorage: ACCESO() }));
+  const h = conStrato(runtime({ localStorage: ACCESO({ mappai_catena_perche: '1' }) }));
   h.st.db = clone(db);
   const rv = Core.setDecision(Core.createReview({ db, sources: SOURCES, report }), 'fame', 'manual',
     { text: 'La guerra provocò la carestia. Il razionamento del cibo valeva per tutti.' });
@@ -2429,7 +2526,7 @@ test('0042 giro 4 (E3): il documento dei nessi — il motivo vero per frase e co
     const report = { contratto: 'mappai-giudice@2', stato: 'completo', copertura: { nodiEsaminati: ['a', 'b'], nodiSaltati: [],
       linkEsaminati: [{ source: 'a', target: 'b', rel: 'causa' }], linkSaltati: [] }, issues: caso.issues };
     for (const quarantena of ['1', '0']) {
-      const h = conStrato(runtime({ localStorage: ACCESO({ mappai_quarantena: quarantena }) }));
+      const h = conStrato(runtime({ localStorage: ACCESO({ mappai_quarantena: quarantena, mappai_catena_perche: '1' }) }));
       h.st.db = clone(db);
       const m = manifest(Core.createReview({ db, sources: SOURCES, report })); h.st._pipelineManifest = m;
       const p = h.R.open('/vault', m).querySelector('[data-aff-blocco] [data-aff-causal]');
@@ -3188,4 +3285,111 @@ test('0088 B14: «Continua» chiama `onContinue` e NON `dopoChiusura` (è la con
   assert.equal(modal.querySelector('#mrv-continue').hidden, false);
   await modal.querySelector('#mrv-continue').click();
   assert.equal(modal.isConnected, false); assert.equal(continuate, 1); assert.equal(chiamate, 0);
+});
+
+function quantity146(overrides={}) {
+  return {requested:4,produced:4,missing:1,excess:1,breakdown:{version:1,status:'recorded',type:'mc',angle:'auto',branches:[
+    {id:'a',label:'Area A',requested:2,produced:3,missing:0,excess:1,reasons:[]},
+    {id:'b',label:'Area B',requested:2,produced:1,missing:1,excess:0,reasons:['sconosciuto']}
+  ]},...overrides};
+}
+function quantityManifest146(g) {
+  const m=finalManifest([{id:'one',kind:'mc',question:'Colore?',options:['Verde','Rosso'],correctIndex:0}]);
+  m.review.drafts={B:{'mc-auto':{title:'Scelta multipla',type:'mc',angle:'auto',generation:g,items:[{id:'one'}]}}};
+  return m;
+}
+test('0146 v3 Banco: 3+1 mostra una mancanza e una eccedenza, anche alla riapertura',()=>{
+  const h=runtime(),m=quantityManifest146(quantity146()),before=clone(m);
+  for(let i=0;i<2;i++) {
+    const modal=h.R.open('/vault',m,{final:true}), panel=modal.querySelector('#mrv-batch-coverage');
+    assert.ok(panel,'mancanza per area visibile anche con totale 4/4');
+    assert.match(panel.textContent,/richieste 4, prodotte 4, mancanti 1/);
+    assert.match(panel.textContent,/In più su altre aree: 1/);
+    assert.doesNotMatch(panel.textContent,/4 \/ 4/);
+  }
+  assert.deepEqual(clone(m),before); assert.equal(h.calls.manifest,0); assert.equal(h.calls.pipeline,0);
+});
+test('0146 v3 Banco: storico senza ripartizione non diventa completo',()=>{
+  const h=runtime(),m=quantityManifest146({requested:4,produced:4});
+  const panel=h.R.open('/vault',m,{final:true}).querySelector('#mrv-batch-coverage');
+  assert.ok(panel); assert.match(panel.textContent,/quantità iniziali per area non sono disponibili/);
+  assert.doesNotMatch(panel.textContent,/mancanti 0|4 \/ 4/);
+});
+
+function quantityRows146(rows,type='mc',angle='auto') {
+  const branches=rows.map(([id,requested,produced,reasons=[]])=>({id,label:'Area '+id,requested,produced,
+    missing:Math.max(0,requested-produced),excess:Math.max(0,produced-requested),reasons}));
+  const g={breakdown:{version:1,status:'recorded',type,angle,branches}};
+  for(const k of ['requested','produced','missing','excess']) g[k]=branches.reduce((sum,b)=>sum+b[k],0);
+  return g;
+}
+test('0146 v3 Banco: 6/4/2, formato vuoto e angoli distinti senza contare due volte',()=>{
+  const h=runtime(),g=quantityRows146([['a',2,2],['b',2,0,['ramo-vuoto']],['c',2,2]]),m=quantityManifest146(g);
+  m.steps.B.quantities={'mc-auto':clone(g),
+    'flashcards-causa':quantityRows146([['b',2,0,['ramo-vuoto']]],'flashcards','causa'),
+    'flashcards-confronto':quantityRows146([['b',2,0,['ramo-vuoto']]],'flashcards','confronto')};
+  const before=clone(m),panel=h.R.open('/vault',m,{final:true}).querySelector('#mrv-batch-coverage');
+  assert.match(panel.textContent,/Scelta multipla: richieste 6, prodotte 4, mancanti 2/);
+  assert.equal(panel.textContent.match(/richieste 6, prodotte 4/g).length,1);
+  assert.match(panel.textContent,/Flashcard · Causa: richieste 2, prodotte 0, mancanti 2/);
+  assert.match(panel.textContent,/Flashcard · Confronto: richieste 2, prodotte 0, mancanti 2/);
+  assert.match(panel.textContent,/Area b: richieste 2, prodotte 0, mancanti 2/);
+  assert.match(panel.textContent,/L’area non contiene testo/);
+  assert.match(panel.textContent,/Non indicano quanti materiali sono stati controllati/);
+  assert.deepEqual(clone(m),before); assert.equal(h.calls.manifest,0); assert.equal(h.calls.pipeline,0);
+});
+test('0146 v3 Banco: completo senza avviso, eccedenza da sola visibile',()=>{
+  for(const produced of [2,3]) {
+    const h=runtime(),m=quantityManifest146(quantityRows146([['a',2,produced]]));
+    const panel=h.R.open('/vault',m,{final:true}).querySelector('#mrv-batch-coverage');
+    if(produced===2) assert.equal(panel,null);
+    else { assert.match(panel.textContent,/richieste 2, prodotte 3, mancanti 0/); assert.match(panel.textContent,/In più: 1/); }
+  }
+});
+test('0146 v3 Banco: esclusioni del docente non riscrivono le quantità di generazione',()=>{
+  const h=runtime(),m=quantityManifest146(quantity146());
+  m.review.drafts.B['mc-auto'].items=[]; m.review.final.items[0].excluded=true;
+  m.steps.B.quantities={'mc-auto':quantityRows146([['a',2,2]])}; // il registro non sovrascrive la bozza
+  const before=clone(m),panel=h.R.open('/vault',m,{final:true}).querySelector('#mrv-batch-coverage');
+  assert.match(panel.textContent,/richieste 4, prodotte 4, mancanti 1/);
+  assert.deepEqual(clone(m),before); assert.equal(h.calls.manifest,0); assert.equal(h.calls.pipeline,0);
+});
+for(const [name,alter] of Object.entries({
+  assente: d=>{delete d.generation;},
+  storico: d=>{d.generation={requested:4,produced:4};},
+  incoerente: d=>{d.generation.missing=0;},
+  sconosciuto: d=>{d.generation.breakdown.status='unknown';},
+  versione: d=>{d.generation.breakdown.version=2;},
+  negativo: d=>{d.generation.produced=-1;},
+  area: d=>{d.generation.breakdown.branches[0].missing=7;},
+  ripetuto: d=>{d.generation.breakdown.branches[1].id='a';},
+  tipo: d=>{d.generation.breakdown.type='open';},
+  angolo: d=>{d.generation.breakdown.angle='causa';},
+  motivo: d=>{d.generation.breakdown.branches[0].reasons=null;},
+  tipoIlleggibile: d=>{delete d.title; d.type='constructor';},
+  angoloIlleggibile: d=>{delete d.title; d.generation.breakdown.angle='__proto__';}
+})) test('0146 v3 Banco: quantità non disponibili, '+name,()=>{
+  const h=runtime(),m=quantityManifest146(quantity146()); alter(m.review.drafts.B['mc-auto']);
+  const before=clone(m),panel=h.R.open('/vault',m,{final:true}).querySelector('#mrv-batch-coverage');
+  assert.match(panel.textContent,/quantità iniziali per area non sono disponibili/);
+  assert.doesNotMatch(panel.textContent,/richieste|prodotte|mancanti 0|\[object Object\]/);
+  assert.deepEqual(clone(m),before);
+});
+test('0146 v3 Banco: etichette trattate come testo, senza HTML eseguibile',()=>{
+  const h=runtime(),m=quantityManifest146(quantity146());
+  m.review.drafts.B['mc-auto'].title='<img src=x onerror=alert(1)>';
+  m.review.drafts.B['mc-auto'].generation.breakdown.branches[0].label='<script>bad()</script>';
+  const panel=h.R.open('/vault',m,{final:true}).querySelector('#mrv-batch-coverage');
+  assert.equal(panel.querySelector('img'),null); assert.equal(panel.querySelector('script'),null);
+  assert.match(panel.textContent,/<img src=x/); assert.match(panel.textContent,/<script>bad/);
+});
+test('0146 v3 Banco: testo inglese dalle chiavi esistenti e nuove',()=>{
+  const h=runtime(),m=quantityManifest146(quantity146()),ctx=vm.createContext({window:{}});
+  vm.runInContext(fs.readFileSync(require.resolve('../public/traduzioni/en_translations.js'),'utf8'),ctx);
+  const dictionary=vm.runInContext("en_translations",ctx);
+  h.window.t=(key,fallback)=>dictionary[key] || fallback;
+  const panel=h.R.open('/vault',m,{final:true}).querySelector('#mrv-batch-coverage');
+  assert.match(panel.textContent,/requested 4, produced 4, missing 1/);
+  assert.match(panel.textContent,/Extra items in other areas: 1/);
+  assert.match(panel.textContent,/They do not indicate how many materials were checked/);
 });

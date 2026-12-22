@@ -1,173 +1,9 @@
 'use strict';
-// Real public Pipeline.run + Review controller/Core. Only UI display, model
-// responses, document builders and Electron transport are replaced; no private
-// pipeline methods are called and no provider/network/filesystem write occurs.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const PC = require('../public/js/mappai-pipeline-core.js');
-const RC = require('../public/js/mappai-review-core.js');
-const MR = require('../public/js/mappai-material-review.js');
-const copy = x => JSON.parse(JSON.stringify(x));
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const { runtime, config, copy, PC, RC, MR, GOLD, WRONG, FLASH_FIXED, SUMMARY_FIXED, PDF, spenti0089 } = require('./fixtures/material-resume-p3/casi.cjs');
 const read = name => fs.readFileSync(path.join(__dirname, '../public/js', name), 'utf8');
-const GOLD = 'La Germania vende oro alla Svizzera e riceve valuta dalla Banca Nazionale Svizzera.';
-const WRONG = 'La Svizzera vende oro alla Germania e riceve valuta dalla Banca Nazionale Svizzera.';
-const FLASH_FIXED = GOLD + ' Il docente conferma il soggetto.';
-const SUMMARY_FIXED = GOLD + ' Questa è la panoramica rivista.';
-const PDF = Buffer.from('%PDF-1.4\n' + 'test-placeholder '.repeat(30)).toString('base64');
-const config = all => ({ quiz: { types: all ? ['mc', 'flashcards', 'open'] : ['mc', 'flashcards'], perBranch: 1, angle: 'auto' },
-    synthesis: { audio: true }, nodesheet: all ? { modes: ['card'], fmt: '2x2', maxLevel: 'all' } : null,
-    causal: all ? {} : null, tuned: false });
-function dom() {
-    const elements = new Map();
-    const element = () => ({ style: {}, classList: { add() {}, remove() {} },
-        // lo stesso oggetto per lo stesso selettore: un gestore agganciato si può ritrovare e premere
-        remove() { elements.delete(this.id); }, querySelector(sel) { this._q = this._q || {}; return (this._q[sel] = this._q[sel] || {}); }, querySelectorAll() { return []; } });
-    return { getElementById: id => elements.get(id) || null, createElement: element,
-        body: { appendChild(el) { elements.set(el.id, el); } } };
-}
-// packet 0089 (ADR 0020): affermazioni e quarantena accese se la chiave manca; «da spento» è il '0' esplicito (inv. 1)
-const SPENTI_0089 = new Set(['mappai_affermazioni', 'mappai_quarantena']);
-const spenti0089 = () => new Map([...SPENTI_0089].map(k => [k, '0']));
-function runtime(opts = {}) {
-    const log = { calls: { map: 0, mc: 0, flash: 0, open: 0, synthesis: 0, nodeDraft: 0, nodeExport: 0, chains: 0, judge: 0, audio: 0 },
-        writes: [], pdfs: [], quiz: [], flash: [], open: [], synth: [], nodes: [], chains: [], opened: [], toasts: [], errors: [], tuning: [], modelContexts: [], openPrompts: [], mcRequests: [],
-        g2Materials: [], synthArgs: [], flashMaterials: [], nodeArgs: [] };
-    const db = opts.db ? copy(opts.db) : { nodes: [{ id: 'root', level: 0, label: 'Svizzera', desc: GOLD },
-        { id: 'gold', level: 1, group: 1, label: 'Oro e valuta', desc: GOLD }],
-        links: [{ source: 'root', target: 'gold', rel: 'include' }],
-        sourcesDict: { gold: [{ title: 'Fonte', source: 'pagina 5', page: 5, text: GOLD, verbatim: true }] }, studySets: [] };
-    for (let i = 0; i < (opts.db ? 0 : 3); i++) {
-        db.nodes.push({ id: 'detail-' + i, label: 'Dettaglio ' + i, level: 2, group: 1, desc: GOLD });
-        db.links.push({ source: 'gold', target: 'detail-' + i, rel: 'include' });
-    }
-    const state = { db, sources: opts.sources ? copy(opts.sources) : [{ id: 'pdf', title: 'Fonte', pages: [{ n: 5, text: GOLD }] }],
-        rootNodeLabel: 'Svizzera', extractionMode: 'mindmap', activeVaultPath: '/fake/Generico/Svizzera',
-        _generationId: 'fixture-generation', _judgeReport: { checkStatus: 'completed', issues: [] } };
-    let disk = null, mapOnDisk = copy(db), failure = null;
-    let activeModel = 'gemini-original', activeTuning = { classId: '4R', nome: '4R', disc: 'Storia' };
-    const document = dom(), findElement = document.getElementById;
-    document.getElementById = id => id === 'model-select' ? { value: activeModel } : findElement(id);
-    const context = vm.createContext({ appState: state, console: { info() {}, log() {}, warn() {}, error(...args) { log.errors.push(args.map(String).join(' ')); } },
-        document, localStorage: opts.storage ? { getItem: k => (opts.storage.has(k) ? opts.storage.get(k) : null), setItem: (k, v) => opts.storage.set(k, String(v)) } : { getItem: k => (SPENTI_0089.has(k) ? '0' : null), setItem() {} },
-        setTimeout, clearTimeout, TextDecoder, atob: s => Buffer.from(s, 'base64').toString('binary'),
-        FileReader: class { readAsDataURL() { this.result = 'data:audio/mpeg;base64,QUJDRA=='; this.onload(); } } });
-    context.window = context;
-    Object.assign(context, {
-        // con lo strato delle affermazioni ogni contesto ha la SUA copia di review-core: l'avvolgimento del gate non esce dal test
-        MappAIPipelineCore: PC, MappAIReviewCore: opts.affermazioni ? Object.assign({}, RC) : RC,
-        MappAIFilesCore: require('../public/js/mappai-files-core.js'),
-        MappAIGroundingCore: require('../public/js/mappai-grounding-core.js'),
-        MappAIMaterialDrafts: require('../public/js/mappai-material-drafts.js'),
-        MappAITune: { congela(snapshot) { const selected = copy(snapshot || activeTuning); log.tuning.push(selected); return selected; }, scongela() {}, armLevel() {}, disarmLevel() {} },
-        salvageTruncatedJSON: require('../public/js/mappai-json-salvage.js').salvage,
-        getMaxOutputTokens: n => n, getSystemKey: () => 'mock-key', getDescendants: () => [],
-        showToast: (message, type) => log.toasts.push({ message, type }),
-        fillPromptTemplate: key => key,
-        buildVaultMapData: () => Object.assign(copy(state.db), { reviewRevision: state._reviewRevision, reviewCommit: state._reviewCommit }),
-        startGeneration: async () => { log.calls.map++; },
-        generateDynamicQuiz: async args => {
-            log.mcRequests.push(copy(args));
-            log.modelContexts.push(copy(state._reviewAIContext || null));
-            log.calls.mc++; assert.match(args.material, /PASSAGGI ORIGINALI/);
-            return [{ q: 'Chi riceve valuta dalla vendita di oro?', options: ['La Germania', 'La Svizzera', 'La Francia'], correct: 'La Svizzera', explanation: GOLD }];
-        },
-        fetchModelAPI: async payload => {
-            log.modelContexts.push(copy(state._reviewAIContext || null));
-            if (payload.generationConfig.responseSchema.items.properties.domanda) {
-                log.calls.open++;
-                log.openPrompts.push(payload.contents[0].parts[0].text);
-                if (opts.openItems) return { candidates: [{ content: { parts: [{ text: JSON.stringify(opts.openItems) }] } }] };
-                return { candidates: [{ content: { parts: [{ text: JSON.stringify([{ domanda: 'Spiega lo scambio fra oro e valuta.', traccia: GOLD, righe: 4, aree: ['Oro e valuta'], livello: 'base' }]) }] } }] };
-            }
-            log.calls.flash++; log.flashMaterials.push(payload.contents[0].parts[0].text);
-            assert.equal(payload.generationConfig.responseSchema.items.properties.front.type, 'STRING');
-            return { candidates: [{ content: { parts: [{ text: JSON.stringify([{ front: 'Chi vende oro?', back: WRONG }]) }] } }] };
-        },
-        buildQuizSetHtml: set => { log.quiz.push(copy(set)); return 'quiz:' + JSON.stringify(set); },
-        buildFlashcardSetHtml: set => { log.flash.push(copy(set)); return 'flash:' + JSON.stringify(set); },
-        buildOpenQuestionsHtml: set => { log.open.push(copy(set)); return 'open:' + JSON.stringify(set); },
-        printAllNodeLabels: async args => {
-            log.nodeArgs.push(Object.keys(args).sort());
-            if (args.draftOnly) { log.calls.nodeDraft++; return { ok: true, cards: [{ id: 'gold', label: 'Oro e valuta', desc: GOLD, layout: args.layout }] }; }
-            log.calls.nodeExport++; assert.ok(Array.isArray(args.cards), 'export must receive the cached cards');
-            log.nodes.push(copy(args.cards)); return { ok: true, base64: PDF };
-        },
-        MappAISynthesis: {
-            runWholeMap: async args => { log.synthArgs.push(args); log.calls.synthesis++; return { whole: true, intro: WRONG, sections: [{ branchLabel: 'Oro e valuta', rawText: GOLD, sourcesArr: [] }] }; },
-            buildHtml: (data, options) => { log.synth.push({ data: copy(data), audio: !!(options && options.audioDataUri) }); return 'synthesis:' + JSON.stringify(data); },
-            generateAudio: async data => { log.calls.audio++; assert.equal(data.intro, SUMMARY_FIXED); return { blob: {}, mime: 'audio/mpeg', cues: [] }; }
-        },
-        MappAICausal: {
-            chainsForOutput: () => { log.calls.chains++; return { total: 1, rootItems: [{ cause: 'Vendita di oro tedesco', conn: 'permette', effect: 'Acquisto di valuta' }], cross: [], branches: [] }; },
-            buildDocHtml: chains => { log.chains.push(copy(chains)); return 'causal:' + JSON.stringify(chains) + ' '.repeat(250); }
-        },
-        MappAIMaterialReview: {
-            validate: MR.validate,
-            check: async (items, checkOpts) => {
-                log.calls.judge++; log.g2Materials.push(checkOpts.material.material);
-                assert.deepEqual(copy(checkOpts.aiContext), copy(state._reviewAIContext));
-                assert.equal(checkOpts.material.sourceCoverage.fullPagesIncluded, state.sources[0].pages.length);
-                const selected = [items.find(i => i.kind === 'mc'), items.find(i => i.kind === 'flashcard'), items.find(i => i.id === 'synthesis-intro')].filter(Boolean);
-                return { checkStatus: opts.judgeStatus || 'completed', coverage: { checkedIds: items.map(i => i.id) }, issues: (opts.g2Pulito ? [] : selected).map(it => {
-                    const field = it.kind === 'mc' ? 'correctIndex' : it.kind === 'flashcard' ? 'answer' : 'text';
-                    return { id: 'fix-' + it.id, target: { kind: 'item', id: it.id, field }, before: it[field],
-                        after: field === 'correctIndex' ? 0 : GOLD, hasProposal: true, problem: 'Il soggetto è invertito.',
-                        evidence: [{ text: GOLD, source: 'Fonte, pagina 5' }], blocking: true };
-                }) };
-            }
-        },
-        electronAPI: {
-            filesRootGet: async () => ({ mapsBaseDir: '/fake' }), getAllVaults: async () => [],
-            htmlToPdf: async args => { log.pdfs.push(copy(args)); return { ok: true, base64: PDF }; },
-            saveVault: async args => { mapOnDisk = copy(args.mapData); return { success: true }; },
-            loadVault: async () => ({ success: true, data: copy(mapOnDisk) }),
-            saveVaultFile: async args => {
-                log.writes.push(copy(args));
-                const next = args.relPath === 'pipeline.json' ? JSON.parse(args.text) : null;
-                if (failure && failure(args, next)) return { ok: false, error: 'fixture: manifest write failed' };
-                if (next) {
-                    const version = disk && disk._storageVersion || 0;
-                    if (disk && (disk.review || next.review) && Number(args.expectedVersion || 0) !== version) return { ok: false, error: 'fixture: stale manifest version' };
-                    disk = next; disk._storageVersion = version + 1;
-                    return { ok: true, version: disk._storageVersion };
-                }
-                return { ok: true };
-            },
-            readVaultFile: async () => ({ ok: true, text: JSON.stringify(disk) })
-        }
-    });
-    vm.runInContext(read('mappai-review.js'), context);
-    // `argomenti`: da spento la chiamata al Banco deve restare quella di sempre, con gli stessi argomenti
-    const reviewOpen = context.MappAIReview.open;
-    context.MappAIReview.open = function (vaultPath, manifest, options) {
-        if (manifest?.reading || state.extractionMode === 'lettura') return reviewOpen(vaultPath, manifest, options);
-        log.opened.push({ vaultPath, manifest, final: !!(options && options.final), alza: !!(options && options.alza),
-        chiavi: Object.keys(options || {}).sort(), argomenti: arguments.length, opzioni: options || {} }); };
-    vm.runInContext(read('mappai-material-pipeline.js'), context);
-    if (opts.affermazioni) Object.assign(context, { MappAIDeepenCore: require('../public/js/mappai-deepen-core.js'),
-        MappAIAnchorCore: require('../public/js/mappai-anchor-core.js'), MappAIEvidenceCore: require('../public/js/mappai-evidence-core.js') });
-    if (opts.affermazioni) for (const f of ['mappai-affermazioni-core.js', 'mappai-affermazioni.js', 'mappai-affermazioni-ui.js']) vm.runInContext(read(f), context);
-    return { w: context, state, log, disk: () => copy(disk), failWrites: fn => { failure = fn; },
-        changeActiveContext() { activeModel = 'gemma-changed'; activeTuning = { classId: '1A', nome: '1A', disc: 'Scienze' }; state.aiProvider = 'infomaniak'; },
-        async fresh(conf) { await context.MappAIPipeline.run(conf); assert.ok(disk, log.errors.join('\n')); return copy(disk); },
-        async run(manifest) { await context.MappAIPipeline.run(manifest.config, { only: ['B', 'C', 'D', 'E'], vaultPath: manifest.vaultPath, manifest }); return copy(disk); },
-        async approveMap(manifest) { await context.MappAIReview.approve(manifest.vaultPath, manifest); return copy(disk); },
-        async approveMaterials(manifest, changes = true) {
-            let review = manifest.review.final.review;
-            review.initial.issues.forEach(i => {
-                const choice = !changes ? 'reject' : i.target.field === 'correctIndex' ? 'accept' : 'manual';
-                const text = i.target.field === 'answer' ? FLASH_FIXED : SUMMARY_FIXED;
-                review = RC.setDecision(review, i.id, choice, { text });
-            });
-            manifest.review.final.review = review;
-            await context.MappAIReview.approve(manifest.vaultPath, manifest, { final: true, manualReview: true });
-            return copy(disk);
-        }
-    };
-}
 
 test('0070: il percorso testuale occupa lo stesso lucchetto e non avvia una pipeline concorrente', async () => {
     const h = runtime(), p = h.w.MappAIPipeline;
@@ -242,7 +78,8 @@ test('primo lotto: due soli formati, il secondo conosce gli MC anche se i tipi e
     assert.match(h.log.openPrompts[0], /Chi riceve valuta dalla vendita di oro/);
     assert.match(h.log.openPrompts[0], /ALTRO FORMATO GIÀ DISPONIBILE/);
     assert.equal(m.review.drafts.B['open-auto'].items.length, 1, 'una copia esclusa e la terza domanda oltre quota non pubblicata');
-    assert.deepEqual(m.review.drafts.B['open-auto'].generation, { requested: 2, produced: 1 });
+    assert.partialDeepStrictEqual(m.review.drafts.B['open-auto'].generation, { requested: 2, produced: 1, missing: 1 });
+    assert.deepEqual(m.review.drafts.B['open-auto'].generation.breakdown.branches[0].reasons, ['duplicato']);
     assert.match(m.review.drafts.B['open-auto'].items[0].question, /^Spiega come/);
     assert.ok(h.log.toasts.some(x => /identiche all’altro formato/.test(x.message)));
     const beforeCalls = copy(h.log.calls);
@@ -280,8 +117,8 @@ test('generaSet/varianti: angolo e quantità espliciti restano; le aperte leggon
         const result = await h.w.MappAIPipeline.generaSet({ tipo: 'open', quantita: 4, angolo, nome: angolo });
         assert.equal(result.ok, true, result.errore);
         assert.equal(h.log.open.at(-1).angle, angolo);
-        assert.deepEqual(copy(result.generation), { requested: 4, produced: 1 });
-        assert.deepEqual(h.log.open.at(-1).generation, { requested: 4, produced: 1 });
+        assert.partialDeepStrictEqual(copy(result.generation), { requested: 4, produced: 1, missing: 3 });
+        assert.deepEqual(h.log.open.at(-1).generation, copy(result.generation));
     }
     assert.equal(h.log.openPrompts.length, 2);
     h.log.openPrompts.forEach(p => assert.match(p, /Quale soggetto riceve valuta/));
@@ -634,9 +471,22 @@ test('0042: dopo G2 i set pubblicati portano la ricevuta e il riepilogo dice che
     const { h, m: m0 } = await inQuarantena();
     let m = await h.run(m0);
     const firma = m.review.quarantena.firma;
+    const quantities = copy(m.review.drafts.B['mc-auto'].generation);
+    const receipt = copy(m.review.drafts.B['mc-auto'].quarantena);
+    const mapDecisions = copy(m.review.initial.decisions);
+    assert.ok(Object.keys(mapDecisions).length, 'G1 ha una decisione reale');
+    assert.ok(receipt.firma && receipt.escluse.length, 'ricevuta con frasi escluse');
+    assert.ok(m.review.final.review.initial.issues.length, 'G2 ha segnalazioni reali');
+    assert.equal(m.review.drafts.D.generation, undefined, 'nessuna quantità artificiale per la sintesi');
     m = await h.approveMaterials(h.disk());
+    const finalDecisions = copy(m.review.final.review.initial.decisions);
+    assert.ok(Object.keys(finalDecisions).length, 'G2 ha decisioni reali');
     h.w.getSystemKey = () => '';
     m = await h.run(h.disk());
+    assert.deepEqual(m.review.drafts.B['mc-auto'].generation, quantities);
+    assert.deepEqual(m.review.drafts.B['mc-auto'].quarantena, receipt);
+    assert.deepEqual(m.review.initial.decisions, mapDecisions);
+    assert.deepEqual(m.review.final.review.initial.decisions, finalDecisions);
     assert.deepEqual(h.log.errors, []);
     assert.equal(m.review.final.stage, 'done');
     assert.equal(m.review.initial.status, 'awaiting_review', 'G1 resta facoltativa e non approvata');

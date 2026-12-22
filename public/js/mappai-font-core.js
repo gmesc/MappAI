@@ -57,7 +57,7 @@
     // viene PRIMA: senza rete è l'unico Noto che c'è.
     var EMOJI = "'MappAI Emoji', 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji'";
 
-    var DEFAULT = 'space-mono';
+    var DEFAULT = 'atkinson';
 
     /*
      * Il catalogo. Un carattere nuovo è una riga qui: da questa lista escono i
@@ -139,8 +139,8 @@
         },
         {
             id: 'atkinson',
-            famiglia: 'Atkinson Hyperlegible',
-            etichetta: 'Atkinson Hyperlegible',
+            famiglia: 'Atkinson Hyperlegible Next',
+            etichetta: 'Atkinson Hyperlegible Next',
             descrizione: 'Disegnato dal Braille Institute per chi vede poco: lettere simili rese diverse. Ha anche il corsivo.',
             file: {
                 normale: 'Atkinson-Regular.ttf', grassetto: 'Atkinson-Bold.ttf',
@@ -152,8 +152,9 @@
             /* i byte da mettere DENTRO un documento (sottoinsieme + WOFF) */
             incorpora: 'vendor/atkinson-incorpora.js',
             incorporaGlobale: 'MappAIInc_atkinson',
-            advance: 0.485,
-            headAdvance: 0.710,
+            // Next, misurato su 754 titoli e 753 descrizioni con prepara-font.py.
+            advance: 0.580,
+            headAdvance: 0.675,
             corsivo: true
         }
     ];

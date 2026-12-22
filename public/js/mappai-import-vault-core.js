@@ -70,7 +70,8 @@
   function _classeDelDocente(classi, nome) {
     var k = _chiave(nome);
     if (!k) return null;
-    return (Array.isArray(classi) ? classi : []).filter(function (c) { return c && _chiave(c.name) === k; })[0] || null;
+    var trovate = (Array.isArray(classi) ? classi : []).filter(function (c) { return c && _chiave(c.name) === k; });
+    return trovate.length === 1 ? trovate[0] : null;
   }
   function _materiaDelDocente(materie, nome) {
     var k = _chiave(nome);
@@ -83,9 +84,9 @@
      non fa cartella (sotto Generico il livello materia non c'è). Il nome è
      quello della cartella importata, reso libero contro i fratelli della
      STESSA destinazione (come `_resolveFolderPath` della pipeline). */
-  function _destinazione(classeNome, sede, materiaNome, nomeBase, cartelle, nomeLibero) {
+  function _destinazione(classeNome, sede, materiaNome, nomeBase, cartelle, nomeLibero, annualitaDir) {
     var F = _fc();
-    var classDir = _s(classeNome).trim() ? F.mapClassFolder(sede || '', classeNome) : null;
+    var classDir = _s(classeNome).trim() ? F.mapClassFolder(sede || '', classeNome, annualitaDir) : null;
     var discDir = classDir ? F.disciplineFolder(materiaNome) : '';
     var segmenti = F.mapVaultParents(classDir, discDir);
     /* `_chiave` anche qui: sul disco del Mac «4r» e «4R» sono la stessa cartella */
@@ -126,7 +127,7 @@
       classe: { nome: cls ? cls.name : classeNome, mia: !!cls, sede: cls ? (cls.sede || '') : '' },
       materia: { nome: mat || materiaNome, mia: !!mat },
       mancano: mancano,
-      destinazione: _destinazione(cls ? cls.name : classeNome, cls ? cls.sede : '', mat || materiaNome, nomeBase, q.cartelle, q.nomeLibero),
+      destinazione: _destinazione(cls ? cls.name : classeNome, cls ? cls.sede : '', mat || materiaNome, nomeBase, q.cartelle, q.nomeLibero, cls && cls.classDir),
       id: idDellaCopia(ind.projectId, q.cartelle, q.voci, q.ora)
     };
   }
@@ -137,10 +138,10 @@
   function destinazioneScelta(piano, scelta, q) {
     q = q || {};
     scelta = scelta || {};
-    var cls = _classeDelDocente(q.classi, scelta.classe);
+    var cls = scelta.classId ? (q.classi || []).find(c => c.id === scelta.classId) : _classeDelDocente(q.classi, scelta.classe);
     if (_s(scelta.classe).trim() && !cls) throw new Error('classe non del docente: ' + scelta.classe);
     return _destinazione(cls ? cls.name : '', cls ? cls.sede : '', cls ? _s(scelta.materia).trim() : '',
-      (piano && piano.nomeOrigine) || '', q.cartelle, q.nomeLibero);
+      (piano && piano.nomeOrigine) || '', q.cartelle, q.nomeLibero, cls && cls.classDir);
   }
 
   /* ── `index.yaml` della copia: solo l'id ────────────────────────────────

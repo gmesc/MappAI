@@ -57,30 +57,32 @@
     <script src="js/vendor/spacemono-font.js"></script>
 
     <!-- App Styles -->
-    <link rel="stylesheet" href="css/style.css?v=0122-20261021-1">
+    <link rel="stylesheet" href="css/style.css?v=0122-20261021-1-regia-1215-controlli-1222-neutro2">
 
     <!-- Token dei modali (decisioni 29/7/26 — vedi public/dev/campionario-modali.html).
          Definisce le variabili --mm-* e le classi .mm-* del nuovo standard: finché un
          modale non le usa, questo foglio non cambia nulla di ciò che si vede. -->
-    <link rel="stylesheet" href="css/mappai-modal-tokens.css?v=0119-0122-20261022-4c2-0122-4b2-0124-1">
+    <link rel="stylesheet" href="css/mappai-modal-tokens.css?v=0119-0122-20261022-4c2-0122-4b2-0124-1-icone-chat-montaggio-1-restyle-classi-3-campi16-assi-1217-icone-dest-1218-annotazioni-1218-colonne-1218-controlli-1222-neutro2">
 
     <!-- Stile «manifesto» della landing (progetto Inkscape di Giacomo, 3/8/26).
          Ogni regola è scoped sotto html.manifesto: senza quella classe questo
          foglio non cambia NULLA. La mette mappai-stile-manifesto.js, che si
          spegne con localStorage mappai_stile_manifesto='0'.
          Va DOPO i token e fuori dai @layer: le regole in layer perdono. -->
-    <link rel="stylesheet" href="css/mappai-stile-manifesto.css?v=ritocchi-0087-20261013-5">
+    <link rel="stylesheet" href="css/mappai-stile-manifesto.css?v=ritocchi-0087-20261013-5-chat-crea-7-montaggio-1-restyle-crea-2-regia-1215-assi-1217-margini-1217-profili-1217-annotazioni-1218-fonti-1218-azioni-1218-colonne-1218-margine-1219-controlli-1222">
     <!-- La stessa veste, applicata alle CONSOLE (testata col marchio, rail che
          resta visibile, tetto di larghezza). Dopo la veste: ne usa i token. -->
-    <link rel="stylesheet" href="css/mappai-console-manifesto.css?v=0087-0122-20261022-4c-0124-2">
+    <link rel="stylesheet" href="css/mappai-console-manifesto.css?v=0087-0122-20261022-4c-0124-2-0137-a2-cartoncini-montaggio-2-superfici-1-restyle-progetto-1-cartoncini-diretta-campi16-regia-1215-testate-1216-primari-1217-assi-1217-piede-margini-1217-profili-1217-id-profilo-1218-icone-dest-1218-schede-1218-annotazioni-1218-fonti-1218-colonne-1218-controlli-1222">
     <!-- CREA con una foto (0067, ADR 0015): le card della foto e della scheda letta.
          Dopo la veste: ne usa i token. -->
-    <link rel="stylesheet" href="css/mappai-crea-iconografica.css?v=0069-20261004-18">
+    <link rel="stylesheet" href="css/mappai-crea-iconografica.css?v=0069-20261004-18-azioni-1218">
+    <link rel="stylesheet" href="css/mappai-chat-prompt.css">
     <!-- Regola 10: il sistema unico della UI per ogni pagina nuova (token --ui-*, si attiva con .ui) -->
-    <link rel="stylesheet" href="css/mappai-ui.css?v=1">
-    <link rel="stylesheet" href="css/mappai-percorso-lettura.css?v=0070-catalogo-20261010">
-    <link rel="stylesheet" href="css/mappai-review-dashboard.css?v=0086-20261009-1">
-    <link rel="stylesheet" href="css/mappai-learning-path.css?v=ritocchi-0087-20261009-9">
+    <link rel="stylesheet" href="css/mappai-ui.css?v=1-sei-pelli-1-cartoncini-regia-1215-primari-1217-assi-1217-controlli-1222">
+    <link rel="stylesheet" href="css/mappai-percorso-lettura.css?v=0070-catalogo-20261010-0137-a3c-0137-b-0137-c-sei-pelli-1-testate-1216-controlli-1222">
+    <link rel="stylesheet" href="css/mappai-review-dashboard.css?v=0086-20261009-1-sei-pelli-1-regia-1215-assi-1217">
+    <link rel="stylesheet" href="css/mappai-learning-path.css?v=ritocchi-0087-20261009-9-regia-1215-assi-1217">
+    <link rel="stylesheet" href="css/mappai-regia.css?v=primari-1217-assi-1217-margini-1217-profili-1217-annotazioni-1218-2-fonti-1218-azioni-1218-colonne-1218-conversazioni-1218-assi-chat-1218-controlli-1222" media="screen">
 
     <!-- ⚠️ BOOT DELLA VESTE, e perché sta QUI (5/8/26) ─────────────────────────
          Le classi `manifesto` e `mappai-ridotta` le mettevano i due moduli a
@@ -210,7 +212,7 @@
         .teach-section-card { @apply max-w-[806px] mx-auto mb-4 border border-slate-200 rounded-2xl overflow-hidden; } /* Sezione collassabile della modalità Insegna (+20% larghezza, 19/7) */
         /* Bottone quick-start QR (005) — stile COSTRUISCI: grigio → hover emerald,
            label centrata su due righe (leading-tight + min-h) così 4 stanno su una riga. */
-        .teach-qs-btn { @apply flex-1 basis-0 min-w-[150px] flex flex-col items-center justify-center gap-3 px-4 py-6 shadow-sm hover:bg-emerald-400 hover:text-white transition-all text-slate-600 font-bold text-sm text-center; background: var(--mm-neutro); border-radius: var(--mm-r-card); }
+        .teach-qs-btn { @apply flex-1 basis-0 min-w-[150px] flex flex-col items-center justify-center gap-3 px-4 py-6 shadow-sm hover:bg-[var(--man-verde)] hover:text-[var(--mm-testo)] transition-all text-slate-600 font-bold text-sm text-center; background: var(--mm-neutro); border-radius: var(--mm-r-card); }
         /* 13/9/26 — DECISIONI G (un neutro solo, era bg-slate-100 #f1f5f9), E (un raggio solo
            per le card grandi, era rounded-2xl) e I (testo slate-600: slate-500 su quel fondo
            faceva 4,34:1, sotto 4,5 — misurato nel banco dei token). Stessa cura sui tre
@@ -231,24 +233,21 @@
         /* ==========================================================================
            7. BOTTONI D'AZIONE, CONFERMA E PULSANTI GENERALI (BUTTONS & ACTIONS)
            ========================================================================== */
-        .btn_header_setting { @apply px-8 text-[12px] text-slate-600 uppercase tracking-[0.2em] rounded-xl hover:bg-emerald-400 hover:text-white transition-all shadow-sm hover:shadow-emerald-400 flex items-center justify-center gap-2 h-20; background: var(--mm-neutro); } /* Bottoni piccoli per impostazioni e pulsanti utility header */
-        .btn_selezione_input { @apply text-[20px] flex flex-1 flex-col items-center justify-center px-8 text-[18px] text-slate-600 font-bold tracking-[0.2em] hover:bg-emerald-400 hover:text-white shadow-sm gap-4 h-48 border-none; background: var(--mm-neutro); border-radius: var(--mm-r-card); } /* Pulsanti rettangolari grandi per caricare fonti (URL Web, YouTube, ecc.) */
+        .btn_header_setting { @apply px-8 text-[12px] text-slate-600 uppercase tracking-[0.2em] rounded-xl hover:bg-[var(--man-verde)] hover:text-[var(--mm-testo)] transition-all shadow-sm hover:shadow-emerald-300 flex items-center justify-center gap-2 h-20; background: var(--mm-neutro); } /* Bottoni piccoli per impostazioni e pulsanti utility header */
+        .btn_selezione_input { @apply text-[20px] flex flex-1 flex-col items-center justify-center px-8 text-[18px] text-slate-600 font-bold tracking-[0.2em] hover:bg-[var(--man-verde)] hover:text-[var(--mm-testo)] shadow-sm gap-4 h-48 border-none; background: var(--mm-neutro); border-radius: var(--mm-r-card); } /* Pulsanti rettangolari grandi per caricare fonti (URL Web, YouTube, ecc.) */
 
-        .btn_mode_selector { @apply px-8 text-[20px] text-white font-bold tracking-[0.2em] bg-emerald-400 rounded-xl hover:bg-emerald-400 transition-all shadow-sm hover:shadow-red-400/10 flex items-center justify-center gap-2 h-12; } /* Pulsanti di selezione modalità nei modali */
-        .btn_mode_selector_sm { @apply px-8 py-8 h-12 !text-[20px] text-white font-bold tracking-[0.2em] bg-emerald-400 rounded-xl hover:bg-emerald-400 transition-all shadow-sm hover:shadow-red-400/10 flex items-center justify-center gap-2; } /* Pulsanti di selezione modalità nei modali */
+        .btn_mode_selector { @apply px-8 text-[20px] text-[var(--mm-testo)] font-bold tracking-[0.2em] bg-[var(--man-verde)] rounded-xl hover:bg-[var(--man-verde)] transition-all shadow-sm hover:shadow-red-400/10 flex items-center justify-center gap-2 h-12; } /* Pulsanti di selezione modalità nei modali */
+        .btn_mode_selector_sm { @apply px-8 py-8 h-12 !text-[20px] text-[var(--mm-testo)] font-bold tracking-[0.2em] bg-[var(--man-verde)] rounded-xl hover:bg-[var(--man-verde)] transition-all shadow-sm hover:shadow-red-400/10 flex items-center justify-center gap-2; } /* Pulsanti di selezione modalità nei modali */
         .mode-buttons-container .btn_mode_selector:not(.active) { @apply bg-slate-100 hover:bg-emerald-200 text-slate-500 shadow-none; } /* Stato non attivo per il selettore di modalità studio/quiz */
         .btn_secondary_action { @apply w-full py-3 bg-white border border-indigo-200 text-indigo-600 font-bold rounded-xl hover:bg-indigo-50 transition-colors flex justify-center items-center gap-2 shadow-sm cursor-pointer; } /* Pulsante secondario ad ampia larghezza (es. "Pulisci Form") */
         .btn_primary { @apply px-5 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition-colors shadow-md border-none cursor-pointer; } /* Bottone standard primario per dialoghi o pulsante "Ho capito" */
         .link_primary { @apply text-[12px] font-bold text-indigo-500 cursor-pointer hover:underline; } /* Collegamento ipertestuale primario azzurro */
-        .btn_quick_action { @apply px-8 text-[20px] flex flex-1 flex-col items-center justify-center text-slate-600 text-center font-bold tracking-[0.2em] hover:bg-emerald-400 hover:text-white shadow-sm gap-4 h-48 border-none; background: var(--mm-neutro); border-radius: var(--mm-r-card); }
+        .btn_quick_action { @apply px-8 text-[20px] flex flex-1 flex-col items-center justify-center text-slate-600 text-center font-bold tracking-[0.2em] hover:bg-[var(--man-verde)] hover:text-[var(--mm-testo)] shadow-sm gap-4 h-48 border-none; background: var(--mm-neutro); border-radius: var(--mm-r-card); }
 
         .btn_generate { @apply w-full py-4 flex items-center justify-center gap-2 bg-indigo-600 text-white font-bold rounded-2xl transition-colors hover:bg-indigo-700; } /* Bottone principale di avvio generazione mappa in fondo al form */
 
-        .btn_confirm_action { @apply px-8 text-[14px] text-white uppercase tracking-[0.2em] bg-indigo-500 rounded-xl hover:bg-emerald-400 hover:font-bold transition-all shadow-sm hover:shadow-emerald-400/10 flex items-center justify-center gap-2 h-full; } /* Pulsanti di conferma generici (es. chiusura modali con successo) */
-        .btn_confirm_action_sm { @apply px-12 py-4 text-[18px] text-white uppercase tracking-[0.2em] bg-indigo-500 rounded-xl hover:bg-emerald-400 hover:font-bold transition-all shadow-sm hover:shadow-emerald-400/10 flex items-center justify-center gap-2; } /* Pulsanti di conferma generici (es. chiusura modali con successo) */
+        .btn_confirm_action_sm { @apply px-12 py-4 text-[18px] text-white uppercase tracking-[0.2em] bg-indigo-500 rounded-xl hover:bg-[var(--man-verde)] hover:text-[var(--mm-testo)] hover:font-bold transition-all shadow-sm hover:shadow-emerald-300/10 flex items-center justify-center gap-2; } /* Pulsanti di conferma generici (es. chiusura modali con successo) */
 
-        .btn_salva_action { @apply px-8 text-[18px] text-white font-bold tracking-[0.2em] bg-emerald-400 rounded-xl hover:bg-emerald-500 transition-all shadow-sm hover:shadow-red-400/10 flex items-center justify-center gap-2 h-12; } /* Pulsante per il salvataggio delle modifiche (es. salvataggio nodo) */
-        .btn_annulla_action { @apply px-8 text-[18px] text-white font-bold tracking-[0.2em] bg-red-400 rounded-xl hover:bg-red-500 transition-all shadow-sm hover:shadow-red-400/10 flex items-center justify-center gap-2 h-12; } /* Pulsante per annullare l'azione corrente e chiudere il modale */
 
 
         /* ==========================================================================
@@ -326,23 +325,9 @@
         .pm-option-label { @apply text-[12px] font-bold text-slate-700; }
         .pm-option-desc  { @apply text-[11px] text-slate-400 leading-snug mt-0.5; }
 
-        /* Bottoni footer */
-        .pm-btn-cancel  { @apply flex-1 py-2.5 px-4 border border-slate-200 text-slate-500 rounded-xl text-[12px] font-bold cursor-pointer bg-white hover:bg-slate-50 transition-colors; }
-        .pm-btn-primary { @apply flex-[2] py-2.5 px-5 bg-indigo-600 text-white rounded-xl text-[12px] font-bold cursor-pointer hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2; }
-        /* GEMELLI dei bottoni del motore (09/10, packet 0087 lotto 3): stessa altezza,
-           corpo, raggio, bordo e passaggio del mouse di `.mm-btn--secondario` e
-           `.mm-btn--primario`, dai loro token. Il Banco ha regole sue, più forti. */
-        html[data-app="docente"] .pm-btn-cancel,
-        html[data-app="docente"] .pm-btn-primary {
-            min-height: var(--mm-ctl-h);
-            font-size: var(--mm-ctl-fs);
-            border-radius: var(--mm-r-btn);
-        }
-        /* 11/10 (0087 lotto 10a): lo standard dei controlli — riposo fondo di sezione, passaggio accento tenue */
-        html[data-app="docente"] .pm-btn-cancel { border: var(--mm-bordo-spessore) solid var(--mm-bordo); background: var(--mm-fondo-sez); color: var(--mm-testo-2); }
-        html[data-app="docente"] .pm-btn-cancel:hover { background: var(--mm-accent-soft); color: var(--mm-accent); }
-        html[data-app="docente"] .pm-btn-primary { background: var(--mm-accent); }
-        html[data-app="docente"] .pm-btn-primary:hover { background: var(--mm-accent-hover); }
+        /* Il foglio dei controlli definisce lo stile comune dei pulsanti. */
+        .pm-btn-cancel  { @apply flex-1; }
+        .pm-btn-primary { @apply flex-[2]; }
         /* 13/10 (0087, Giacomo con una schermata: «i bottoni di questo modale devono allinearsi con i token dei
            bottoni delle altre superfici»): nel riepilogo «Materiali generati» (#mp-summary, scritto da
            mappai-material-pipeline.js) il gemello prende anche la disposizione di `.mm-btn`: icona accanto al
@@ -376,8 +361,7 @@
       .tree-dot-toggle { width: 22px; height: 22px; border-radius: 9999px;
         display: inline-flex; align-items: center; justify-content: center;
         border: 0; padding: 0; cursor: pointer; line-height: 1;
-        box-shadow: 0 1px 2px rgba(15,23,42,.15); transition: transform .12s ease; }
-      .tree-dot-toggle:hover { transform: scale(1.12); }
+        box-shadow: 0 1px 2px rgba(15,23,42,.15); }
       .tree-dot-sign { color: #fff; font-family: 'Space Mono', ui-monospace, monospace;
         font-weight: 700; font-size: 16px; line-height: 1; display: block; }
       .tree-dot-static { width: 16px; height: 16px; border-radius: 9999px; display: inline-block; }
@@ -650,7 +634,7 @@
 
             <!-- Form di Setup -->
             <form id="setup-form" class="max-w-2xl mx-auto hidden"
-                onsubmit="event.preventDefault(); window.startGeneration();">
+                onsubmit="event.preventDefault(); if (window.verificaAccessoAI()) window.startGeneration();">
 
                 <!-- STEP 1: Caricamento Fonti -->
                 <div>
@@ -696,8 +680,9 @@
                         <select id="mn-output-campo" class="mn-output-campo" aria-label="Output"></select>
                         <div id="mn-foto-attesa" class="mn-attesa"><span data-i18n="crea_attesa_foto">Anteprima dell'immagine</span></div>
                         <div id="mn-scheda-attesa" class="mn-attesa"><span data-i18n="crea_attesa_titolo">Titolo</span></div>
-                        <div id="btn-src-doc" class="btn_selezione_input" onclick="window.addSource('doc')">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="41" height="41" viewBox="0 0 24 24"
+                        <button type="button" id="btn-src-doc" class="btn_selezione_input" onclick="window.addSource('doc', this)"
+                            title="Carica fonti" data-i18n-title="src_docs">
+                            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="41" height="41" viewBox="0 0 24 24"
                                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                                 stroke-linejoin="round" class="lucide file-spreadsheet">
                                 <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
@@ -709,8 +694,8 @@
                                 <path d="M10 13v4" />
                                 <path d="M16 13v4" />
                             </svg>
-                            <span class="source_btn_text" data-i18n="src_docs">Documenti</span>
-                        </div>
+                            <span class="source_btn_text" data-i18n="src_docs">Carica fonti</span>
+                        </button>
                         <div id="btn-src-text" class="btn_selezione_input" onclick="window.addSource('text')">
                             <svg xmlns="http://www.w3.org/2000/svg" width="41" height="41" viewBox="0 0 24 24"
                                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -957,7 +942,7 @@
                                     oninput="document.getElementById('kg-nodes-val').innerText = this.value; if(window.updateTokenCostEstimator) window.updateTokenCostEstimator();">
                                 <span class="input_label_sm font-bold">35</span>
                             </div>
-                            <p class="text-[11px] text-slate-400 mt-2" id="label-step4-kg-desc" data-i18n="ui_kg_density_desc">Numero di concetti/entità da generare all'interno del grafo relazionale (consigliato 15-25 per grafi ordinati, fino a 30+ per grafi completi).</p>
+                            <p class="text-[11px] text-slate-400 mt-2" id="label-step4-kg-desc" data-i18n="step_kg_density_desc">Scegli quanti nodi generare all'interno del grafo relazionale: 15-25 per grafi ordinati, 30-35 per grafi complessi.</p>
                         </div>
                     </div>
                 </div>
@@ -998,17 +983,14 @@
                          spostate nella sezione 4 «Impostazioni generazione» sopra. Qui resta solo
                          la stima costi. -->
 
-                    <!-- Pipeline «Genera materiali» (011): bottone PRINCIPALE — mappa + quiz + fogli + sintesi -->
-                    <button type="button" id="generate-materials-btn"
-                        onclick="window.MappAIPipeline && window.MappAIPipeline.openModal()"
-                        class="btn_salva_action w-full !h-32">
-                        <i data-lucide="package" class="w-8 h-8"></i>
-                        <span class="text-[32px]" data-i18n="mp_btn_generate_materials">Genera materiali</span>
+                    <!-- Ingressi della vista senza bento. Stessa famiglia dei comandi di CREA. -->
+                    <button type="button" id="generate-materials-btn" data-ui-item="crea.genera"
+                        onclick="window.MappAIPipeline && window.MappAIPipeline.openModal()">
+                        <i data-lucide="package"></i>
+                        <span data-i18n="mp_btn_generate_materials">Genera materiali</span>
                     </button>
 
-                    <!-- Genera Mappa (solo mappa): accent-blue, submit del form → startGeneration -->
-                    <button type="submit" id="generate-btn"
-                        class="w-full mt-3 flex items-center justify-center gap-2 px-5 py-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-base transition-colors shadow-sm hover:shadow-md">
+                    <button type="submit" id="generate-btn" data-ui-item="crea.genera">
                         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
                             class="lucide lucide-sparkles">
@@ -1044,18 +1026,19 @@
             <div id="elabora-content" class="hidden"></div>
 
 
-        <!-- QUICK ACTIONS SOTA (nascosta in modalità ELABORA) -->
+        <!-- Avvii della vista senza bento. In CREA la seconda briciola usa
+             i due gestori di importazione e Manuale apre un progetto vuoto. -->
         <div id="landing-quick-actions" class="max-w-2xl mx-auto mt-12 mb-12">
             <div class="flex flex-col sm:flex-row gap-4">
-                <button id="qa-mappa-manuale" onclick="window.startEmptyMap()" class="btn_quick_action">
+                <button type="button" id="qa-mappa-manuale" onclick="window.startEmptyMap()" class="btn_quick_action">
                     <i data-lucide="plus-circle" class="w-[61px] h-[61px] shrink-0"></i>
-                    <span class="source_btn_text" data-i18n="btn_new_project">Nuovo Grafo</span>
+                    <span class="source_btn_text" data-i18n="btn_new_project">Nuovo progetto</span>
                 </button>
-                <button id="qa-apri-vault" onclick="window.loadMapVault()" class="btn_quick_action">
+                <button type="button" id="qa-apri-vault" onclick="window.loadMapVault()" class="btn_quick_action">
                     <i data-lucide="folder-open" class="w-[61px] h-[61px] shrink-0"></i>
                     <span class="source_btn_text" data-i18n="btn_open_vault">Importa vault</span>
                 </button>
-                <button id="qa-apri-json" onclick="window.openJSONUploader()" class="btn_quick_action">
+                <button type="button" id="qa-apri-json" onclick="window.openJSONUploader()" class="btn_quick_action">
                     <i data-lucide="file-text" class="w-[61px] h-[61px] shrink-0"></i>
                     <span class="source_btn_text" data-i18n="btn_open_json">Apri JSON</span>
                 </button>
@@ -1114,7 +1097,7 @@
                     title="Nome del progetto — clicca per rinominarlo">
                     <h1 id="sidebar-subtitle">Mappa Senza Nome</h1>
                     <div
-                        class="opacity-30 group-hover:opacity-100 transition-opacity text-slate-400 p-0.5 mt-0.5 shrink-0 rounded">
+                        class="text-slate-600 group-hover:text-indigo-600 p-0.5 mt-0.5 shrink-0 rounded">
                         <i data-lucide="edit-3" class="w-4 h-4"></i>
                     </div>
                 </div>
@@ -1202,20 +1185,13 @@
                      allineati alla stessa altezza») -->
                 <div class="px-4 pt-4 mb-3 text-sm font-bold text-slate-600" data-i18n="sb_tit_indice">Indice</div>
                 <div id="tree-view-container" class="px-4 pb-4 space-y-1"></div>
+                <!-- 0139 (Giacomo, 29/10): via «Mappa LIVE QR» in fondo all'albero; Mappa LIVE si apre da «Attività live» › «Mappa» -->
 
-                <!-- Avvio Lavagna collaborativa via QR (006): in fondo all'albero -->
-                <div class="px-4 pb-4">
-                    <button type="button" onclick="window.openCollabQrProjection ? window.openCollabQrProjection() : (window.openCollabHub && window.openCollabHub())"
-                        class="w-full flex items-center justify-center gap-2 text-xs font-bold bg-slate-100 text-slate-500 py-2.5 rounded-lg hover:bg-emerald-400 hover:text-white transition-colors">
-                        <i data-lucide="qr-code" class="w-4 h-4"></i>
-                        <span data-i18n="ui_collab_start_qr">Mappa LIVE QR</span>
-                    </button>
-                </div>
 
                 <!-- Node Details (shown when a node is selected) -->
                 <div class="p-5" id="node-details">
-                    <div class="text-center text-slate-400 mt-8 animate-pulse">
-                        <i data-lucide="scan-search" class="mx-auto h-10 w-10 text-slate-200 mb-3"></i>
+                    <div class="text-center text-slate-600 mt-8">
+                        <i data-lucide="scan-search" class="mx-auto h-10 w-10 text-slate-500 mb-3"></i>
                         <h2 class="text-md font-bold text-slate-600" data-i18n="ui_no_node_selected">Nessun nodo selezionato</h2>
                         <p class="text-sm mt-2 leading-relaxed text-left" data-i18n="ui_node_click_hint">Usa il tasto Sinistro per leggere i
                             contenuti
@@ -1468,9 +1444,7 @@
                     <button onclick="window.openStudyMaterialsModal && window.openStudyMaterialsModal()" title="Stampati e documenti salvati dalla mappa" data-i18n-title="tt_materials_hub">
                         <i data-lucide="printer"></i> <span data-i18n="ui_materials_hub">Materiali di studio</span>
                     </button>
-                    <button onclick="window.openLiveHub && window.openLiveHub()" title="MappAI Live: quiz, Mappa LIVE e materiali via QR" data-i18n-title="tt_live_hub">
-                        <i data-lucide="radio"></i> <span data-i18n="ui_live_hub">MappAI Live</span>
-                    </button>
+                    <!-- 0139 (Giacomo, 29/10): via «MappAI Live»; le attività con la classe partono da «Attività live» nella sidebar -->
                     <button data-beta-nascosto onclick="window.ActiveStudy && window.ActiveStudy.openLauncher()" title="Attività di studio, viste e strumenti" data-i18n-title="tt_active_study">
                         <i data-lucide="puzzle"></i> <span data-i18n="ui_active_study_btn">Studio attivo</span>
                     </button>
@@ -1485,7 +1459,7 @@
                         <i data-lucide="clipboard-pen"></i> <span data-i18n="ui_revisione_hub">Revisione</span>
                     </button>
                     <button onclick="window.MappAIElabora && window.MappAIElabora.openFromMap()" title="Elabora: analizza la scheda e arricchisci la mappa con citazioni dalla fonte" data-i18n-title="tt_elabora_hub">
-                        <i data-lucide="sparkles"></i> <span data-i18n="ui_elabora_hub">Co-docente (Elabora)</span>
+                        <i data-lucide="arrow-left"></i> <span data-i18n="ui_landing_elabora">Elabora</span>
                     </button>
                     <script>
                         // Hub Knowledge Garden = finestra Studio (11/7/26). Il bottone del menu
@@ -1650,10 +1624,10 @@
             <!-- Modale A11y Tools (Standardizzato per tutte le modalità) -->
             <div id="modal-a11y-toolbar"
                 class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center gap-3 shrink-0">
-                <button id="btn-hyphenation" onclick="window.toggleHyphenation(this)" class="tts-button"
+                <button id="btn-hyphenation" type="button" aria-pressed="false" onclick="window.toggleHyphenation(this)" class="tts-button"
                     title="Attiva/Desattiva Sillabazione" data-i18n-title="tt_hyphenation"><i data-lucide="split-square-horizontal"></i></button>
-                <button
-                    onclick="document.getElementById('source-modal-body').classList.toggle('tracking-[0.2em]'); this.classList.toggle('bg-indigo-100')"
+                <button type="button" aria-pressed="false"
+                    onclick="const on = document.getElementById('source-modal-body').classList.toggle('tracking-[0.2em]'); this.setAttribute('aria-pressed', on)"
                     class="tts-button" title="Aumenta Spaziatura Caratteri"><i data-lucide="space"></i></button>
                 <div class="w-px h-6 bg-slate-200 mx-1"></div>
                 <!-- la FILA di lettura (mappai-tts-reader.js → fila): voce ed effetti · Aa (zoom) · Riga · Lettura veloce -->
@@ -1895,8 +1869,8 @@
                     <button type="button" onclick="window.closeDossierPrintModal()" class="pm-btn-cancel">
                         Annulla
                     </button>
-                    <button type="button" onclick="window.generateDossierPDFFromOptions()" class="pm-btn-primary">
-                        <i data-lucide="printer" class="w-4 h-4"></i> <span data-i18n="ui_print_export_pdf">Stampa / Esporta PDF</span>
+                    <button type="button" onclick="window.generateDossierPDFFromOptions()" class="pm-btn-primary" title="Stampa dossier" data-i18n-title="ui_print_dossier_btn">
+                        <i data-lucide="printer" class="w-4 h-4" aria-hidden="true"></i><span class="sr-only" data-i18n="ui_print_dossier_btn">Stampa dossier</span>
                     </button>
                 </div>
             </div>
@@ -2022,40 +1996,40 @@
                             <!-- Palette rapida -->
                             <div class="grid grid-cols-6 gap-2 mt-1">
                                 <div onclick="window.setEditColor('#00f2ff')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #00f2ff;" title="Cyber Cyan"></div>
                                 <div onclick="window.setEditColor('#3b82f6')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #3b82f6;" title="Electric Blue"></div>
                                 <div onclick="window.setEditColor('#8b5cf6')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #8b5cf6;" title="Neon Purple"></div>
                                 <div onclick="window.setEditColor('#d946ef')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #d946ef;" title="Hot Pink"></div>
                                 <div onclick="window.setEditColor('#f43f5e')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #f43f5e;" title="Power Red"></div>
                                 <div onclick="window.setEditColor('#f97316')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #f97316;" title="Cyber Orange"></div>
                                 <div onclick="window.setEditColor('#facc15')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #facc15;" title="Sunny Yellow"></div>
                                 <div onclick="window.setEditColor('#4ade80')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #4ade80;" title="Neon Green"></div>
                                 <div onclick="window.setEditColor('#2dd4bf')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #2dd4bf;" title="MappAI Teal"></div>
                                 <div onclick="window.setEditColor('#06b6d4')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #06b6d4;" title="Arctic Blue"></div>
                                 <div onclick="window.setEditColor('#64748b')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #64748b;" title="Steel Gray"></div>
                                 <div onclick="window.setEditColor('#1e293b')"
-                                    class="w-5 h-5 rounded-full cursor-pointer hover:scale-125 transition-transform shadow-sm"
+                                    class="w-5 h-5 rounded-full cursor-pointer mn-colore-rapido shadow-sm"
                                     style="background: #1e293b;" title="Dark Mode"></div>
                             </div>
                         </div>
@@ -2443,10 +2417,10 @@
                 <span class="input_label_xs" id="label-language-select">Lingua:</span>
                 <div class="flex gap-4 mr-2">
                     <button type="button" onclick="window.changeLanguage('it')"
-                        class="text-[28px] hover:scale-110 transition-transform cursor-pointer grayscale opacity-40 hover:grayscale-0 hover:opacity-100 leading-none"
+                        class="text-[28px] cursor-pointer grayscale opacity-40 hover:grayscale-0 hover:opacity-100 leading-none"
                         id="lang-btn-it" title="Italiano">🇮🇹</button>
                     <button type="button" onclick="window.changeLanguage('en')"
-                        class="text-[28px] hover:scale-110 transition-transform cursor-pointer grayscale opacity-40 hover:grayscale-0 hover:opacity-100 leading-none"
+                        class="text-[28px] cursor-pointer grayscale opacity-40 hover:grayscale-0 hover:opacity-100 leading-none"
                         id="lang-btn-en" title="English">🇬🇧</button>
                 </div>
             </div>
@@ -2475,8 +2449,8 @@
                     </div>
                 </div>
                 <!-- Google Gemini API Key Container -->
-                <div id="gemini-api-key-container">
-                    <label class="input_label_xs uppercase font-bold tracking-wider" id="label-api-key-google">Google
+                <div id="gemini-api-key-container" class="mm-accesso-ai">
+                    <label class="input_label_xs uppercase font-bold tracking-wider" for="gemini-api-key-input" id="label-api-key-google">Google
                         API Key</label>
                     <p class="input_label_xs flex items-center gap-2"><span data-i18n="ui_api_key_local">API key salvata localmente.</span>
                         <button type="button" onclick="window.showAPITutorial('google')"
@@ -2497,9 +2471,9 @@
                 <div id="infomaniak-api-key-container" class="hidden space-y-5">
                     <!-- Con Google il riquadro resta visibile (16/9/26): token e Product ID servono al reranker -->
                     <p id="infomaniak-reranker-nota" class="hidden input_label_xs" data-i18n="ui_infomaniak_for_reranker">Con Google Gemini il token e il Product ID di Infomaniak servono solo al reranker.</p>
-                    <div>
+                    <div class="mm-accesso-ai">
                         <label class="input_label_xs uppercase font-bold tracking-wider"
-                            id="label-api-key-infomaniak">Infomaniak API
+                            for="infomaniak-api-key-input" id="label-api-key-infomaniak">Infomaniak API
                             Token</label>
                         <p class="input_label_xs flex items-center gap-2"><span data-i18n="ui_token_local">Token salvato localmente.</span>
                             <button type="button" onclick="window.showAPITutorial('infomaniak')"
@@ -2515,8 +2489,8 @@
                                 class="form_input !pl-10" placeholder="Inserisci token Infomaniak..." data-i18n-placeholder="ph_infomaniak_token">
                         </div>
                     </div>
-                    <div>
-                        <label class="input_label_xs uppercase font-bold tracking-wider">Product ID
+                    <div class="mm-accesso-ai">
+                        <label class="input_label_xs uppercase font-bold tracking-wider" for="infomaniak-product-id">Product ID
                             (Infomaniak)</label>
                         <p class="input_label_xs flex items-center gap-2">
                             <button type="button"
@@ -2557,15 +2531,10 @@
                 </div>
                 <div>
                     <div class="flex items-center justify-between mb-2">
-                        <label class="input_label_xs uppercase font-bold tracking-wider" id="label-ai-model">Modello
+                        <label class="input_label_xs uppercase font-bold tracking-wider" for="model-select" id="label-ai-model">Modello
                             AI</label>
-                        <button type="button" onclick="window.refreshGeminiModels()" id="refresh-models-btn"
-                            class="input_button_xs">
-                            <i data-lucide="refresh-cw" class="w-3 h-3" id="refresh-models-icon"></i> <span
-                                id="label-refresh-models">Aggiorna Modelli</span>
-                        </button>
                     </div>
-                    <div class="relative">
+                    <div class="relative cb-modello-principale">
                         <i data-lucide="cpu"
                             class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-400"></i>
                         <select id="model-select"
@@ -2573,6 +2542,11 @@
                             class="w-full bg-white border border-indigo-200 rounded-xl pl-10 pr-4 py-3 text-sm font-bold text-slate-700 appearance-none cursor-pointer focus_ring_standard">
                             <option value="" data-i18n="ui_loading_models">Caricamento modelli in corso...</option>
                         </select>
+                        <button type="button" onclick="window.refreshGeminiModels({ manuale: true })" id="refresh-models-btn"
+                            class="input_button_xs" aria-labelledby="label-refresh-models">
+                            <i data-lucide="refresh-cw" class="w-3 h-3" id="refresh-models-icon"></i> <span
+                                id="label-refresh-models">Aggiorna Modelli</span>
+                        </button>
                     </div>
                     <!-- Capability badges (populated by JS) -->
                     <div id="model-capabilities"
@@ -2774,8 +2748,8 @@
     <!-- ==========================================
          SCRIPT UNIFICATI (JS)
          ========================================== -->
-    <script src="traduzioni/it_translations.js?v=0114-0116-0118-20261021-1-0124-1"></script>
-    <script src="traduzioni/en_translations.js?v=0122-20261021-1-0123-2-0122-4b2-2-0124-3-0126-1-0130-1-0128-1-0131-1"></script>
+    <script src="traduzioni/it_translations.js?v=0114-0116-0118-20261021-1-0124-1-0135-2-chat-crea-7-0138-chat-banco-1-fine-riuso1-anno-1-fs39-1-campi16-avvio-ai-1-assi-1217-profili-1217-id-profilo-1218-fonti-1218-conversazioni-1218-manuale-1222"></script>
+    <script src="traduzioni/en_translations.js?v=0122-20261021-1-0123-2-0122-4b2-2-0124-3-0126-1-0130-1-0128-1-0131-1-0135-2-0139-1-0139-4-0137-a1b-0137-a2c-0137-a3c-0137-b-0137-c-0134-5-0138-0146-2-chat-crea-7-chat-banco-1-fine-anno-1-riuso1-fs39-1-campi16-avvio-ai-1-assi-1217-profili-1217-id-profilo-1218-icone-dest-1218-schede-1218-annotazioni-1218-fonti-1218-conversazioni-1218-manuale-1222-0133-1"></script>
     <script src="traduzioni/i18n-helper.js?v=0122-20261023-4b2"></script>
     <script src="js/infomaniak_bridge.js?v=0066-0113-20261019-1"></script>
     <!-- CARICAMENTO ADATTATORE IPAD / WEB (SHIM) -->
@@ -2784,6 +2758,7 @@
     <!-- Moduli PURI Tier 1 (caricati PRIMA di app.js: app.js delega/binda a questi) -->
     <!-- Vedi docs/rules/06-modules-and-extraction.md -->
     <script src="js/mappai-text-utils.js?v=rinforzo-20260925-3"></script>
+    <script src="js/mappai-accesso-allievi.js?v=etichette-1217"></script>
     <script src="js/mappai-json-salvage.js"></script>
     <script src="js/mappai-math.js"></script>
     <script src="js/mappai-relations.js?v=dh28"></script>
@@ -2795,15 +2770,17 @@
     <!-- IL CARATTERE DELL'APP (18/8): catalogo puro + applicazione. Sta PRIMA
          di tutto il resto perché scrive --app-font e inietta le @font-face:
          ogni modulo che disegna testo trova già il carattere in vigore. -->
-    <script src="js/mappai-font-core.js?v=font6"></script>
-    <script src="js/mappai-font.js?v=font6"></script>
+    <script src="js/mappai-font-core.js?v=font7"></script>
+    <script src="js/mappai-font.js?v=font7"></script>
     <!-- Motore dei modali (2/8): core puro PRIMA del motore. Un modale si
          dichiara come dati; taglie, contratto tastiera, focus trap e ruoli dei
          bottoni arrivano da qui. Le classi .mm-* stanno in mappai-modal-tokens.css?v=0119-20261021-4 -->
-    <script src="js/mappai-modal-core.js?v=0119-0122-20261021-2-0122-4b2"></script>
-    <script src="js/mappai-modal.js?v=0119-0122-20261022-4-0122-4b2-0126-1-0127"></script>
+    <script src="js/mappai-modal-core.js?v=0119-0122-20261021-2-0122-4b2-icone-chat"></script>
+    <script src="js/mappai-modal.js?v=0119-0122-20261022-4-0122-4b2-0126-1-0127-icone-chat-cartoncini-restyle-classi-3-margini-1217-profili-1217-icone-dest-1218-schede-1218-annotazioni-1218"></script>
     <!-- 0122 lotto 4b: i velini fatti a mano come le finestre del motore (velo, piano, sfondo bloccato, Esc) -->
-    <script src="js/mappai-velo.js?v=0122-20261023-4b2-3"></script>
+    <script src="js/mappai-velo.js?v=0122-20261023-4b2-4"></script>
+    <script src="js/mappai-nome-pdf.js"></script>
+    <script src="js/mappai-html-pdf.js"></script>
     <!-- Composizione delle console (F1 Documenti · F2 Documento aperto · D1 Mappa)
          come DATO. Adottata dal banco (public/dev/officina-console.html). Per ora
          è solo la fonte di verità del design: nessuna console è ancora cablata in
@@ -2814,40 +2791,40 @@
     <script src="js/mappai-nome-cartella-core.js?v=0094-20261013-1"></script>
     <script src="js/mappai-rinomina.js?v=0094-20261013-2"></script>
     <!-- 0124 (ADR 0025): «Riassegna…» e «Copia…» nel menu della briciola — le regole e i due modali -->
-    <script src="js/mappai-riassegna-copia-core.js?v=0124-3"></script>
-    <script src="js/mappai-riassegna-copia.js?v=0124-3"></script>
-    <script src="js/mappai-console-bento.js?v=0091-20261013-1-0124-2"></script>
+    <script src="js/mappai-riassegna-copia-core.js?v=0124-riuso1-3-fs39-1-campi16-id-profilo-1218"></script>
+    <script src="js/mappai-riassegna-copia.js?v=0124-3-fs39-1-assi-1217-id-profilo-1218"></script>
+    <script src="js/mappai-console-bento.js?v=0091-20261013-1-0124-2-montaggio-2-tendine-1215-testate-1216-assi-1217-id-profilo-1218-annotazioni-1218-azioni-1218"></script>
     <script src="js/mappai-mm-triage.js?v=modelli-b2-20260922-1"></script>
     <script src="js/mappai-catalogo-core.js?v=0088-20261012-1"></script>
-    <script src="js/mappai-ui-modals.js?v=0113-0122-20261021-1"></script>
-    <script src="js/mappai-storage-lang.js?v=0094-20261013-1-0122-4b2-0124-3"></script>
-    <script src="js/mappai-d3-render.js?v=ritocchi-0087-20261009-4"></script>
+    <script src="js/mappai-ui-modals.js?v=0113-0122-20261021-1-avvio-ai-1"></script>
+    <script src="js/mappai-storage-lang.js?v=0094-20261013-1-0122-4b2-0124-3-fine-anno-1-fs39-1-avvio-ai-1-assi-1217-id-profilo-1218"></script>
+    <script src="js/mappai-d3-render.js?v=ritocchi-0087-20261009-4-legami-1221-2"></script>
     <!-- HTML che viene dai dati (vault, fonti, modelli, allievi) → testo o lista bianca (25/9) -->
     <script src="js/mappai-html-sicuro.js?v=rinforzo-20260925-3"></script>
     <script src="js/mappai-ui-canvas.js?v=0062-20261013-1"></script>
     <!-- Moduli MappAI estesi -->
     <script src="js/mappai-latex.js?v=privacy-katex-20260915"></script>
-    <script src="js/mappai-lenses.js?v=rinforzo-20260925-1"></script>
+    <script src="js/mappai-lenses.js?v=rinforzo-20260925-1-controlli-1222"></script>
     <script src="js/mappai-disciplines.js?v=rinforzo-20260925-1"></script>
     <!-- Timeline Live (008): core puro PRIMA di mappai-timeline.js -->
     <script src="js/mappai-timeline-core.js"></script>
-    <script src="js/mappai-timeline.js?v=ritocchi-0087-20261013-2-0122-4b2"></script>
+    <script src="js/mappai-timeline.js?v=ritocchi-0087-20261013-2-0122-4b2-controlli-1222"></script>
     <!-- Documenti editabili (hub ELABORA): core puro PRIMA dei builder che lo usano -->
-    <script src="js/mappai-docedit-core.js?v=ritocchi-0087-0123-20261022-1"></script>
+    <script src="js/mappai-docedit-core.js?v=ritocchi-0087-0123-20261022-1-chat-crea-2-chat-banco-1-scelte-1218"></script>
     <!-- Misure dei fogli di stampa (mm/pt): le leggono sia il foglio HTML
          (mappai-quiz-print.js) sia i fogli PDF (mappai-print-dossier.js). -->
-    <script src="js/mappai-print-layout.js?v=font1-0128-1"></script>
+    <script src="js/mappai-print-layout.js?v=font1-0128-1-0133-1"></script>
     <!-- La barra dei documenti stampabili: UNA sola, coi token --mm-doc-* (2/8).
          Era copiata in sei file con tre glifi stampante diversi e le emoji nei
          bottoni. La usano i fogli in finestra e la console dei materiali. -->
-    <script src="js/mappai-doc-bar.js?v=ritocchi-0087-20261009-9"></script>
+    <script src="js/mappai-doc-bar.js?v=ritocchi-0087-20261009-9-montaggio-2-restyle-preview-1-controlli-1222"></script>
     <!-- La CORNICE dei documenti stampabili: testata (titolo · classe · materia)
          e piè coi numeri di pagina, in un posto solo (11/8). Era scritta nove
          volte con nove misure diverse. Va PRIMA di tutti i builder che la usano
          (quiz-print, branch-synthesis, timeline, causal-chains,
          study-doc, print-dossier). Fuori ambito: il materiale da ritagliare
          (foglio dei nodi, flashcard) e i report, che sono un'altra famiglia. -->
-    <script src="js/mappai-doc-head.js?v=rinforzo-20260925-2-0132-1"></script>
+    <script src="js/mappai-doc-head.js?v=rinforzo-20260925-2-0132-1-assi-1217"></script>
     <!-- CLONA: le regole del nome di una copia (etichetta nell'elenco + nome del
          file nel vault). Puro e testato in Node; va PRIMA della console di
          ELABORA e della pipeline, che lo interrogano. -->
@@ -2870,18 +2847,18 @@
     <script src="js/mappai-documenti-core.js?v=cassetto-0082-20261007-1"></script>
     <script src="js/mappai-study-export-core.js?v=cassetto-0082-20261007-1"></script>
     <!-- Costruttore documento di studio adattato (shell condiviso #3/#4/#5 export HTML→PDF) -->
-    <script src="js/mappai-study-doc.js?v=0096-20261015-2"></script>
+    <script src="js/mappai-study-doc.js?v=0096-20261015-2-controlli-1222"></script>
     <!-- Catena dei perché: core puro (nessi causa-effetto da link+desc, zero AI) + superfici -->
     <script src="js/mappai-causal-core.js"></script>
     <script src="js/mappai-causal-chains.js?v=0096-20261015-3-0128-1"></script>
     <script src="js/mappai-grounding-core.js?v=review-teacher-20260913-4"></script>
-    <script src="js/mappai-branch-synthesis.js?v=0093-20261013-1-0122-4b2-0128-1"></script>
+    <script src="js/mappai-branch-synthesis.js?v=0093-20261013-1-0122-4b2-0128-1-assi-1217-controlli-1222"></script>
     <script src="js/mappai-node-merge.js?v=fase4-0121-20261021-1"></script>
     <!-- Vista studio (1/8): motori di layout deterministici (puro, testato in Node),
          renderer a card condiviso (attributi SVG → PDF fedele), vista + tab + Focus -->
-    <script src="js/mappai-studio-layouts.js?v=link-editor-0022-20260924-1"></script>
-    <script src="js/mappai-studio-draw.js?v=ritocchi-0087-20261009-9"></script>
-    <script src="js/mappai-studio-view.js?v=0122-20261021-1"></script>
+    <script src="js/mappai-studio-layouts.js?v=link-editor-0022-20260924-1-legami-1221"></script>
+    <script src="js/mappai-studio-draw.js?v=ritocchi-0087-20261009-9-legami-1221"></script>
+    <script src="js/mappai-studio-view.js?v=0122-20261021-1-legami-1221"></script>
     <script src="js/mappai-jigsaw.js?v=ritocchi-0087-20261013-2-0122-4b2"></script>
     <script src="js/mappai-chat-analysis.js"></script>
     <script src="js/mappai-meta-analysis.js?v=ritocchi-0087-20261013-2-0122-4b2"></script>
@@ -2917,56 +2894,68 @@
     <script src="js/mappai-mastery.js?v=rinforzo-20260925-1"></script>
     <script src="js/mappai-study-bus.js"></script>
     <script src="js/mappai-active-study-core.js?v=sf1"></script>
-    <script src="js/mappai-active-study.js?v=0116-20261021-3"></script>
-    <script src="js/mappai-menu-hubs.js?v=0100-20261016-1-0122-4b2-0124-1"></script>
+    <script src="js/mappai-active-study.js?v=0116-20261021-3-sei-pelli-1-controlli-1222"></script>
+    <script src="js/mappai-menu-hubs.js?v=0100-20261016-1-0122-4b2-0124-1-0135-1-assi-1217"></script>
     <!-- Lavagna Collaborativa (003): QR vendored + core puro + lato docente -->
     <script src="js/vendor/qrcode-generator.js"></script>
     <!-- Variante WEB: toggle rete WiFi aula / Internet condiviso dai wizard QR -->
     <script src="js/mappai-net-mode.js?v=0122-20261021-2"></script>
-    <script src="js/mappai-collab-core.js?v=emoji-20260915"></script>
-    <script src="js/mappai-collab-teacher.js?v=0122-20261022-4b1-0122-4b2"></script>
+    <script src="js/mappai-collab-core.js?v=emoji-20260915-0134-0139"></script>
+    <script src="js/mappai-collab-teacher.js?v=0122-20261022-4b1-0122-4b2-0139c-0139-4-0134-5-anno4-superfici-1-assi-1217-controlli-1222"></script>
     <!-- MappAI Live (Studio attivo via QR + Materiali + Account classi) -->
-    <script src="js/mappai-live-core.js?v=qz2"></script>
-    <script src="js/mappai-live-reports.js?v=0116-20261021-11-0127-0128-2-0132-1"></script>
-    <script src="js/mappai-live-classes.js?v=0103-20261016-1-0122-4b2"></script>
+    <script src="js/mappai-live-core.js?v=qz2-anno4"></script>
+    <script src="js/mappai-live-reports.js?v=0116-20261021-11-0127-0128-2-0132-1-sei-pelli-1-assi-1217"></script>
+    <script src="js/mappai-live-classes.js?v=0103-20261016-1-0122-4b2-0137-c-fine-anno-1-riuso1-anno4-superfici-1-restyle-classi-3-campi16-assi-1217-profili-1217-id-profilo-1218"></script>
     <!-- Vista ridotta di COSTRUISCI (combo SHIFT+CTRL+L,K,J,H): dopo live-classes,
          da cui legge il preset di taratura del contesto attivo. -->
     <script src="js/mappai-vista-ridotta.js?v=0067-20261001-1-notte-0070-20261008-1"></script>
-    <script src="js/mappai-live-teacher.js?v=0119-0122-20261022-4b1-0122-4b2-0127-7-0131"></script>
+    <script src="js/mappai-live-teacher.js?v=0119-0122-20261022-4b1-0122-4b2-0127-7-0131-0138-0139-2-0134-5-anno4-superfici-1-sei-pelli-1-fs39-1-campi16-assi-1217-controlli-1222-neutro2"></script>
     <!-- Attività «a scelta» (19/8): il core puro, la superficie condivisa (telefono,
          app, banco) e il modulo che legge i materiali del vault e avvia la Live.
          Dopo live-teacher: `apriLive` chiama `MappAILive.launchExternal`. -->
     <script src="js/mappai-scelta-core.js?v=0116-20261021-9"></script>
     <script src="js/mappai-quiz-mc-view.js?v=0112"></script>
     <script src="js/mappai-scelta-view.js?v=0126-1"></script>
-    <script src="js/mappai-scelta.js?v=0116-20261021-6-0127"></script>
+    <script src="js/mappai-scelta.js?v=0116-20261021-6-0127-assi-1217"></script>
     <!-- Timeline Live (008): attività Timeline via QR (dopo live-teacher per launchExternal) -->
-    <script src="js/mappai-timeline-teacher.js?v=ritocchi-0087-20261013-2-0122-4b2-0127-0131"></script>
+    <script src="js/mappai-timeline-teacher.js?v=ritocchi-0087-20261013-2-0122-4b2-0127-0131-0139-0134-7-superfici-1-assi-1217"></script>
     <!-- Tutor AI via QR "Chatta e Scrivi" (007): core puro + report + docente -->
     <script src="js/mappai-tutor-core.js"></script>
-    <script src="js/mappai-tutor-reports.js?v=ritocchi-0087-20261013-2-0132-1"></script>
-    <script src="js/mappai-tutor-teacher.js?v=0093-0122-20261022-4b1-0122-4b2"></script>
+    <script src="js/mappai-tutor-reports.js?v=ritocchi-0087-20261013-2-0132-1-0138"></script>
+    <script src="js/mappai-tutor-teacher.js?v=0093-0122-20261022-4b1-0122-4b2-0139-2-0134-anno4-superfici-1-assi-1217-controlli-1222"></script>
     <!-- Landing "Costruisci / Insegna" (005): core puro PRIMA della UI -->
-    <script src="js/mappai-teach-core.js?v=identita-0061-20260930-1"></script>
+    <script src="js/mappai-teach-core.js?v=identita-0061-20260930-1-fs39-1-id-profilo-1218"></script>
     <!-- Organizzazione file (010): core puro + impostazioni cartella + registro attività -->
-    <script src="js/mappai-files-core.js?v=0109-0114-20261020-1-0127"></script>
+    <script src="js/mappai-files-core.js?v=0109-0114-20261020-1-0127-riuso1-0139-2-fs39-1-campi16-id-profilo-1218"></script>
+    <script src="js/mappai-fine-anno-core.js?v=1-fs39-1-campi16"></script>
     <!-- 0104 (ADR 0023): «MappAI - file» con Allievi, Classi, Sistema — piano puro, poi i riferimenti dal registro -->
-    <script src="js/mappai-riordino-core.js?v=0104-20261016-1"></script>
-    <script src="js/mappai-riordino.js?v=0104-20261016-1"></script>
+    <script src="js/mappai-riordino-core.js?v=0104-20261016-1-0144-A-2"></script>
+    <script src="js/mappai-riordino.js?v=0104-20261016-1-fs39-1"></script>
     <!-- La VISTA di una mappa (Vista studio · focus · timeline · foglio nodi)
          viaggia col vault in vista.json (15/8). Core puro, prima di chi lo usa
          (vault-io, vault-manager, storage-lang). -->
     <script src="js/mappai-vista-core.js?v=cassetto-0082-20261007-2"></script>
-    <script src="js/mappai-files-settings.js?v=0088-20261012-1-0122-4b2-3"></script>
+    <script src="js/mappai-files-settings.js?v=0088-20261012-1-0122-4b2-3-0138-0144-A-2-sei-pelli-1-fs39-1"></script>
     <!-- Pipeline «Genera materiali» (011): core puro PRIMA dell'orchestratore UI -->
-    <script src="js/mappai-pipeline-core.js?v=0102-20261015-1"></script>
-    <script src="js/mappai-landing-teach.js?v=0116-0122-20261022-4c-0122-4b2-2-0124-2"></script>
+    <script src="js/mappai-pipeline-core.js?v=0102-20261015-1-0133-1"></script>
+    <script src="js/mappai-icone-materiali-chat.js?v=1"></script>
+    <script src="quiz-cartoncini/sondaggio.js?v=scelte-1218"></script>
+    <script src="quiz-cartoncini/catalogo.js"></script>
+    <script defer src="js/vendor/js-aruco2/cv.js"></script>
+    <script defer src="js/vendor/js-aruco2/aruco.js"></script>
+    <script defer src="js/vendor/js-aruco2/dictionaries/apriltag_16h5.js"></script>
+    <script defer src="quiz-cartoncini/stampa-mazzo.js?v=anteprima-1"></script>
+    <script src="quiz-cartoncini/palette.js"></script>
+    <script src="quiz-cartoncini/statistiche.js?v=risultati-finali-1220"></script>
+    <script src="quiz-cartoncini/report-punteggi.js?v=punteggi-1220"></script>
+    <script src="quiz-cartoncini/dashboard.js?v=punteggi-1220"></script>
+    <script src="js/mappai-landing-teach.js?v=0116-0122-20261022-4c-0122-4b2-2-0124-2-0136-0138-0139-2-icone-chat-cartoncini-fine-riuso1-anno-1-restyle-preview-1-fs39-1-assi-1217-id-profilo-1218-icone-dest-1218-schede-1218-annotazioni-1218-scelte-1218"></script>
     <!-- La VESTE della landing (rail delle tre forme + prima pagina). Dopo
          landing-teach: avvolge la sua applyMode, che deve già esistere. -->
-    <script src="js/mappai-stile-manifesto.js?v=oq11-0124-2"></script>
+    <script src="js/mappai-stile-manifesto.js?v=oq11-0124-2-id-profilo-1218-azioni-1218-colonne-1218"></script>
     <!-- Il poco comportamento che la veste chiede alle console: il pallino che
          chiude, il rail che resta sopra, l'icona della maniglia. -->
-    <script src="js/mappai-console-manifesto.js"></script>
+    <script src="js/mappai-console-manifesto.js?v=montaggio-1-testate-1216"></script>
     <!-- Il LAVORO IN CORSO nella barra in alto: lo spinner di MappAI col nome di
          ciò che si sta creando. Si aggancia a `showLoadingOverlay`, che è
          definita in mappai-ui-canvas.js — caricata prima. -->
@@ -2983,15 +2972,15 @@
     <!-- COSTRUISCI in stile manifesto: tabella dei file + bento delle opzioni
          (usa gli stessi id `mp-*` del modale della pipeline, che con la veste
          accesa non si apre più). Dopo material-pipeline, che deve esistere. -->
-    <script src="js/mappai-elabora.js?v=0096-0114-0118-20261021-3-0122-4b2"></script>
+    <script src="js/mappai-elabora.js?v=0096-0114-0118-20261021-3-0122-4b2-0137-a1b-0138-montaggio-2-superfici-1-profili-1217-controlli-1222"></script>
     <!-- Editor documenti di output (modalità «Documenti» di ELABORA) -->
-    <script src="js/mappai-doc-editor.js?v=0102-0122-20261022-3-0123-2-0122-4b2-0128-1"></script>
+    <script src="js/mappai-doc-editor.js?v=0102-0122-20261022-3-0123-2-0122-4b2-0128-1-0138-chat-crea-2-chat-banco-1-montaggio-2-menu-ai-assi-1217-profili-1217-scelte-1218-manuale-1222-0133-1"></script>
     <!-- ELABORA come CONSOLE (colonna dei documenti + area full-bleed con
          l'editor vero). Dietro il flag `mappai_console_bento_app`: senza,
          ELABORA resta il workspace di prima. Dopo doc-editor, di cui usa le
          funzioni di apertura. -->
-    <script src="js/mappai-elabora-console.js?v=0105-0114-0122-20261022-1-0124-2-0128-1"></script>
-    <script src="js/mappai-review-core.js?v=0097-20261015-1"></script>
+    <script src="js/mappai-elabora-console.js?v=0105-0114-0122-20261022-1-0124-2-0128-1-0135-1-0135-2-0139-2-0137-a1b-0137-a3-0138-chat-crea-2-icone-chat-chat-banco-1-montaggio-2-superfici-1-restyle-preview-1-icone-dest-1218-schede-1218-annotazioni-1218-0133-1"></script>
+    <script src="js/mappai-review-core.js?v=0097-20261015-1-legami-1221"></script>
     <!-- 0069 (ADR 0016 rev. 1): la scheda confermata in CREA è la fonte del dossier.
          Core puro, dopo visione-core e review-core che legge; interruttore
          `mappai_dossier_fonte_scheda`, spento. -->
@@ -3004,18 +2993,18 @@
          Interruttore: localStorage `mappai_local_search_enabled` = '0'. -->
     <script src="js/mappai-local-search-core.js?v=bm25-20260915"></script>
     <script src="js/mappai-local-search.js?v=bm25-20260915b"></script>
-    <script src="js/mappai-material-review.js?v=0093-20261013-1"></script>
+    <script src="js/mappai-material-review.js?v=0093-20261013-1-chat-banco-1"></script>
     <script src="js/mappai-review-fonte.js?v=0074-20261006-2"></script>
     <script src="js/mappai-confronto-core.js?v=inline-20260917"></script>
     <!-- 0073 (ADR 0012 rev. 3-5): il Banco nuovo. Il core puro dello 0072, DOPO review-core e review-context
          (li legge al momento dell'uso), poi la veste di G2, che legge il core al caricamento; tutti e due
          PRIMA di mappai-review.js, che monta la veste. Interruttore `mappai_banco_veste`: acceso di default (0089, ADR 0020), '0' lo spegne. -->
     <script src="js/mappai-banco-core.js?v=0089-20261010-1"></script>
-    <script src="js/mappai-banco-veste.js?v=0097-20261015-5-0123-2"></script>
-    <script src="js/mappai-materiali-attesa-core.js?v=0094-20261013-1"></script>
-    <script src="js/mappai-review.js?v=0097-0106-20261016-1-0123-1-0122-4b2"></script>
+    <script src="js/mappai-banco-veste.js?v=0097-20261015-5-0123-2-chat-banco-1"></script>
+    <script src="js/mappai-materiali-attesa-core.js?v=0094-20261013-1-0135-1-0135-2"></script>
+    <script src="js/mappai-review.js?v=0097-0106-20261016-1-0123-1-0122-4b2-0135-2-0146-1-chat-banco-1"></script>
     <script src="js/mappai-link-editor-core.js?v=0097-20261015-1"></script>
-    <script src="js/mappai-link-editor.js?v=rinforzo-20260925-1"></script>
+    <script src="js/mappai-link-editor.js?v=rinforzo-20260925-1-legami-1221"></script>
     <!-- Le evidenze (ADR 0002, passo 2, 20/9/2026): alla riapertura di un progetto l'indice delle pagine
          della fonte (evidenze.json nella radice del vault), da cui il passo 3 darà le prove ai generatori.
          Dopo review.js (le pagine vengono da MappAIReview.sources()), prima della pipeline che lo consumerà.
@@ -3029,7 +3018,7 @@
          chiama. Niente interfaccia, nessun secondo interruttore: si scrive sempre. -->
     <script src="js/mappai-misura-evidenze.js?v=modelli-b2-20260922-1"></script>
     <script src="js/mappai-learning-path.js?v=ritocchi-0087-20261009-4"></script>
-    <script src="js/mappai-material-pipeline.js?v=0062-0097-0102-0103-0106-20261016-2-0122-4b2"></script>
+    <script src="js/mappai-material-pipeline.js?v=0062-0097-0102-0103-0106-20261016-2-0122-4b2-0135-1-0135-2-riuso1-0146-4-restyle-crea-2-fs39-1-avvio-ai-1-assi-1217-id-profilo-1218"></script>
     <!-- Lo strato delle affermazioni e la quarantena (packet 0042, ADR 0010): il core
          puro, la cucitura (interruttori, record, cancello avvolto) e le superfici
          (riquadro del Setup, strato del Banco, riga del riepilogo). DOPO review.js e
@@ -3038,10 +3027,10 @@
          default (0089, ADR 0020): `mappai_affermazioni` e `mappai_quarantena` = '0' li spengono. -->
     <script src="js/mappai-affermazioni-core.js?v=0097-20261015-1"></script>
     <script src="js/mappai-affermazioni.js?v=0089-20261010-1"></script>
-    <script src="js/mappai-affermazioni-ui.js?v=0097-20261015-1-0123-1"></script>
+    <script src="js/mappai-affermazioni-ui.js?v=0097-20261015-1-0123-1-0135-1"></script>
     <!-- «Crea un documento» → Quiz o flashcard: il percorso a tre passi (13/8).
          Dopo la pipeline, di cui usa il motore (`MappAIPipeline.generaSet`). -->
-    <script src="js/mappai-visione.js?v=0088-20261012-1"></script>
+    <script src="js/mappai-visione.js?v=0088-20261012-1-montaggio-2"></script>
     <script src="js/mappai-visione-modello.js?v=0066-20260930-1"></script>
     <script src="js/mappai-figure-core.js?v=0113-0114-20261021-1"></script>
     <script src="js/mappai-figure.js?v=0113-0114-20261021-3"></script>
@@ -3054,20 +3043,25 @@
          core, provata in Node; la vista si apre da INSEGNA («Proietta»). -->
     <script src="js/mappai-proiezione-core.js?v=0079b-20261009-2"></script>
     <script src="js/mappai-proiezione.js?v=0079b-20261009-5"></script>
-    <script src="js/mappai-crea-quiz.js?v=0091-20261013-1"></script>
+    <script src="js/mappai-crea-quiz.js?v=0091-20261013-1-restyle-crea-2-manuale-1222"></script>
     <!-- 0070: percorso testuale. Core e controller prima del planner; la vista
          precede la stampa. Il runtime usa i motori comuni già caricati sopra. -->
-    <script src="js/mappai-percorso-lettura-core.js?v=0070-g2-20261010-5"></script>
-    <script src="js/mappai-percorso-lettura-materials.js?v=0070-catalogo-20261010-2"></script>
+    <script src="js/mappai-percorso-lettura-core.js?v=0070-g2-20261010-5-0137-b"></script>
+    <script src="js/mappai-percorso-lettura-materials.js?v=0070-catalogo-20261010-2-0137-a3"></script>
     <script src="js/mappai-percorso-lettura-design.js?v=0070-g2-20261010-6"></script>
-    <script src="js/mappai-percorso-lettura.js?v=0094-20261013-1-0122-4b2"></script>
+    <script src="js/mappai-percorso-lettura.js?v=0094-20261013-1-0122-4b2-0137-a3c-0137-b-0137-c-restyle-preview-2"></script>
     <script src="js/mappai-percorso-lettura-view.js?v=0070-editor-toolbar-20261009-1"></script>
-    <script src="js/mappai-percorso-lettura-print.js?v=0070-catalogo-20261010"></script>
-    <script src="js/mappai-percorso-lettura-editor.js?v=ritocchi-0087-20261012-9"></script>
+    <script src="js/mappai-percorso-lettura-print.js?v=0070-catalogo-20261010-restyle-preview"></script>
+    <script src="js/mappai-percorso-lettura-editor.js?v=ritocchi-0087-20261012-9-0137-a3d-0137-b-0137-c-montaggio-2"></script>
     <script src="js/mappai-percorso-lettura-toolbar.js?v=0070-editor-toolbar-20261009-2"></script>
     <!-- la COMPOSIZIONE del bento (fonte unica: la usa anche l'Officina §7) -->
-    <script src="js/mappai-bento-composizione.js?v=0102-20261015-1-0124-1"></script>
-    <script src="js/mappai-costruisci-manifesto.js?v=0103-0110-20261017-1-0124-2"></script>
+    <script src="js/mappai-chat-materiali-richieste.js?v=chat-banco-1"></script>
+    <script src="js/mappai-chat-prompt-ui.js"></script>
+    <script src="js/mappai-chat-materiali-core.js?v=chat-crea-2-chat-banco-1"></script>
+    <script src="js/mappai-chat-materiali-revisione.js?v=chat-banco-1"></script>
+    <script src="js/mappai-chat-materiali.js?v=chat-crea-7-chat-banco-1-restyle-crea-2-tendine-1215-avvio-ai-1-assi-1217-annotazioni-1218-azioni-1218-colonne-1218-conversazioni-1218-manuale-1222"></script>
+    <script src="js/mappai-bento-composizione.js?v=0102-20261015-1-0124-1-chat-crea-4-chat-banco-1-fonti-1218-azioni-1218"></script>
+    <script src="js/mappai-costruisci-manifesto.js?v=0103-0110-20261017-1-0124-2-0135-1-0137-c-chat-crea-7-chat-banco-1-restyle-crea-2-avvio-ai-1-assi-1217-id-profilo-1218-fonti-1218-azioni-1218"></script>
     <script id="lettura-crea-bootstrap">
         document.addEventListener('DOMContentLoaded', function () {
             var enabled = false;
@@ -3080,56 +3074,56 @@
         }, { once: true });
     </script>
     <!-- 0087 lotto 10-crea: la scelta «Output» (dopo il bootstrap della Lettura: il suo ascoltatore parte dopo) -->
-    <script src="js/mappai-crea-output.js?v=meta-0120-20261021-1"></script>
-    <script src="js/mappai-usage-core.js?v=0093-0113-20261019-1"></script>
+    <script src="js/mappai-crea-output.js?v=meta-0120-20261021-1-chat-crea-2-restyle-crea-2-azioni-1218-colonne-1218-manuale-1222"></script>
+    <script src="js/mappai-usage-core.js?v=0093-0113-20261019-1-fs39-1-id-profilo-1218"></script>
     <script src="js/mappai-usage-tracker.js?v=rinforzo-20260925-1"></script>
     <script src="js/mappai-usage-dashboard.js?v=0108-0122-20261022-4c2"></script>
     <!-- Sidebar ridimensionabile (006) -->
     <script src="js/mappai-sidebar-resize.js"></script>
-    <script src="js/mappai-mastery-view.js?v=ritocchi-0087-20261013-2"></script>
+    <script src="js/mappai-mastery-view.js?v=ritocchi-0087-20261013-2-sei-pelli-1"></script>
     <script src="js/mappai-effort-view.js?v=ritocchi-0087-20261013-2"></script>
     <script src="js/mappai-celeration.js?v=ritocchi-0087-20261013-2"></script>
     <script src="js/mappai-study-path.js?v=ritocchi-0087-20261013-2"></script>
     <script src="js/mappai-palace.js"></script>
     <script src="js/mappai-pomodoro.js?v=0079b-20261009-1"></script>
     <script src="js/mappai-user-profile.js?v=ritocchi-0087-20261012-1"></script>
-    <script src="js/mappai-teacher-profile.js?v=0088-20261012-1-0130-1"></script>
+    <script src="js/mappai-teacher-profile.js?v=0088-20261012-1-0130-1-campi16"></script>
     <!-- 0095 (ADR 0021): «Importa dal Vault» copia la cartella in Mappe/, con un modale per classe e materia -->
-    <script src="js/mappai-import-vault-core.js?v=0095-20261013-3"></script>
-    <script src="js/mappai-import-vault.js?v=0104-20261016-1"></script>
+    <script src="js/mappai-import-vault-core.js?v=0095-riuso1-20261013-3"></script>
+    <script src="js/mappai-import-vault.js?v=0104-riuso1-20261016-1-fs39-1-campi16-assi-1217-id-profilo-1218"></script>
     <!-- Registro LOCALE degli errori (15/8): niente parte da solo — le righe
          stanno su disco e la Cabina le allega alla segnalazione. Prima della
          Cabina, che le legge. -->
     <script src="js/mappai-errori.js?v=memoria-0076-20261005-2"></script>
     <!-- Console «Cabina» (2/8): i 4 bottoni solo-icona dell'header in un posto
          solo. Dopo teacher-profile: ne monta le stesse sezioni. -->
-    <script src="js/mappai-cabina.js?v=0116-20261020-2-0122-4b2-2-0130-1"></script>
+    <script src="js/mappai-cabina.js?v=0116-20261020-2-0122-4b2-2-0130-1-0144-A-2-fine-riuso1-anno-1-superfici-1-restyle-classi-3-profilo-ai-fs39-1-campi16-assi-1217-profili-1217-id-profilo-1218"></script>
     <script src="js/mappai-config-core.js?v=0064-20260930-3"></script>
     <script src="js/mappai-config-import.js?v=0064-20260930-3"></script>
     <script src="js/mappai-search-finder.js?v=rinforzo-20260925-3"></script>
-    <script src="js/mappai-vault-manager.js?v=ritocchi-0087-20261012-1-0124-3"></script>
+    <script src="js/mappai-vault-manager.js?v=ritocchi-0087-20261012-1-0124-3-chat-crea-2-fs39-1-id-profilo-1218"></script>
     <script src="js/mappai-generation-support.js?v=fase4-0121-20261022-4"></script>
     <script src="js/mappai-vettori-core.js?v=vettori-20260921-1"></script>
     <script src="js/mappai-vettori.js?v=catalogo-20260922-1"></script>
     <script src="js/mappai-modelli-core.js?v=modelli-20260922-1"></script>
     <script src="js/mappai-modelli.js?v=voce-0065-20260930-1"></script>
-    <script src="js/mappai-modelli-ui.js?v=0088-20261012-5"></script>
+    <script src="js/mappai-modelli-ui.js?v=0088-20261012-5-restyle-profilo-ai-avvio-ai-1"></script>
     <script src="js/mappai-kg-extraction.js?v=modelli-b2-20260922-1"></script>
     <script src="js/mappai-mm-extraction.js?v=modelli-b2-20260922-1"></script>
-    <script src="js/mappai-vault-io.js?v=0094-0095-20261013-4-0124-1"></script>
+    <script src="js/mappai-vault-io.js?v=0094-0095-20261013-4-0124-1-chat-crea-2-chat-riuso1-banco-1-restyle-crea-2-fs39-1-campi16-id-profilo-1218-manuale-1222"></script>
     <script src="js/mappai-merge-validate.js?v=ritocchi-0087-20261012-1"></script>
-    <script src="js/mappai-print-dossier.js?v=0042-0122-20261022-3-0122-4b2-0128-1"></script>
+    <script src="js/mappai-print-dossier.js?v=0042-0122-20261022-3-0122-4b2-0128-1-assi-1217-0133-1"></script>
     <script src="js/mappai-context-menu.js?v=0083-20261007-1"></script>
     <script src="js/mappai-edit-modal.js?v=rinforzo-20260925-2"></script>
     <script src="js/mappai-flashcards-sr.js?v=ritocchi-0087-20261012-1"></script>
-    <script src="js/mappai-ai-tutor.js?v=0122-20261021-1"></script>
+    <script src="js/mappai-ai-tutor.js?v=0122-20261021-1-avvio-ai-1"></script>
     <script src="js/mappai-study-session.js?v=0083-20261007-1"></script>
     <script src="js/mappai-a11y.js?v=ritocchi-0087-20261012-1"></script>
     <script src="js/mappai-rsvp-core.js"></script>
     <script src="js/mappai-pronuncia-core.js"></script>
-    <script src="js/mappai-tts-reader.js?v=ritocchi-0087-20261013-2"></script>
+    <script src="js/mappai-tts-reader.js?v=ritocchi-0087-20261013-2-controlli-1222"></script>
     <script src="js/mappai-lettura-veloce.js"></script>
-    <script src="js/mappai-dev-selftest.js?v=ritocchi-0087-20261013-2"></script>
+    <script src="js/mappai-dev-selftest.js?v=ritocchi-0087-20261013-2-neutro2"></script>
     <script src="js/dev-console-metrics.js?v=fase4-0121-20261022-4"></script>
     <script>
         window.toggleSidebar = function () {

@@ -83,8 +83,13 @@
         if (!s || s.extractionMode !== 'lettura' || !s.activeVaultPath || !L || !L.elaboraMaterials) return [];
         return L.elaboraMaterials();
     }
+    function _catenaAccesa() {
+        var C = window.MappAIMaterialiAttesaCore;
+        try { return !!(C && C.catenaAccesa && C.catenaAccesa(window.localStorage)); } catch (e) { return false; }
+    }
     function _mappaAperta() {
         var s = _appState();
+        if (s && s.extractionMode === 'materiali-chat') return !!s.activeVaultPath;
         return !!(s && (s.extractionMode === 'lettura'
             ? _materialiLettura().length : s.db && (s.db.nodes || []).length));
     }
@@ -239,7 +244,8 @@
             id: 'causal', da: 'mappa', icona: 'git-branch', crea: false,
             et: function () { return t('de_cc', 'Catena dei perché'); },
             desc: function () { return t('ec_cc_d', 'I nessi causali della mappa messi in fila. Come il foglio dei nodi, si ricava dalla mappa al volo.'); },
-            puo: function () { return _mappaAperta() && !!(DEd() && DEd().openCausal && window.MappAICausalCore) && _nessiCausali() > 0; },
+            /* 0135, lotto 1: con `mappai_catena_perche` spento la catena non si ricava (la regola è del core) */
+            puo: function () { return _catenaAccesa() && _mappaAperta() && !!(DEd() && DEd().openCausal && window.MappAICausalCore) && _nessiCausali() > 0; },
             perche: function () { return t('ec_cc_no', 'Questa mappa non dichiara nessi causali.'); },
             apri: function () { DEd().openCausal(); }
         },
@@ -268,6 +274,8 @@
                 /* 0090 (parte C): con la G2 in attesa la voce lo DICE — il modale si
                    apre sull'avviso e sul bottone «Completa validazione» */
                 if (_g2InAttesa()) return t('mp_g2_attesa', 'I materiali chiesti l\'ultima volta aspettano la tua validazione: completala prima di generarne altri.');
+                /* 0135, lotto 2: la G1 in attesa lo dice allo stesso modo (la G2, se c'è, vince) */
+                if (_g1InAttesa()) return t('mp_g1_attesa', 'La revisione dei contenuti di questa mappa aspetta: completala prima di generare materiali.');
                 return t('ec_batch_d', 'Quiz, flashcard, domande aperte, fogli dei nodi e sintesi in un giro solo, per ogni ramo della mappa.');
             },
             /* ⚠️ `fromApproved: true` NON è un dettaglio: è ciò che distingue le
@@ -364,6 +372,9 @@
                    `_gruppoDelFile` decide su `/^Sintesi/i`, che combacia anche
                    con «Sintesi con voce» — usarlo qui non distinguerebbe. */
                 if (/^Sintesi-voce\b/i.test(f.name)) return false;
+                /* Il PDF salvato ha lo stesso nome della sorgente HTML.
+                   Non deve mai sostituirla nell'editor o in «Fai una copia». */
+                if (/^Sintesi.*\.pdf$/i.test(f.name)) return false;
                 return true;
             });
             rifaiEsterno();
@@ -485,7 +496,13 @@
            resterebbe senza il documento che ha prodotto). */
         var CL = window.MappAIClona;
         var opz = (CL && CL.opzioniFile) ? CL.opzioniFile(mappa, clone) : { mappa: mappa };
-        return [_sezionaNome(PC.buildFileName(genere, null, false, opz)).chiave];
+        var nomi = [_sezionaNome(PC.buildFileName(genere, null, false, opz)).chiave];
+        /* 0133, D4 (Giacomo, 29/10: «Sì, aggancialo»): un mazzo di flashcard ha anche il PDF «A6 piegata», col suo nome;
+           la riga prende il più recente dei due, come fra due caratteri */
+        if (genere === 'flashcards' && PC.DETTAGLIO_A6) {
+            nomi.push(_sezionaNome(PC.buildFileName(genere, null, false, Object.assign({}, opz, { dettaglio: PC.DETTAGLIO_A6 }))).chiave);
+        }
+        return nomi;
     }
     /* Il file del disco con quella chiave, non ancora preso. D1 (Giacomo, 17/10):
        se lo stesso documento c'è in più caratteri vince quello ATTUALE (senza il
@@ -679,6 +696,21 @@
     }
 
     function _materiali() {
+        var stato = _appState();
+        if (stato && stato.extractionMode === 'materiali-chat') {
+            var icone = window.MappAIIconeMaterialiChat;
+            return _sets().map(function (set) {
+                var tipo = _generePerSet(set).tipo;
+                return { id: 'set:' + set.id, titolo: set.title, tipo: tipo, iconaChat: icone && icone.icona(icone.formatoTipo(tipo)),
+                    modificabile: true, archivio: true, data: Date.parse(set.date) || 0 };
+            }).concat((stato.db.chatOpenSheets || []).map(function (set) {
+                return { id: 'oq:' + set.id, docId: set.id, titolo: set.title, tipo: 'Domande aperte',
+                    iconaChat: icone && icone.icona('open'), modificabile: true, archivio: true, data: 0 };
+            }), (stato.db.chatSummaries || []).map(function (s) {
+                return { id: 'disk:' + s.relPath, relPath: s.relPath, titolo: s.title, tipo: 'Sintesi',
+                    iconaChat: icone && icone.icona('summary'), modificabile: true, archivio: true, data: 0 };
+            }));
+        }
         // Il percorso conserva sorgente e revisione nel suo controller: nessuna
         // conversione nei vecchi studySet, che perderebbe i rimandi al testo.
         var lettura = _materialiLettura();
@@ -1327,7 +1359,9 @@
         var voci = (_mappe || []).map(function (m) {
             return {
                 id: 'prog:' + m.id, etichetta: m.nome,
-                icona: (m.v && m.v.extractionMode === 'lettura') || (m.p && m.p.type === 'lettura') ? 'book-open'
+                classe: T?.classeVoceProgetto?.(m),
+                icona: m.materialiChat ? m.materialiChat.icona
+                    : (m.v && m.v.extractionMode === 'lettura') || (m.p && m.p.type === 'lettura') ? 'book-open'
                     : (m.v && m.v.dossier) ? 'image' : (m.type === 'kg' ? 'network' : 'map'),
                 /* mentre una mappa si sta aprendo è LEI la scelta, non quella
                    ancora caricata sotto */
@@ -1397,7 +1431,21 @@
     }
     function _tabelleV2() {
         var lista = _materiali();
+        if ((_appState() || {}).extractionMode === 'materiali-chat') {
+            var tabelleChat = window.MappAITeach?.tabelleMateriali(lista, false, 'elabora') || [];
+            tabelleChat.forEach(function (tab) {
+                tab.righe.forEach(function (r) {
+                    r.celle[r.celle.length - 1].azioni.push({ id: 'banco-chat:' + r.id.slice(2),
+                        icona: 'list-checks', etichetta: t('chb_banco', 'Revisione'), ruolo: 'quieto', soloIcona: true });
+                });
+            });
+            return tabelleChat;
+        }
         if ((_appState() || {}).extractionMode === 'lettura') {
+            /* 0137 (A1): a `mappai_lettura_ui2` acceso i gruppi li compone il percorso
+               (una riga per scheda, rilette, verifiche consegnate); null = come prima */
+            var L0 = _lettura(), nuovi = L0 && L0.elaboraTabelle ? L0.elaboraTabelle(function () { if (_aperta) rifaiEsterno(); }) : null;
+            if (nuovi) return nuovi;
             var gruppi = [];
             lista.forEach(function (m) {
                 var g = gruppi.find(function (x) { return x.titolo === m.tipo; });
@@ -1455,7 +1503,7 @@
     function _ripristinaFonti() {
         try {
             var st = _appState(), E = EL();
-            if (!st || !st.activeVaultPath || (st.sources || []).length || !E || !E.ripristinaFontiDalVault) return;
+            if (!st || st.extractionMode === 'materiali-chat' || !st.activeVaultPath || (st.sources || []).length || !E || !E.ripristinaFontiDalVault) return;
             /* ⚠️ `rifai` vive dentro `open()`: da qui si ridisegna con `rifaiEsterno`, come il disco */
             Promise.resolve(E.ripristinaFontiDalVault(st.activeVaultPath))
                 .then(function (n) { if (n && _aperta) rifaiEsterno(); })
@@ -1521,12 +1569,24 @@
         try { return !!(C && C.acceso(window.localStorage) && C.g2InAttesa(_manifestoDelProgetto(), _progettoAperto())); }
         catch (e) { return false; }
     }
+    /* 0135, lotto 2: la G1 facoltativa (la quarantena) non aspetta nessuno; lo dice MappAIAffermazioni */
+    function _g1Facoltativa(manifest) {
+        var A = window.MappAIAffermazioni;
+        try { return !!(A && typeof A.facoltativa === 'function' && manifest && A.facoltativa(manifest.review)); }
+        catch (e) { return false; }
+    }
+    function _g1InAttesa() {
+        var C = window.MappAIMaterialiAttesaCore, m = _manifestoDelProgetto();
+        try { return !!(C && C.acceso(window.localStorage) && C.g1InAttesa && C.g1InAttesa(m, _progettoAperto(), _g1Facoltativa(m))); }
+        catch (e) { return false; }
+    }
     function _righeInAttesa() {
         var C = window.MappAIMaterialiAttesaCore;
         try { if (!C || !C.acceso(window.localStorage)) return []; } catch (e) { return []; }
         var st = _appState() || {};
         if (st.extractionMode === 'lettura') return [];
-        return C.righe(_manifestoDelProgetto(), _progettoAperto()).map(function (r) {
+        var m = _manifestoDelProgetto();
+        return C.righe(m, _progettoAperto(), _g1Facoltativa(m)).map(function (r) {
             return { id: r.id, titolo: t(r.chiave, r.nome), tipo: r.tipo, data: 0, archivio: false,
                 voce: false, cls: '', disc: '', attesa: true };
         });
@@ -1539,7 +1599,9 @@
        restare allineate (vedi `_larghezzaComandi` di landing-teach). */
     function _conChip(tabs) {
         var C = window.MappAIMaterialiAttesaCore;
-        var et = t('ea_chip', 'Completa validazione');
+        /* 0135: le righe senza G2 aspettano la G1 — il chip lo dice; il clic resta `completaValidazione`,
+           che senza G2 apre la G1 (`openCurrent`) */
+        var et = _g2InAttesa() ? t('ea_chip', 'Completa validazione') : t('ea_chip_g1', 'Completa revisione');
         /* Space Mono a 12px (`--mm-btn-fs`) ≈ 7,2px per carattere; imbottitura
            14+14, bordo 1+1, cella 12+12 */
         var serve = Math.ceil(et.length * 7.2) + 54;
@@ -1597,12 +1659,29 @@
         } else if (_progettoDelContesto()) {
             /* S1: le tabelle, e il gesto che aggiunge un documento all'elenco. */
             s.tabelle = _tabelleV2();
+            var modalita = (_appState() || {}).extractionMode;
+            if (modalita === 'materiali-chat') return s;
+            if (modalita !== 'lettura' && s.tabelle[0]?.id === 'g:fonte' && EL()?.sourceActions) {
+                s.sezioni.push({
+                    id:'src-home', nuda:true, colonna:'materiali',
+                    azioni:EL().sourceActions().map(a => ({ id:a.id, etichetta:a.etichetta, icona:a.icona,
+                        ruolo:a.ruolo || 'quieto', chiude:false, spento:!!a.spento, fumetto:a.fumetto || '' }))
+                });
+            }
             s.sezioni.push({
                 id: 'nuovo', nuda: true,
                 azioni: [{
                     id: 'crea', etichetta: t('ec_crea', 'Crea nuovo'), icona: 'plus',
                     ruolo: 'primario', chiude: false
-                }]
+                }].concat(_g2InAttesa() ? [{
+                    /* 0135, lotto 2 (Giacomo, 28/10, al gate: «Mettilo anche lì»): la G2 in attesa ha il suo
+                       chip anche qui, e vince sulla G1 come nelle righe e nel modale */
+                    id: 'chip:g2', etichetta: t('ea_chip', 'Completa validazione'), ruolo: 'secondario', chiude: false
+                }] : _g1InAttesa() ? [{
+                    /* 0135, lotto 2: la G1 riguarda tutta la mappa, non un materiale — il chip sta qui,
+                       accanto a «Crea nuovo», e riapre il Banco della G1 dov'era */
+                    id: 'chip:g1', etichetta: t('ea_chip_g1', 'Completa revisione'), ruolo: 'secondario', chiude: false
+                }] : [])
             });
         }
         /* senza progetto: nessun invito nell'area — il gesto è nella colonna,
@@ -1786,12 +1865,14 @@
     /* Lasciando il documento la lettura si ferma: l'iframe se ne va, ma la voce
        del browser non è appesa al DOM e continuerebbe a parlare di una pagina
        che non c'è più. */
+    var _chiudiPdfAnteprima;
     function _fermaLettura() {
         try { if (window.MappAITTS && window.MappAITTS.stop) window.MappAITTS.stop(); } catch (e) { }
         try { if (window.MappAILetturaVeloce) window.MappAILetturaVeloce.chiudi(); } catch (e) { }
         /* 0069, giro 12: chi smonta l'anteprima passa di qui (vedi `_montaFile`,
            `_montaHost`): anche il blob dell'immagine se ne va */
         _revocaFoto();
+        if (_chiudiPdfAnteprima) _chiudiPdfAnteprima();
     }
     /* ── L'IMMAGINE NELL'ANTEPRIMA (0069, giro 12) ───────────────────────────────
        Un <img> con un blob URL, centrato, intero (`object-fit: contain`), sullo
@@ -1940,6 +2021,29 @@
        interno resta nel documento: niente navigazione, si porta in vista
        l'elemento con quell'id. Vale per tutte le sintesi, PDF compresi.
        Una volta per documento: il segno sta sul documento stesso. */
+    async function _pdfDelMateriale(modo, proposto, produci, vaultPath, attuale, origine) {
+        const N = window.MappAINomePdf;
+        const nome = modo === 'scarica' ? proposto : await N.scegli(proposto);
+        if (!nome || !attuale()) return;
+        const bytes = await produci();
+        if (!attuale()) return;
+        if (modo === 'scarica') return N.scarica(nome, bytes);
+        const api = window.electronAPI;
+        for (let copia = 1; ; copia++) {
+            const candidato = copia === 1 ? nome : N.componi(nome, String(copia));
+            const relPath = 'Materiale Studio/' + candidato;
+            if (relPath !== origine) {
+                const esito = await api.saveVaultFile({ vaultPath, relPath, base64: bytes, ifAbsent: true, potaVarianti: false });
+                if (!attuale()) return;
+                if (esito?.exists) continue;
+                if (!esito?.ok) throw Error(esito?.error || t('de_vault_ko', 'Salvataggio nel vault non riuscito'));
+                window.MappAIVaults?.segnala?.('file-scritto', { vaultPath, relPath });
+            }
+            toast(t('de_print_saved', '✓ {n} salvato in Materiale Studio').replace('{n}', candidato), 'success');
+            return;
+        }
+    }
+
     function _agganciaNote(d) {
         if (!d || !d.addEventListener || d.__ecNote) return;
         d.__ecNote = true;
@@ -1953,6 +2057,104 @@
             if (dove && dove.scrollIntoView) dove.scrollIntoView({ block: 'center' });
         });
     }
+
+    function _zoomAnteprima(area, stato, applica) {
+        const editor = DEd(), core = window.MappAIDocEdit;
+        if (!editor?.comandoMisura || !core) return null;
+        const markup = document.createElement('template');
+        markup.innerHTML = editor.comandoMisura({classe:'de-zoom de-toolbar-controls ec-preview-zoom', icona:'zoom-in', etichetta:'Zoom',
+            meno:t('de_zoom_out', 'Rimpicciolisci l’anteprima'), piu:t('de_zoom_in', 'Ingrandisci l’anteprima'),
+            reset:t('de_zoom_reset', 'Torna alla dimensione normale'), azione:d => ' data-preview-zoom="' + d + '"'});
+        const gruppo = markup.content.firstElementChild, valore = gruppo.querySelector('.de-zlbl');
+        function aggiorna() {
+            area.style.setProperty('--ec-preview-zoom', stato.scala);
+            editor.aggiornaZoom(valore, stato.scala);
+            applica?.();
+        }
+        function cambia(event) {
+            const pulsante = event.target.closest('[data-preview-zoom]');
+            if (!pulsante || pulsante.disabled) return;
+            const passo = Number(pulsante.dataset.previewZoom);
+            if (!core.zoomActivation(event, passo)) return;
+            stato.scala = passo ? core.stepZoom(stato.scala, passo) : 1;
+            aggiorna();
+        }
+        gruppo.addEventListener('click', cambia);
+        gruppo.addEventListener('dblclick', cambia);
+        aggiorna();
+        return gruppo;
+    }
+
+    function _anteprimaPdf(area, dati, nome, stato, ripiego) {
+        const task = window.pdfjsLib.getDocument({isEvalSupported:false, data:dati.slice()});
+        const comandi = document.createElement('div');
+        comandi.className = 'ec-preview-pages de-toolbar-controls';
+        comandi.hidden = true;
+        const prima = document.createElement('button'), dopo = document.createElement('button');
+        const numero = document.createElement('output');
+        for (const [pulsante, icona, etichetta] of [
+            [prima, 'chevron-left', t('sp_page_previous', 'Pagina precedente')],
+            [dopo, 'chevron-right', t('sp_page_next', 'Pagina successiva')]
+        ]) {
+            pulsante.type = 'button';
+            pulsante.className = 'de-btn';
+            pulsante.setAttribute('aria-label', etichetta);
+            pulsante.title = etichetta;
+            pulsante.innerHTML = '<i data-lucide="' + icona + '" aria-hidden="true"></i>';
+        }
+        numero.setAttribute('aria-live', 'polite');
+        comandi.append(prima, numero, dopo);
+        area.after(comandi);
+        let attiva = true, ultima = 0, rendering;
+        function chiudi() {
+            attiva = false;
+            rendering?.cancel();
+            task.destroy().catch(() => {});
+            if (_chiudiPdfAnteprima === chiudi) _chiudiPdfAnteprima = null;
+        }
+        _chiudiPdfAnteprima = chiudi;
+        function errore() {
+            if (attiva && area.isConnected) {
+                chiudi();
+                comandi.remove();
+                ripiego();
+            }
+        }
+        task.promise.then(pdf => {
+            if (!attiva || !area.isConnected) return;
+            async function disegna() {
+                const richiesta = ++ultima;
+                rendering?.cancel();
+                prima.disabled = stato.pagina === 1;
+                dopo.disabled = stato.pagina === pdf.numPages;
+                try {
+                    const pagina = await pdf.getPage(stato.pagina);
+                    if (!attiva || richiesta !== ultima || !area.isConnected) return;
+                    const carta = pagina.getViewport({scale:1}), vista = pagina.getViewport({scale:2});
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.ceil(vista.width);
+                    canvas.height = Math.ceil(vista.height);
+                    canvas.setAttribute('role', 'img');
+                    const etichetta = t('fig_pdf_pagina_di', 'pagina {n} di {m}').replace('{n}', stato.pagina).replace('{m}', pdf.numPages);
+                    canvas.setAttribute('aria-label', nome + ' · ' + etichetta);
+                    rendering = pagina.render({canvasContext:canvas.getContext('2d'), viewport:vista});
+                    await rendering.promise;
+                    if (!attiva || richiesta !== ultima || !area.isConnected) return;
+                    area.style.setProperty('--ec-preview-aspetto', carta.width / carta.height);
+                    area.style.setProperty('--ec-preview-carta', carta.width * 4 / 3 + 'px');
+                    area.replaceChildren(canvas);
+                    numero.textContent = stato.pagina + ' / ' + pdf.numPages;
+                    numero.setAttribute('aria-label', etichetta);
+                    comandi.hidden = pdf.numPages < 2;
+                } catch (e) { if (richiesta === ultima) errore(); }
+            }
+            stato.pagina = Math.min(stato.pagina, pdf.numPages);
+            prima.addEventListener('click', () => { stato.pagina--; disegna(); });
+            dopo.addEventListener('click', () => { stato.pagina++; disegna(); });
+            disegna();
+        }).catch(errore);
+    }
+
     function _montaFile(box, relPath, opts) {
         var tela = (box || document).querySelector('.mm-tela[data-tela="elab"]');
         if (!tela) return;
@@ -1980,15 +2182,17 @@
             return;
         }
         var vaultPath = s.activeVaultPath;
+        const docAnteprima = _doc;
         host.innerHTML = '<p style="font-family:monospace;padding:24px;color:#64748b">' + t('ec_apro', 'Apro…') + '</p>';
         api.readVaultFile({ vaultPath: vaultPath, relPath: relPath }).then(function (r) {
-            if (_voce !== 'disk:' + relPath || !_aperta || !host.isConnected || (_appState() || {}).activeVaultPath !== vaultPath) return;          /* nel frattempo ha scelto altro */
+            if (_doc !== docAnteprima || _voce !== 'disk:' + relPath || !_aperta || !host.isConnected || (_appState() || {}).activeVaultPath !== vaultPath) return;
             if (!r || !r.ok) {
                 host.innerHTML = '<p style="font-family:monospace;padding:24px">' +
                     t('ec_file_ko', 'Non riesco ad aprire questo file') + (r && r.error ? ': ' + r.error : '') + '</p>';
                 return;
             }
             var eHtml = /\.html?$/i.test(relPath);
+            const ePdf = /\.pdf$/i.test(relPath);
             var mime = /\.pdf$/i.test(relPath) ? 'application/pdf'
                 : eHtml ? 'text/html'
                     : /\.(mp3|m4a|wav)$/i.test(relPath) ? 'audio/mpeg' : 'application/octet-stream';
@@ -2003,6 +2207,7 @@
             var eImg = !!(vistaFile && vistaFile.modo === 'img');
             if (eImg) mime = vistaFile.mime;
             var nomeFile = String(relPath).split('/').pop();
+            const datiPdf = ePdf && window.pdfjsLib ? Uint8Array.from(atob(r.base64), c => c.charCodeAt(0)) : null;
             _stiliEditor();
             host.innerHTML = '';
 
@@ -2012,25 +2217,56 @@
             var tit = document.createElement('div');
             tit.className = 'de-bar-t';
             tit.textContent = opts && opts.titolo || nomeFile;
+            tit.title = tit.textContent;
             barra.appendChild(tit);
-            var sp = document.createElement('div');
-            sp.className = 'de-spacer';
-            barra.appendChild(sp);
-            /* Il posto del chip: si riempie al `load`, quando il documento c'è.
-               `flex:0 1 auto` + `min-width:0` perché la barra va a capo: il
-               lettore si stringe fin dove la sua barra di avanzamento regge
-               (120px, il suo minimo) invece di spingere i bottoni fuori. */
+            /* Gli stessi elementi restano nella barra e nei due menu compatti.
+               Il popover nativo conserva il focus, la chiusura con Esc e i
+               gestori dei comandi, senza ricreare il lettore al ridimensionamento. */
+            function conIcona(b, icona, nome) {
+                b.setAttribute('aria-label', nome);
+                var simbolo = document.createElement('i');
+                simbolo.setAttribute('data-lucide', icona);
+                simbolo.setAttribute('aria-hidden', 'true');
+                var label = document.createElement('span');
+                label.textContent = nome;
+                b.appendChild(simbolo);
+                b.appendChild(label);
+            }
+            function gruppo(id, icona, nome) {
+                var apri = document.createElement('button');
+                apri.type = 'button';
+                apri.className = 'de-btn ec-apri-gruppo';
+                apri.title = nome;
+                conIcona(apri, icona, nome);
+                var contenuto = document.createElement('div');
+                contenuto.className = 'ec-gruppo ' + id;
+                contenuto.id = id;
+                contenuto.setAttribute('popover', 'auto');
+                apri.setAttribute('popovertarget', id);
+                barra.appendChild(apri);
+                barra.appendChild(contenuto);
+                return contenuto;
+            }
+            var lettura = gruppo('ec-lettura', 'volume-2', t('ec_lettura', 'Lettura'));
+            var strumenti = gruppo('ec-strumenti', 'sliders-horizontal', t('ec_strumenti', 'Strumenti'));
+            /* Il lettore prende posto solo dopo il caricamento del documento. */
             var chipHost = document.createElement('div');
-            chipHost.style.cssText = 'display:inline-flex;align-items:center;flex:0 1 auto;min-width:0';
-            barra.appendChild(chipHost);
+            chipHost.className = 'ec-voce';
+            lettura.appendChild(chipHost);
 
-            function bottone(etichetta, titolo, primario) {
+            function bottone(etichetta, titolo, icona) {
                 var b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'de-btn' + (primario ? ' de-primary' : '');
-                b.textContent = etichetta;
+                b.className = 'de-btn';
                 if (titolo) b.title = titolo;
-                barra.appendChild(b);
+                if (icona) {
+                    b.classList.add('ec-diretto');
+                    conIcona(b, icona, etichetta);
+                    barra.appendChild(b);
+                } else {
+                    b.textContent = etichetta;
+                    strumenti.appendChild(b);
+                }
                 return b;
             }
 
@@ -2038,40 +2274,42 @@
                «Modifica» apre il set. Vince sulla regola delle sintesi qui
                sotto: un file fuso con un set non è mai una sintesi (la fusione
                riguarda solo quiz e flashcard). */
+            let bModifica;
             if (opts && opts.modifica) {
-                bottone(t('ec_modifica', 'Modifica'),
-                    t('ec_modifica_set_tip', 'Questo file è stato prodotto da un set ancora modificabile: aprilo nell\'editor.'), true)
-                    .addEventListener('click', function () {
-                        _fermaLettura();
-                        opts.modifica();
-                    });
+                bModifica = bottone(t('ec_modifica', 'Modifica'),
+                    t('ec_modifica_set_tip', 'Questo file è stato prodotto da un set ancora modificabile: aprilo nell\'editor.'), 'pencil');
+                bModifica.addEventListener('click', function () {
+                    _fermaLettura();
+                    opts.modifica();
+                });
             }
             /* «Modifica» solo sulle SINTESI: sono le uniche di cui l'editor sa
                ricostruire il documento leggendone il file. Il genere lo dice la
                regola di INSEGNA (`generePerFile`), non un secondo classificatore.
                ⚠️ Se `openSynthesisFromVault` non c'è, il bottone nemmeno: un
                comando che non fa niente è peggio di un comando che manca. */
-            else if (_gruppoDelFile(nomeFile) === 'syn' && DEd() && DEd().openSynthesisFromVault) {
-                bottone(t('ec_modifica', 'Modifica'),
-                    t('ec_modifica_tip', 'Apri questa sintesi nell\'editor per rivederla.'), true)
-                    .addEventListener('click', function () {
-                        _fermaLettura();
-                        var titolo = nomeFile.replace(/\.[^.]+$/, '');
-                        var mappa = (_appState() && _appState().rootNodeLabel) || '';
-                        Promise.resolve(DEd().openSynthesisFromVault({
-                            vaultPath: vaultPath, relPath: relPath, title: titolo, mapName: mappa
-                        })).then(function (ok) {
-                            /* `false` = ha rinunciato E ha già avvisato: la voce
-                               non cambia, o la colonna direbbe che il documento è
-                               nell'editor mentre non ci è mai arrivato. */
-                            if (!ok) return;
-                            _voce = 'synfile:' + relPath;
-                            if (opts && opts.dopoModifica) opts.dopoModifica();
-                            rifaiEsterno();
-                        }).catch(function () { });
-                    });
+            else if (eHtml && _gruppoDelFile(nomeFile) === 'syn' && DEd() && DEd().openSynthesisFromVault) {
+                bModifica = bottone(t('ec_modifica', 'Modifica'),
+                    t('ec_modifica_tip', 'Apri questa sintesi nell\'editor per rivederla.'), 'pencil');
+                bModifica.addEventListener('click', function () {
+                    _fermaLettura();
+                    var titolo = nomeFile.replace(/\.[^.]+$/, '');
+                    var mappa = (_appState() && _appState().rootNodeLabel) || '';
+                    Promise.resolve(DEd().openSynthesisFromVault({
+                        vaultPath: vaultPath, relPath: relPath, title: titolo, mapName: mappa
+                    })).then(function (ok) {
+                        /* `false` = ha rinunciato E ha già avvisato: la voce
+                           non cambia, o la colonna direbbe che il documento è
+                           nell'editor mentre non ci è mai arrivato. */
+                        if (!ok) return;
+                        _voce = 'synfile:' + relPath;
+                        if (opts && opts.dopoModifica) opts.dopoModifica();
+                        rifaiEsterno();
+                    }).catch(function () { });
+                });
             }
 
+            if (bModifica) bModifica.classList.add('de-primary', 'de-modifica-anteprima');
             var fr = document.createElement('iframe');
             function applicaFont(d, id) {
                 if (!opts || !opts.font || !id || !d || !d.head || !window.MappAIFont) return;
@@ -2090,6 +2328,7 @@
                 font.value = opts.fontId || window.MappAIFont.attivo();
                 font.addEventListener('change', function () {
                     var id = font.value, before = opts.fontId || window.MappAIFont.attivo();
+                    var riprendiFuoco = menuFont?.trigger === document.activeElement;
                     font.disabled = true;
                     Promise.resolve().then(function () { return opts.font(id); }).then(function () {
                         if (!host.isConnected || (_appState() || {}).activeVaultPath !== vaultPath) return;
@@ -2098,31 +2337,56 @@
                     }).catch(function (e) {
                         font.value = before;
                         toast(e.message || t('ec_apri_ko', 'Non riesco ad aprire questo documento.'), 'error');
-                    }).finally(function () { font.disabled = false; });
+                    }).finally(function () {
+                        font.disabled = false;
+                        menuFont?.aggiorna();
+                        if (riprendiFuoco && document.activeElement === document.body) menuFont.trigger.focus({preventScroll: true});
+                    });
                 });
-                barra.appendChild(font);
+                strumenti.appendChild(font);
+                var menuFont = DEd()?.menuDaSelect?.(font);
             }
 
-            var bStampa = bottone(opts && opts.stampa ? t('de_pdf', 'Crea PDF') : t('de_print', 'Stampa'));
-            /* 0128, allargamento 12 (Giacomo, 27/10): «tutte le anteprime dei documenti devono mostrare il bottone di stampa
-               con l'icona stampante e senza il testo 'STAMPA'» — come la stampante della barra dell'editor */
-            if (!(opts && opts.stampa)) {
-                bStampa.textContent = '';
-                bStampa.title = t('de_print', 'Stampa');
-                bStampa.setAttribute('aria-label', t('de_print', 'Stampa'));
-                var icoStampa = document.createElement('i');
-                icoStampa.setAttribute('data-lucide', 'printer');
-                icoStampa.className = 'w-4 h-4';
-                bStampa.appendChild(icoStampa);
-            }
-            bStampa.addEventListener('click', function () {
-                if (opts && opts.stampa) { opts.stampa(); return; }
+            var bStampa = bottone('', t('de_print', 'Stampa'));
+            bStampa.setAttribute('aria-label', bStampa.title);
+            var icoStampa = document.createElement('i');
+            icoStampa.setAttribute('data-lucide', 'printer');
+            icoStampa.setAttribute('aria-hidden', 'true');
+            icoStampa.className = 'w-4 h-4';
+            bStampa.insertBefore(icoStampa, bStampa.firstChild);
+            bStampa.addEventListener('click', async function () {
                 /* 🐛 Prima era `f.contentWindow.print()` dentro un catch muto: con
                    l'iframe a origine opaca lancia SecurityError e il bottone non
                    faceva nulla senza dirlo. */
-                var ok = _stampaConNome(fr, eCatenaFile ? _nomeCatena(!!statoCatena.esercizio) : nomeFile);
+                if (datiPdf && window.MappAIDocBar?.stampaPdf) {
+                    bStampa.disabled = true;
+                    try { await window.MappAIDocBar.stampaPdf(datiPdf.slice(), nomeFile); return; }
+                    catch (_) { /* il messaggio è lo stesso della stampa HTML */ }
+                    finally { bStampa.disabled = false; }
+                }
+                var ok = fr.isConnected && _stampaConNome(fr, eCatenaFile ? _nomeCatena(!!statoCatena.esercizio) : nomeFile);
                 if (!ok) toast(t('ec_stampa_ko', 'Non riesco a stampare questo documento da qui: aprilo dalla cartella.'), 'warning');
             });
+            if (opts?.stampa || mime === 'application/pdf' || (eHtml && !_doc?.letturaId)) {
+                const pdf = bottone('PDF');
+                window.MappAINomePdf?.collega(pdf, async modo => {
+                    if (opts?.stampa) return opts.stampa(modo);
+                    const attuale = () => _aperta && host.isConnected && _voce === 'disk:' + relPath && (_appState() || {}).activeVaultPath === vaultPath;
+                    const nome = (eCatenaFile ? _nomeCatena(!!statoCatena.esercizio) : nomeFile).replace(/\.[^.]+$/, '') + '.pdf';
+                    await _pdfDelMateriale(modo, nome, async () => {
+                        if (!eHtml) return r.base64;
+                        const d = fr.contentDocument;
+                        const attivo = d?.documentElement && d.location?.href !== 'about:blank' && d.body?.childNodes.length;
+                        const copia = attivo ? d.documentElement.cloneNode(true) : null;
+                        copia?.querySelector('#ec-preview-html-zoom')?.remove();
+                        const sorgente = copia ? '<!doctype html>' + copia.outerHTML : _testoDaBase64(r.base64);
+                        const html = await window.MappAIHtmlPdf.prepara(sorgente);
+                        const converted = await api.htmlToPdf({ html, options: { pageSize: 'A4', landscape: false } });
+                        if (!converted?.ok || !converted.base64) throw Error(t('de_pdf_ko', 'Impossibile creare il PDF.'));
+                        return converted.base64;
+                    }, vaultPath, attuale, relPath);
+                });
+            }
 
             /* «HTML»: la copia da CONSEGNARE, con la voce naturale dentro. Solo
                sui documenti HTML — un PDF non ha niente da incorporare. Sta
@@ -2137,7 +2401,7 @@
                     });
             }
 
-            bottone(t('lt_open_finder', 'Apri nel Finder')).addEventListener('click', function () {
+            bottone(window.tApriCartella ? window.tApriCartella() : t('ui_open_finder', 'Apri nel Finder')).addEventListener('click', function () {
                 /* 🐛 Prima si mandava `{filePath}`, ma l'handler `pipeline-open-file`
                    pretende `{vaultPath, relPath}` e senza quelli tornava un errore
                    che nessuno leggeva: il bottone non ha mai aperto niente. */
@@ -2152,7 +2416,7 @@
             /* v2 (S2 → S1): l'uscita esplicita, in coda — ESC fa lo stesso, ma
                un gesto visibile non può vivere solo su un tasto. */
             if (opts && opts.esci) {
-                bottone(t('ec_esci', 'Esci'), t('ec_esci_tip', 'Chiudi il documento e torna alle tabelle.'))
+                bottone(t('ec_esci', 'Esci'), t('ec_esci_tip', 'Chiudi il documento e torna alle tabelle.'), 'x')
                     .addEventListener('click', function () { opts.esci(); });
             }
 
@@ -2168,6 +2432,20 @@
                c'entra niente. */
             fr.style.cssText = 'flex:1;min-height:0;width:100%;border:0;background:#fff';
             fr.setAttribute('title', nomeFile);
+            const area = document.createElement('div');
+            area.className = 'ec-preview';
+            let stileZoom;
+            const stato = docAnteprima?.anteprima || {scala:1, pagina:1};
+            if (docAnteprima) docAnteprima.anteprima = stato;
+            function scalaHtml() {
+                if (stileZoom) stileZoom.textContent = 'html{zoom:' + stato.scala + ' !important}';
+            }
+            const zoom = (eHtml || datiPdf) ? _zoomAnteprima(area, stato, scalaHtml) : null;
+            if (zoom) {
+                strumenti.appendChild(zoom);
+                if (bModifica) barra.appendChild(bModifica);
+                window.safeCreateIcons?.({root:zoom});
+            }
             var sistemato = false;
             fr.addEventListener('load', function () {
                 if (!eHtml || sistemato) return;
@@ -2182,6 +2460,13 @@
                 try { url = String((d.location && d.location.href) || ''); } catch (e) { url = ''; }
                 if (url === 'about:blank') return;
                 sistemato = true;
+                if (zoom) {
+                    stileZoom = d.createElement('style');
+                    stileZoom.id = 'ec-preview-html-zoom';
+                    stileZoom.media = 'screen';
+                    d.head.append(stileZoom);
+                    scalaHtml();
+                }
                 // Il ridisegno rilegge l'HTML di lavoro: il font scelto vive nel manifest.
                 applicaFont(d, opts && opts.fontId);
                 /* 0069, giro 11: PRIMA delle uscite qui sotto (l'audio incorporato
@@ -2196,10 +2481,11 @@
                     bv.textContent = t('rsvp_titolo', 'Lettura veloce');
                     bv.title = t('rsvp_titolo', 'Lettura veloce');
                     bv.addEventListener('click', function () {
+                        if (lettura.matches?.(':popover-open')) lettura.hidePopover();
                         try { if (window.MappAITTS) window.MappAITTS.stop(); } catch (e) { }
                         window.MappAILetturaVeloce.daIframe(fr, nomeFile.replace(/\.[^.]+$/, ''));
                     });
-                    barra.insertBefore(bv, chipHost.nextSibling);
+                    lettura.appendChild(bv);
                 }
                 /* La taglia del testo PRIMA di ogni altra cosa, e prima
                    dell'eccezione qui sotto: un documento con la voce incorporata
@@ -2212,14 +2498,11 @@
                    restava indietro mentre l'editor mostrava il nuovo — due
                    schermate della stessa cosa che dicevano cose diverse.
                    Non tocca i documenti che un carattere se lo sono scelto.
-                   Il file su disco resta com'è finché non lo si salva: quando
-                   l'anteprima ha davvero cambiato qualcosa lo dice, o si
-                   vedrebbe una cosa e se ne consegnerebbe un'altra. */
-                if (window.MappAIFont && window.MappAIFont.applicaInIframe) {
-                    var _fnAllineato = window.MappAIFont.applicaInIframe(fr);
-                    if (_fnAllineato && window.MappAIFontCore) {
-                        _diciCarattere(barra, window.MappAIFontCore.font(_fnAllineato).etichetta);
-                    }
+                   L'eventuale differenza con il file su disco resta nel
+                   suggerimento del nome senza occupare spazio nella barra. */
+                if (window.MappAIFont?.applicaInIframe?.(fr)) {
+                    tit.title = tit.textContent + '\n' + t('ec_fn_tip',
+                        'Il file ha ancora il carattere di quando è stato scritto: qui lo vedi con quello scelto in Cabina. Si allinea salvandolo dall’editor.');
                 }
                 /* ⚠️ ECCEZIONE, e vale SOLO per l'audio INCORPORATO: un
                    documento condiviso può portarsi dentro la voce naturale in
@@ -2250,43 +2533,39 @@
                 if (statoCatena && _eCatena(d)) {
                     eCatenaFile = true;
                     _fondoPiatto(d);
-                    _interruttoreEsercizio(barra, bStampa, fr, statoCatena);
+                    _interruttoreEsercizio(strumenti, bStampa, fr, statoCatena);
                 }
                 _montaChip(chipHost, d);
             });
             if (eImg) { _mostraImmagine(host, r.base64, mime, nomeFile); return; }
-            if (eHtml) fr.srcdoc = _testoDaBase64(r.base64);
-            else {
+            if (eHtml) {
+                const html = _testoDaBase64(r.base64);
+                fr.srcdoc = window.MappAIDocBar?.vesteAnteprimaHtml?.(html) || html;
+                fr.className = 'ec-preview-html';
+                fr.style.width = '';
+                area.appendChild(fr);
+                host.appendChild(area);
+            } else if (datiPdf) {
+                host.append(area);
+                _anteprimaPdf(area, datiPdf, nomeFile, stato, () => {
+                    zoom?.remove();
+                    area.remove();
+                    apriOriginale();
+                });
+                window.safeCreateIcons?.({root:host});
+            } else apriOriginale();
+            function apriOriginale() {
                 /* 0100: PDF e audio come `blob:` — un `data:` oltre 2 MiB è bloccato da Chromium */
                 var urlFile = '';
                 if (vistaFile && vistaFile.modo === 'blob' && typeof DFv.blobDaBase64 === 'function') {
                     try { _revocaFoto(); urlFile = _urlFoto = URL.createObjectURL(DFv.blobDaBase64(r.base64, mime)); } catch (e) { urlFile = ''; }
                 }
                 fr.src = urlFile || ('data:' + mime + ';base64,' + r.base64);
+                host.appendChild(fr);
             }
-            host.appendChild(fr);
         }).catch(function () {
             host.innerHTML = '<p style="font-family:monospace;padding:24px">' + t('ec_file_ko', 'Non riesco ad aprire questo file') + '</p>';
         });
-    }
-
-    /* Lo dice, invece di lasciarlo scoprire dal prodotto: l'anteprima mostra il
-       carattere di adesso, ma il FILE ha ancora quello di quando è stato scritto.
-       Chi lo apre dal Finder o lo manda via QR vedrebbe l'altro, finché non lo si
-       salva. Una riga discreta accanto al nome, non un avviso: non è un guasto,
-       è una cosa da sapere. */
-    function _diciCarattere(barra, etichetta) {
-        if (!barra || barra.querySelector('.ec-fn-nota')) return;
-        var n = document.createElement('span');
-        n.className = 'ec-fn-nota';
-        n.style.cssText = 'font-size:11px;color:var(--mm-testo-3, #64748b);margin-left:10px;white-space:nowrap;' +
-            'overflow:hidden;text-overflow:ellipsis;max-width:38ch';
-        n.textContent = t('ec_fn_nota', 'mostrato in') + ' ' + etichetta;
-        n.title = t('ec_fn_tip',
-            'Il file ha ancora il carattere di quando è stato scritto: qui lo vedi con quello scelto in Cabina. Si allinea salvandolo dall’editor.');
-        var tit = barra.querySelector('.de-bar-t');
-        if (tit && tit.parentNode) tit.parentNode.insertBefore(n, tit.nextSibling);
-        else barra.appendChild(n);
     }
 
     /* 0105 (Giacomo, 16/10): un materiale SENZA file prodotto si apre diritto
@@ -2407,10 +2686,12 @@
            restava a schermo, ferma, con i dati di prima. Dal percorso utente
            non ci si arriva (il rail passa da `onCosa`, che chiude prima), ma
            una chiamata programmatica doppia sì. Aperta = non si riapre. */
+        var documentoIniziale = options.materialeChat || options.letturaId;
         if (_aperta) {
-            if (options.letturaId && _apriLetturaEsterno) _apriLetturaEsterno(options.letturaId);
+            if (documentoIniziale && _apriLetturaEsterno) return _apriLetturaEsterno(documentoIniziale, options.bancoChat);
             return;
         }
+        var aperturaIniziale;
         _voce = '';
         _aperta = true;
         var ridisegna = null;
@@ -2429,8 +2710,23 @@
         function rifai() {
             if (!ridisegna) return;
             if (!_doc || !_doc.letturaId || !_doc.editing) smontaLettura();
+            var editing = _doc;
+            var hostBanco = null;
+            if (editing?.editing && _appState()?.extractionMode === 'materiali-chat' && DEd().hostBancoChat) {
+                var owner = _progettoAperto();
+                var mid = editing.id.replace(/^synfile:/, 'disk:');
+                var ref = window.MappAIChatMaterialiVault.reviewRef(owner.vaultPath, owner.projectId, mid);
+                if (ref) hostBanco = DEd().hostBancoChat(ref);
+            }
+            var focusBanco = hostBanco?.contains(document.activeElement) ? document.activeElement : null;
             var box = ridisegna(_schema());
-            _dipingi(box);
+            // Le notifiche del disco aggiornano anche la colonna documenti.
+            // Il pannello e il foglio in revisione appartengono ancora allo stesso documento.
+            var nuovoHost = hostBanco && _doc === editing && _montaHost(box);
+            if (nuovoHost) {
+                nuovoHost.replaceWith(hostBanco);
+                if (focusBanco?.isConnected) focusBanco.focus({ preventScroll: true });
+            } else _dipingi(box);
             montaBriciole(box);
             _montaAnteprimaFoto(box);
         }
@@ -2548,6 +2844,7 @@
                        e la console restava aperta su una sezione che non era
                        più quella dichiarata. */
                     onCosa: function (m) {
+                        if (m === 'elabora') return;   // 0139: già in ELABORA — chiudere lasciava la pagina vecchia sotto (come INSEGNA per sé)
                         _conSalvataggio(function () {
                             try { if (window.MappAITeach && MappAITeach.setMode) MappAITeach.setMode(m); } catch (e) { }
                             var x = box.querySelector('[data-azione="__chiudi"]');
@@ -2606,21 +2903,9 @@
                    dire non poter mai scegliere un progetto: le materie generiche
                    sono quelle del profilo, e una mappa arrivata da fuori non ne ha
                    nessuna (Giacomo, 9/8). */
-                /* ── LA BRICIOLA SI COMPLETA QUANDO SCEGLI UN PROGETTO (14/8) ─
-                   Finché non hai scelto, in alto resta la sola prima domanda:
-                   le altre due sono scese in testa alla COLONNA, dove filtrano
-                   l'elenco, e tenerle anche qui sarebbe lo stesso comando in due
-                   posti mentre si sta ancora cercando. Scelto il progetto, la
-                   testata dice il percorso INTERO — Elabora › classe › materia ›
-                   progetto — e ogni pezzo resta cliccabile.
-                   ⚠️ Rovescia la decisione del 9/8 («la quarta briciola sarebbe
-                   un secondo comando»): con i filtri nella colonna, l'ultima
-                   briciola non duplica più la scelta, è la via BREVE per passare
-                   da una mappa all'altra senza tornare all'elenco. */
                 var _sceltoId = _prog || (corrente && corrente.id) || '';
                 var _scelto = (_mappe || []).filter(function (x) { return String(x.id) === String(_sceltoId); })[0]
                     || (_sceltoId ? corrente : null);
-                if (!_scelto) liv = liv.slice(0, 1);
                 /* 0094 (S7): «Rinomina…» in fondo al menu del progetto, ma non per un
                    percorso di lettura: qui la briciola è sempre il progetto aperto, e una
                    lettura aperta non si rinomina (S2). 0124 (ADR 0025): sotto, «Riassegna…» e
@@ -2653,6 +2938,12 @@
                     ? { et: _scelto.nome, menu: { tipo: 'lista', voci: [], nuovo: _azioni } }
                     : { statico: _scelto.nome, qui: true });
                 CB.montaPercorso(box, { livelli: liv });
+                const comandi = box.querySelector('[data-sez="nuovo"] .mm-sez__azioni');
+                if (comandi && _scelto?.nome) {
+                    const titolo = comandi.querySelector('h1') || document.createElement('h1');
+                    titolo.textContent = titolo.title = _scelto.nome;
+                    comandi.prepend(titolo);
+                }
                 /* Le stesse due domande, in testa alla COLONNA: là c'è l'elenco
                    che filtrano, e là si capisce che si può restringere. Stesse
                    callback, stesso `specContesto` — un solo stato, due rese. */
@@ -2790,17 +3081,21 @@
                     if (_doc !== current || (_appState() || {}).activeVaultPath !== path) return Promise.reject(new Error(t('pl_stale', 'Il progetto è cambiato. Riapri il percorso prima di continuare.')));
                     return Promise.resolve(_lettura().setElaboraFont(id, current.letturaId)).then(function () { current.fontId = id; });
                 };
+                /* 0137 (A3): con l'editor unico l'anteprima serve a leggere; «Modifica» apre il pannello della scheda, e «Crea PDF» e
+                   «HTML» stanno nella sua barra, non qui */
+                var unico = !!(_lettura().editorUnico && _lettura().editorUnico());
                 if (current.modificabile !== false) o.modifica = function () {
                     if (_doc !== current || (_appState() || {}).activeVaultPath !== path) return;
+                    if (unico) { _fermaLettura(); crea('pdf'); return; }
                     _fermaLettura(); current.editing = true; rifai();
                 };
-                function crea(format) {
+                function crea(format, destinazionePdf) {
                     if (_doc !== current || (_appState() || {}).activeVaultPath !== path) return;
-                    Promise.resolve().then(function () { return _lettura().createElaboraVersion({ format: format, materialId: current.letturaId }); })
+                    return Promise.resolve().then(function () { return _lettura().createElaboraVersion({ format: format, materialId: current.letturaId, destinazionePdf }); })
                         .catch(function (e) { toast(e.message || t('ec_apri_ko', 'Non riesco ad aprire questo documento.'), 'error'); });
                 }
-                if (current.modificabile !== false) {
-                    o.stampa = function () { crea('pdf'); };
+                if (current.modificabile !== false && !unico) {
+                    o.stampa = function (modo) { return crea('pdf', modo); };
                     o.consegna = function () { crea('html'); };
                 }
             }
@@ -2882,10 +3177,16 @@
                         onSalva: function (fatta) {
                             if (_salvaAnalisi(fatta, docAn) && _doc && _doc.analisiId) _doc.scheda = fatta;
                         },
-                        onPdf: function (fatta) {
+                        onPdf: async function (fatta, modo) {
                             var st2 = _appState();
-                            var html2 = window.buildAnalisiFonteHtml(fatta, { mapName: (st2 && st2.rootNodeLabel) || '', includeBar: false });
-                            _rifaiPdfAnalisi(html2, (st2 && st2.rootNodeLabel) || '');
+                            var mappa = (st2 && st2.rootNodeLabel) || '', vp = st2?.activeVaultPath;
+                            var nome = window.MappAIPipelineCore.buildFileName('analisi_fonte', null, false, { mappa });
+                            var html = window.buildAnalisiFonteHtml(fatta, { mapName: mappa, includeBar: false });
+                            return _pdfDelMateriale(modo, nome, async function () {
+                                const pdf = await window.electronAPI.htmlToPdf({ html, options: { landscape: false } });
+                                if (!pdf?.ok || !pdf.base64) throw Error(t('de_pdf_ko', 'Impossibile creare il PDF.'));
+                                return pdf.base64;
+                            }, vp, () => _aperta && hostAn.isConnected && _appState()?.activeVaultPath === vp);
                         },
                         onRigenera: function (fatta) { _rigeneraMateriali(fatta, docAn); }
                     }).then(function (r) {
@@ -3306,18 +3607,54 @@
                 if (letturaCreation === request) letturaCreation = null;
             });
         }
-        function _apriDocV2(mid) {
-            _conSalvataggio(function () {
+        /* 0137 (A1): un percorso senza attività riprende dalla fonte («Da completare») */
+        function _apriFonteLettura() {
+            var L = _lettura();
+            if (!L || !L.openCurrent) return;
+            Promise.resolve().then(function () { return L.openCurrent(); })
+                .catch(function (e) { toast(e.message || t('ec_apri_ko', 'Non riesco ad aprire questo documento.'), 'error'); });
+        }
+        /* 0137 (A1): le righe «Verifiche consegnate» aprono i loro file, non la tela */
+        function _apriConsegnata(kind, versioneId) {
+            var L = _lettura();
+            if (!L || !L.openDelivered) return;
+            Promise.resolve().then(function () { return L.openDelivered(versioneId, kind); })
+                .catch(function (e) { toast(e.message || t('ec_apri_ko', 'Non riesco ad aprire questo documento.'), 'error'); rifai(); });
+        }
+        function _apriDocV2(mid, banco) {
+            function apri() {
+                if (mid.indexOf('lettura-ver:') === 0) { _apriConsegnata('pdf', mid.slice(12)); return; }
+                if (mid === 'lettura-fonte') { _apriFonteLettura(); return; }
                 if (mid.indexOf('lettura:') === 0) { _apriPercorso(mid); return; }
+                var chat = _appState();
+                if (banco && (chat?.extractionMode !== 'materiali-chat' ||
+                    chat.activeVaultPath !== banco.ref.vaultPath || _progettoAperto().projectId !== banco.ref.projectId)) return false;
+                if (chat?.extractionMode === 'materiali-chat' && mid.indexOf('disk:') === 0) {
+                    var summary = (chat.db.chatSummaries || []).find(s => 'disk:' + s.relPath === mid);
+                    if (summary) {
+                        var prior = _doc, path = chat.activeVaultPath;
+                        var opening = { id: mid, natura: 'disk', relPath: summary.relPath };
+                        _doc = opening;
+                        var current = () => _doc === opening && _aperta && _appState()?.activeVaultPath === path;
+                        return Promise.resolve(DEd().openSynthesisFromVault({ vaultPath: path, relPath: summary.relPath,
+                            title: summary.title, mapName: chat.rootNodeLabel, assertCurrent: current })).then(function (ok) {
+                            if (ok === false && current()) _doc = prior;
+                            if (!ok || !current()) return false;
+                            if (banco) return DEd().openChatBanco(banco.ref, banco.itemId);
+                            return true;
+                        }).catch(function (e) { if (current() && !_doc.editing) _doc = prior; toast(e.message, 'error'); return false; });
+                    }
+                }
                 if (mid.indexOf('set:') === 0) {
                     var m = _materiali().filter(function (x) { return x.id === mid; })[0];
-                    if (m && m.relPath) {
+                    if (m && m.relPath && !banco) {
                         _doc = { id: mid, natura: 'disk', relPath: m.relPath, setId: mid.slice(4) };
                         _voce = 'disk:' + m.relPath;
                     } else {
                         /* 0105: senza file, diritti nell'editor */
                         _doc = { id: mid, natura: 'set', setId: mid.slice(4) };
                         _apriEditorSet(mid.slice(4));
+                        if (banco) return DEd().openChatBanco(banco.ref, banco.itemId);
                         return;
                     }
                 } else if (mid.indexOf('src:') === 0) {
@@ -3345,7 +3682,7 @@
                 } else if (mid.indexOf('oq:') === 0) {
                     var mo = _materiali().filter(function (x) { return x.id === mid; })[0];
                     if (!mo) return;
-                    if (mo.relPath) {
+                    if (mo.relPath && !banco) {
                         /* il foglio è già stato prodotto: si guarda, e «Modifica»
                            apre la sorgente d'archivio */
                         _doc = { id: mid, natura: 'disk', relPath: mo.relPath, docId: mo.docId };
@@ -3356,6 +3693,7 @@
                         _doc = { id: mid, natura: 'crea', editing: false, docId: mo.docId, titolo: mo.titolo };
                         _voce = mid;
                         _apriEditorAperte(mo.docId);
+                        if (banco) return DEd().openChatBanco(banco.ref, banco.itemId);
                         return;
                     }
                 } else if (mid.indexOf('syn:') === 0) {
@@ -3405,7 +3743,14 @@
                     return;
                 } else return;
                 rifai();
-            });
+            }
+            // Il pulsante del Banco vive nell’elenco o arriva da CREA. Le modifiche
+            // in un altro editor devono essere ancora recuperabili se l'apertura fallisce.
+            if (banco) {
+                if (_sporco()) throw new Error(t('chb_new_edits', 'Le modifiche più recenti sono ancora da salvare.'));
+                return apri();
+            }
+            _conSalvataggio(apri);
         }
         /* Il cestino delle righe (regola §10.15: conferma a digitazione del
            nome esatto, la stessa funzione della landing). Solo i FILE si
@@ -3530,7 +3875,7 @@
                 var idSyn = d.dalVault ? ('synfile:' + d.dalVault) : ('syn:' + (d.synId || 'current'));
                 /* Apertura partita DALLA console: la voce è già quella, e
                    ridisegnare due volte lo stesso stato è lavoro sprecato. */
-                if (_voce === idSyn) return;
+                if (_voce === idSyn && _doc && _doc.editing) return;
                 /* ⚠️ Se la console stava già mostrando l'ANTEPRIMA di questo
                    stesso file (si è premuto «Modifica» su una riga `disk:`), il
                    suo `_doc` porta il `relPath` — cioè la strada del ritorno.
@@ -3611,7 +3956,7 @@
             rifaiEsterno = rifai;      /* il disco risponde dopo: serve ridisegnare */
             _caricaDisco();            /* i documenti già prodotti, dal vault */
             _ripristinaFonti();        /* 0114: le fonti di una mappa già in memoria */
-            if (options.letturaId) _apriDocV2(options.letturaId);
+            if (documentoIniziale) aperturaIniziale = _apriDocV2(documentoIniziale, options.bancoChat);
         };
         s.suAzione = function (ev, box, ridis) {
             ridisegna = ridis;
@@ -3652,13 +3997,48 @@
             /* v2: i gesti delle tabelle e della barra della fonte */
             if (id === 'esci-doc') { _conSalvataggio(_chiudiDocumento); return; }
             /* 0090: il nome di una riga in attesa e il suo chip riaprono la G2 dov'era —
-               la stessa strada di «Rivedi materiali» e di `runApprovedMaterials` */
-            if (id.indexOf('m:att:') === 0 || id.indexOf('chip:att:') === 0) {
+               la stessa strada di «Rivedi materiali» e di `runApprovedMaterials`; dal 0135
+               anche il chip della G2 accanto a «Crea nuovo» */
+            if (id.indexOf('m:att:') === 0 || id.indexOf('chip:att:') === 0 || id === 'chip:g2') {
                 if (window.MappAIPipeline && window.MappAIPipeline.completaValidazione) window.MappAIPipeline.completaValidazione();
                 return;
             }
+            /* 0135, lotto 2: il chip della G1 riapre il Banco della G1 dov'era */
+            if (id === 'chip:g1') {
+                if (window.MappAIPipeline && window.MappAIPipeline.completaRevisione) window.MappAIPipeline.completaRevisione();
+                return;
+            }
+            if (id.indexOf('banco-chat:') === 0) {
+                var midChat = id.slice('banco-chat:'.length), ownerChat = _progettoAperto();
+                var refChat = window.MappAIChatMaterialiVault.reviewRef(ownerChat.vaultPath, ownerChat.projectId, midChat);
+                if (refChat) Promise.resolve().then(() => _apriDocV2(midChat, { ref: refChat }))
+                    .catch(e => toast(e.message, 'error'));
+                return;
+            }
             if (id.indexOf('m:') === 0) { _apriDocV2(id.slice(2)); return; }
-            if (id.indexOf('modifica:lettura:') === 0) { _conSalvataggio(function () { _apriPercorso(id.slice(9), true); }); return; }
+            /* 0137 (A3): con l'editor unico «Modifica» della riga apre il pannello della scheda, come faceva «Crea e apri PDF» (A2) */
+            var unicoRiga = id.indexOf('modifica:lettura:') === 0 && !!(_lettura() && _lettura().editorUnico && _lettura().editorUnico());
+            if (id.indexOf('modifica:lettura:') === 0 && !unicoRiga) { _conSalvataggio(function () { _apriPercorso(id.slice(9), true); }); return; }
+            /* 0137 (A1): «Crea PDF» dalla riga della scheda, e i file delle verifiche consegnate */
+            if (id.indexOf('pdf:lettura:') === 0 || unicoRiga) {
+                var pdfId = id.slice(unicoRiga ? 9 : 4);
+                _conSalvataggio(function () {
+                    Promise.resolve().then(function () { return _lettura().createElaboraVersion({ format: 'pdf', materialId: pdfId }); })
+                        .then(function () { if (_aperta) rifai(); })
+                        .catch(function (e) { toast(e.message, 'error'); });
+                });
+                return;
+            }
+            if (id === 'continua:lettura-fonte') { _apriFonteLettura(); return; }
+            var consegnata = /^(apri-pdf|apri-guida|cartella|riprendi):lettura-ver:(.+)$/.exec(id);
+            if (consegnata) {
+                if (consegnata[1] === 'riprendi') {
+                    Promise.resolve().then(function () { return _lettura().resumeExport(consegnata[2]); })
+                        .then(function () { if (_aperta) rifai(); })
+                        .catch(function (e) { toast(e.message, 'error'); });
+                } else _apriConsegnata({ 'apri-pdf': 'pdf', 'apri-guida': 'guida', cartella: 'cartella' }[consegnata[1]], consegnata[2]);
+                return;
+            }
             if (id.indexOf('clona:lettura:') === 0 || id.indexOf('del:lettura:') === 0) {
                 var cloning = id.indexOf('clona:') === 0, mid = id.slice(cloning ? 6 : 4);
                 var row = _materialiLettura().find(function (m) { return m.id === mid; });
@@ -3672,7 +4052,7 @@
                 }
                 if (cloning) return MM().chiedi({ titolo: t('ec_clona_t', 'Fai una copia'), etichetta: t('ec_clona_n', 'Nome della copia — distingue anche il file nella cartella'),
                     valore: row.titolo + ' — ' + t('pl_copy', 'Copia'), conferma: t('ec_clona_ok', 'Crea la copia') }).then(function (name) { if (name != null && name !== false) return apply(name); });
-                if (window.MappAITeach && window.MappAITeach.confirmDeleteText) window.MappAITeach.confirmDeleteText(row.titolo, function () { return apply(); });
+                if (window.MappAITeach && window.MappAITeach.confirmDeleteText) window.MappAITeach.confirmDeleteText(row.nome || row.titolo, function () { return apply(); });
                 return;
             }
             if (id.indexOf('clona:') === 0) { _clonaV2(id.slice(6), rifai); return; }
@@ -3735,6 +4115,7 @@
         try { document.documentElement.dataset.manSezionePendente = 'elabora'; } catch (e) { }
         MM().open(s).then(function () {
             smontaLettura(); _apriLetturaEsterno = null;
+            _fermaLettura();
             /* uscendo si azzera l'editor: il documento aperto appartiene a
                questa sessione della console, non alla prossima */
             try { if (DEd().reset) DEd().reset(); } catch (e) { }
@@ -3753,6 +4134,7 @@
         });
         /* il primo disegno: la console si apre sul segnaposto (nessun documento
            scelto), quindi non c'è ancora niente da montare */
+        return aperturaIniziale;
     }
 
     window.MappAIElaboraConsole = {

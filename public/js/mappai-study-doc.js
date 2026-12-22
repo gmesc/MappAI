@@ -106,6 +106,7 @@
 <html lang="${lang}">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${o.titoloFile ? _esc(o.titoloFile) : title}</title>
 <style>
 ${_fontDoc(o.font)}
@@ -133,12 +134,13 @@ body.sd-odys .sd-body { background:#fffdf6; max-width:none; }
 body.sd-odys .sd-body p, body.sd-odys .sd-item { font-family:'OpenDyslexic',Verdana,'Trebuchet MS',sans-serif; font-size:15px; line-height:calc(2.05 * var(--sd-lhk, 1)); color:#33312e; }
 body.sd-odys .sd-sec-h { font-family:'OpenDyslexic',Verdana,sans-serif; }
 .sd-topbar { position:fixed; top:0; left:0; right:0; background:#fff; border-bottom:1px solid var(--mm-bordo, #cbd5e1); padding:10px 24px; display:flex; align-items:center; justify-content:space-between; z-index:100; font-size:12px; }
-.sd-brand { font-weight:bold; color:${accent}; white-space:nowrap; }
+.sd-brand { min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:bold; color:${accent}; white-space:nowrap; }
 .sd-btn { border:none; border-radius:8px; padding:6px 14px; cursor:pointer; font:bold 11px var(--doc-font, 'Space Mono', monospace); }
-.sd-btn-primary { background:${accent}; color:#fff; }
 .sd-btn-ghost { background:#fff; color:${accent}; border:1px solid var(--mm-bordo, #cbd5e1); }
 .sd-btn-ghost.on { background:#eef2ff; }
-.sd-btn-close { background:#f1f5f9; color:#475569; }
+.sd-btn-close { background:var(--mm-toolbar-fondo, #f1f4f8); color:#475569; }
+${window.MappAIDocBar?.stileComando?.('.sd-btn') || ''}
+.sd-btn-ghost.on { color:${accent}; }
 .sd-read-panel { position:fixed; top:54px; right:14px; background:#fff; border:1px solid var(--mm-bordo, #cbd5e1); border-radius:14px; padding:12px 16px; z-index:101; box-shadow:0 12px 34px rgba(15,23,42,.14); min-width:236px; }
 /* Nascosto di default: .sd-read-panel.no-print (2 classi) batte .no-print{display:block};
    .sd-read-panel.open, più sotto, riapre. */
@@ -156,10 +158,10 @@ body.sd-odys .sd-sec-h { font-family:'OpenDyslexic',Verdana,sans-serif; }
 <body>
 <div class="sd-topbar no-print">
 <span class="sd-brand">MappAI · ${title}</span>
-<div style="display:flex;gap:8px;flex:0 0 auto;">${readBtn}<button onclick="window.print()" type="button" class="sd-btn sd-btn-primary">${_esc(_t('sd_print', 'Stampa / PDF'))}</button><button onclick="window.close()" type="button" class="sd-btn sd-btn-close">${_esc(_t('sd_close', 'Chiudi'))}</button></div>
+<div style="display:flex;gap:8px;flex:0 0 auto;">${readBtn}<button onclick="window.print()" type="button" class="sd-btn" title="${_esc(_t('de_print', 'Stampa'))}" aria-label="${_esc(_t('de_print', 'Stampa'))}">${window.MappAIDocBar?.icona('printer') || ''}</button><button onclick="window.close()" type="button" class="sd-btn sd-btn-close">${_esc(_t('sd_close', 'Chiudi'))}</button></div>
 </div>
 ${readPanel}
-<div style="height:52px" class="no-print"></div>
+<div style="height:60px" class="no-print"></div>
 <div class="sd-header"><div class="sd-title">${title}</div><div class="sd-sub">${sub}</div></div>
 <div class="sd-body">${body}</div>
 <div class="sd-footer">${footer}</div>

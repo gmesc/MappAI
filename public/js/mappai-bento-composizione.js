@@ -73,7 +73,7 @@
        fondo = colore del testo al 14% sopra il fondo del riquadro, testo = quello
        del riquadro, e al passaggio verde con segno scuro (regola del 3/8). */
     var BOTTONI_BASE = { bg: '', testo: '', hoverBg: '', hoverTesto: '' };
-    var BOTTONI_DERIVA = { mix: 14, hoverBg: '#41e6aa', hoverTesto: '#404040' };
+    var BOTTONI_DERIVA = { mix: 14, hoverBg: '#6ee7b7', hoverTesto: '#404040' };
 
     /* Le misure della griglia, per dire se una colonna di voci è troppo stretta.
        Sono i numeri MISURATI sull'app (bento 1236px, 4 colonne, gap 14): il banco
@@ -180,12 +180,9 @@
         { id: 'mp-estimate', aiuto: 'Quante chiamate all\u0027AI costerà quello che hai spuntato, aggiornato mentre scegli.', et: 'Stima chiamate AI', tipo: 'esito', chiave: '—',
           seFuori: '⚠️ si sceglie senza vedere quanto costa: è la ragione per cui il modale è stato portato in pagina' },
 
-        /* Fuori dalla composizione dal 5/8, e non è una perdita: senza nessun
-           materiale spuntato è «Genera materiali» stesso a diventare blu e a
-           chiamarsi «Genera Mappa». Un bottone che si adatta al posto di due
-           affiancati di cui uno è sempre quello sbagliato. */
+        /* Nei layout personalizzati può restare anche il comando dedicato. */
         { id: 'mn-solo-mappa', aiuto: 'Genera la sola mappa, senza materiali.', et: 'Genera solo la mappa', tipo: 'azione', chiave: '—',
-          seFuori: 'nessuna perdita: senza materiali spuntati «Genera materiali» diventa blu e genera la sola mappa' },
+          seFuori: 'senza materiali spuntati il comando principale diventa «Genera Mappa»' },
 
         /* ═══ GLI STRUMENTI: ciò che la vista compatta nasconde ══════════════════
            La vista compatta lascia a schermo la strada breve (PDF → genere → tema →
@@ -270,7 +267,7 @@
         { id: 'mn-scheda-attesa', aiuto: 'Il posto del titolo letto dall\u0027AI, vuoto finché non si carica una foto. Compare solo con Output = Analisi iconografica.', et: 'Posto del titolo', tipo: 'strumento', forma: 'pannello', chiave: '—',
           sposta: '#mn-scheda-attesa', gruppo: 'Contenuto', grande: true,
           seFuori: 'con Output = Analisi iconografica la terza riga non annuncia dove comparirà il titolo' },
-        { id: 'mn-upload', aiuto: 'Carica PDF, testo, CSV o Markdown: il testo viene estratto sul computer prima di andare all\u0027AI.', et: 'Carica documenti', tipo: 'strumento', forma: 'bottone', chiave: '—',
+        { id: 'mn-upload', aiuto: 'Carica PDF, testo, CSV o Markdown: il testo viene estratto sul computer prima di andare all\u0027AI.', et: 'Carica fonti', tipo: 'strumento', forma: 'bottone', chiave: '—',
           sposta: '#btn-src-doc', gruppo: 'Fonti', grande: true,
           seFuori: '⚠️ il bottone da cui si carica un PDF torna nella riga storica sopra il bento: la prima fase resta a schermo ma non si compone' },
         { id: 'mn-elenco', aiuto: 'Che cosa hai caricato finora, con il peso di ogni file. Il pallino toglie la fonte.', et: 'Elenco delle fonti caricate', tipo: 'strumento', forma: 'elenco', chiave: '—',
@@ -366,9 +363,9 @@
 
         /* — aprire e analizzare — */
         { id: 'mn-apri-vault', aiuto: 'Copia in «MappAI - file» la cartella di un progetto, tuo o di un collega, e la apre. L\'originale resta dov\'è.', et: 'Importa vault', tipo: 'strumento', forma: 'bottone', chiave: '—', sposta: '#qa-apri-vault',
-          gruppo: 'Apri', seFuori: 'resta fra i TRE AVVII in fondo alla pagina, dov\u0027è sempre stato: non montarlo qui non lo toglie di mezzo' },
+          gruppo: 'Apri', seFuori: 'disponibile nel menu della seconda briciola di CREA' },
         { id: 'mn-apri-json', aiuto: 'Importa una mappa da un file JSON.', et: 'Apri JSON', tipo: 'strumento', forma: 'bottone', chiave: '—', sposta: '#qa-apri-json',
-          gruppo: 'Apri', seFuori: 'resta fra i tre avvii in fondo alla pagina: non montarlo qui non lo toglie di mezzo' },
+          gruppo: 'Apri', seFuori: 'disponibile nel menu della seconda briciola di CREA' },
         { id: 'mn-analisi', aiuto: 'La meta-analisi delle mappe generate: com\u0027è fatta la struttura, dove è povera.', et: 'Analisi (docente)', tipo: 'strumento', forma: 'bottone', chiave: '—', sposta: '#meta-analisi-docente',
           gruppo: 'Apri', seFuori: 'resta il suo bottone in fondo alla pagina (ma NON in vista compatta, dove il blocco dei nascondimenti lo spegne)' },
         { id: 'mn-selftest', aiuto: 'Strumento di chi sviluppa: prova le funzioni dell\u0027app.', et: 'Dev self-test', tipo: 'strumento', forma: 'bottone', chiave: '—', sposta: '#dst-btn',
@@ -479,12 +476,23 @@
        l'etichetta o fissare la larghezza di un campo; `stile` e `altezza`
        governano l'aspetto del riquadro. */
     var CHIARO = { bg: '#f1f4f8', testo: '#404040', bordoCol: '#f1f4f8' };
+    var BOTTONI_CHIARI = {
+        bg: CHIARO.bg, testo: CHIARO.testo,
+        hoverBg: BOTTONI_DERIVA.hoverBg, hoverTesto: BOTTONI_DERIVA.hoverTesto
+    };
     /* i sotto-box del box unico dei materiali (13/10, lotto 11): bianchi nel grigio, come i
        percorsi della Lettura (--mm-fondo) */
     var BIANCO = { bg: '#ffffff', testo: '#404040', bordoCol: '#ffffff' };
     /* i riquadri che raccolgono moduli consecutivi (`m.gruppo`): il titolo che il renderer
        scrive in testa. Sta nel dato, non nel renderer: si corregge senza toccare il codice. */
     var GRUPPI = { materiali: { titolo: 'Materiali da generare', chiave: 'mn_gruppo_materiali' } };
+    // Il formato singolo della chat vive nello stesso gruppo del lotto da mappa.
+    var FORMATI_CHAT = [
+        { valore: 'mc', et: voce('mp-qt-mc').et },
+        { valore: 'tf', et: 'Vero/Falso' },
+        { valore: 'flashcards', et: voce('mp-qt-fc').et },
+        { valore: 'open', et: voce('mp-qt-open').et }, { valore: 'summary', et: 'Sintesi' }
+    ];
 
     /* ── I box NASCONDIBILI: li dichiara il loro FONDO ────────────────────────
        Composizione di Giacomo (5/8): i moduli col fondo scuro del progetto
@@ -521,7 +529,7 @@
            ⚠️ L'id è `output-scelta`: `output` è già il box «Output automatici» del 20/8
            (le spunte dei materiali), e le migrazioni lo cercano per id. */
         { id: 'output-scelta', titolo: 'Output', icona: 'sliders-horizontal', span: 1,
-          stile: { bg: '#ffffff', testo: '#404040', bordoPx: 1, bordoCol: '#cbd5e1' }, voci: ['mn-output'] },
+          stile: { bg: '#7dd3fc', testo: '#404040', bordoPx: 1, bordoCol: '#cbd5e1' }, voci: ['mn-output'] },
         { id: 'upload', titolo: '', icona: '', span: 1, nuda: true, voci: ['mn-upload'] },
         { id: 'elenco', titolo: '', icona: '', span: 2, nuda: true, voci: ['mn-elenco'] },
         { id: 'genere', titolo: '', icona: '', span: 1, nuda: true, voci: ['mn-genere'] },
@@ -620,11 +628,11 @@
           voci: [{ id: 'mp-chi', et: 'Chi:', w: 150 }, { id: 'mp-disc', w: 150 }],
           /* i due campi partono dallo stesso bordo: 45px bastano a «Chi:» e «Cosa:» */
           layout: { etLarghezza: 45 } },
-        /* ⚠️ Sul verde il testo è NERO (#404040), non bianco: bianco su #41e6aa fa
-           1,6:1 — la scritta sparisce, e questa è l'azione principale della pagina.
+        /* ⚠️ Sul verde il testo è NERO (#404040), non bianco: bianco su #6ee7b7 fa
+           1,52:1 — la scritta sparisce, e questa è l'azione principale della pagina.
            È la terza volta che il JSON rimandato dall'officina riporta `#ffffff`. */
         { id: 'azioni', titolo: '', icona: 'package', span: 3, nuda: true,
-          stile: { bg: '#41e6aa', testo: '#404040' }, voci: ['mn-genera'] },
+          stile: { bg: '#6ee7b7', testo: '#404040' }, voci: ['mn-genera'] },
 
         /* ══ I BOX NASCONDIBILI — solo nella vista estesa (combo) ═══════════════
            Fondo scuro = nascondibile: lo dice `nascondibile()`, non un flag. Stanno
@@ -655,7 +663,7 @@
            «i box extra stanno DOPO il mega-bento» esiste per questo, e l'ha
            colto appena li ho resi nascondibili senza spostarli. */
         { id: 'modalita', titolo: 'Modalità', icona: 'book-open', span: 1, altezza: 260,
-          bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#41e6aa', hoverTesto: '#404040' },
+          bottoni: Object.assign({}, BOTTONI_CHIARI),
           layout: { colonneVoci: 'colonna' },
           /* ⚠️ Quattro voci su cinque hanno `titoloPosto: 'mai'`: il nome lo porta il
              pezzo montato («MindMap», «Generazione Multi-Pass», «Profondità di
@@ -684,7 +692,7 @@
            focus, lenti, disciplina) portano il proprio, o il segnaposto che vale
            da nome. */
         { id: 'focus', titolo: 'FOCUS', icona: 'settings', span: 3, altezza: 260,
-          bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#41e6aa', hoverTesto: '#404040' },
+          bottoni: Object.assign({}, BOTTONI_CHIARI),
           layout: { colonneVoci: 'colonna' },
           voci: [{ id: 'mn-focus', titoloPosto: 'mai' },
               { id: 'mn-lenti', et: 'Lenti', titoloPosto: 'mai' },
@@ -697,14 +705,14 @@
           voci: [{ id: 'mn-l1', titoloPosto: 'mai', et: 'Manuali' }] },
         { id: 'input', titolo: 'INPUT', icona: 'sparkles', span: 1, altezza: 200,
           stile: { testo: '#ffffff' },
-          bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#41e6aa', hoverTesto: '#404040' },
+          bottoni: Object.assign({}, BOTTONI_CHIARI),
           voci: [{ id: 'mn-src-url', et: 'URL' }, { id: 'mn-src-youtube', et: 'YouTube' },
               { id: 'mn-src-audio', et: 'Audio' }, 'mn-src-text'] },
         /* l'elenco delle fonti non-PDF: righe compatte, la stessa veste dell'elenco
            dei documenti. Una colonna, perché sono righe di un elenco e non voci
            affiancabili. */
         { id: 'input-box', titolo: '', icona: '', span: 3, altezza: 200,
-          bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#41e6aa', hoverTesto: '#404040' },
+          bottoni: Object.assign({}, BOTTONI_CHIARI),
           layout: { colonneVoci: 1 },
           voci: ['mn-input-box'] },
         /* Il TESTO LIBERO ha il suo box, largo tutta la riga: è l'unico posto della
@@ -1087,12 +1095,18 @@
     function withOutput(moduli) {
         var ha = function (m, id) { return vociDi(m).some(function (v) { return v.id === id; }); };
         var out = moduli;
-        if (!out.some(function (m) { return ha(m, 'mn-output'); })) {
+        var baseOutput = MODULI.find(function (m) { return m.id === 'output-scelta'; });
+        var oi = out.findIndex(function (m) { return ha(m, 'mn-output'); });
+        if (oi < 0) {
             out = out.slice();
             var i = out.findIndex(function (m) { return ha(m, 'mn-upload'); });
-            out.splice(i < 0 ? 0 : i, 0, Object.assign({}, MODULI.find(function (m) { return m.id === 'output-scelta'; }), { voci: ['mn-output'] }));
+            out.splice(i < 0 ? 0 : i, 0, Object.assign({}, baseOutput, { voci: ['mn-output'] }));
             var e = out.findIndex(function (m) { return ha(m, 'mn-elenco'); });
             if (e >= 0 && out[e].span === 3) out[e] = Object.assign({}, out[e], { span: 2 });
+        } else if (out[oi].id === baseOutput.id && /^(?:#fff|#ffffff)$/i.test((out[oi].stile || {}).bg)) {
+            // Aggiorna il precedente fondo di fabbrica conservando gli altri ritocchi dell'Officina.
+            out = out.slice();
+            out[oi] = Object.assign({}, out[oi], { stile: Object.assign({}, out[oi].stile, { bg: baseOutput.stile.bg }) });
         }
         /* 12/10 sera: la Lettura va subito dopo la riga del genere, col grigio dei box
            standard; un layout salvato che la tiene in fondo (o scura) si riallinea */
@@ -1169,7 +1183,7 @@
     }
 
     return {
-        SCALA: SCALA, VOCI: VOCI, MODULI: MODULI, GRUPPI: GRUPPI, COLONNE: COLONNE, ICONE: ICONE, STILE_BASE: STILE_BASE,
+        SCALA: SCALA, VOCI: VOCI, MODULI: MODULI, GRUPPI: GRUPPI, FORMATI_CHAT: FORMATI_CHAT, COLONNE: COLONNE, ICONE: ICONE, STILE_BASE: STILE_BASE,
         voce: voce, vociDi: vociDi, soloAzioni: soloAzioni, stileDi: stileDi, contrasto: contrasto,
         valida: valida, forma: forma, mastersDerivati: mastersDerivati, gate: gate, withMixedOutput: withMixedOutput, withMaterialControls: withMaterialControls, withOutput: withOutput, withGruppoMateriali: withGruppoMateriali,
         RIGHE: RIGHE, riga: riga, validaRighe: validaRighe, nascondibile: nascondibile,

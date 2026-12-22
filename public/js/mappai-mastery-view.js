@@ -77,7 +77,6 @@
     wrapRender();
     if (typeof window.renderGraph === 'function') window.renderGraph();
     showLegend();
-    updateBtn();
   };
   MV.disable = function () {
     MV.active = false;
@@ -87,7 +86,6 @@
       svg.selectAll('g.node-segments').style('display', null);  // ripristina anelli parentela KG nascosti in heatmap
     }
     if (typeof window.renderGraph === 'function') window.renderGraph(); // ripristina i colori
-    updateBtn();
   };
   MV.toggle = function () { MV.active ? MV.disable() : MV.enable(); };
 
@@ -96,18 +94,14 @@
     document.getElementById('mv-legend')?.remove();
     const box = document.createElement('div');
     box.id = 'mv-legend';
-    box.style.cssText = 'position:fixed;bottom:20px;left:20px;z-index:9996;background:#fff;border:1px solid var(--mm-bordo, #cbd5e1);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:10px 12px;font-family:system-ui,sans-serif;font-size:12px;color:var(--mm-testo, #404040)';
-    const row = (c, t) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span style="width:13px;height:13px;border-radius:50%;background:${c.fill};border:2px solid ${c.stroke};display:inline-block"></span>${t}</div>`;
-    box.innerHTML = '<div style="font-weight:700;color:var(--mm-testo, #404040);margin-bottom:5px">Padronanza</div>' +
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-labelledby', 'mv-legend-title');
+    const row = (c, t) => '<li><span aria-hidden="true" style="--mv-fill:' + c.fill + ';--mv-stroke:' + c.stroke + '"></span>' + t + '</li>';
+    box.innerHTML = '<h2 id="mv-legend-title">Padronanza</h2><ul>' +
       row(COLORS['fluente'], 'Fluente') + row(COLORS['acquisito'], 'Acquisito') +
       row(COLORS['in-corso'], 'In corso') + row(COLORS['nuovo'], 'Da studiare') +
-      '<div style="display:flex;align-items:center;gap:8px;margin:6px 0 0;padding-top:5px;border-top:1px solid var(--mm-bordo, #cbd5e1)"><span style="width:13px;height:13px;border-radius:50%;background:transparent;border:2px dashed #f5c542;display:inline-block"></span>Sintesi scritta ≥60%</div>';
+      '<li class="mv-sintesi"><span aria-hidden="true"></span>Sintesi scritta ≥60%</li></ul>';
     document.body.appendChild(box);
-  }
-
-  function updateBtn() {
-    const b = document.getElementById('mv-btn');
-    if (b) { b.style.background = MV.active ? 'linear-gradient(135deg,#16a34a,#22c55e)' : '#fff'; b.style.color = MV.active ? '#fff' : '#16a34a'; }
   }
 
   console.log('[MasteryView] overlay padronanza caricato');

@@ -1,8 +1,8 @@
 /* A short practice path assembled from approved exercises, with no generation. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(root, require('./mappai-grounding-core'), require('./mappai-review-core'));
-  else root.MappAILearningPath = factory(root, root.MappAIGroundingCore, root.MappAIReviewCore);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (root, G, RC) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(root, require('./mappai-grounding-core'), require('./mappai-review-core'), require('./mappai-doc-bar'));
+  else root.MappAILearningPath = factory(root, root.MappAIGroundingCore, root.MappAIReviewCore, root.MappAIDocBar);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (root, G, RC, DocBar) {
   'use strict';
   const clone = x => JSON.parse(JSON.stringify(x));
   const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -148,8 +148,9 @@
     const font = root.MappAIFont?.styleDocumento ? root.MappAIFont.styleDocumento() : '';
     return '<!DOCTYPE html><html lang="' + esc(lang) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<meta name="mappai-source-revision" content="' + esc(path.sourceRevision) + '"><title>' + tr('sp_title') + ' — ' + esc(path.objective) + '</title><style>' + font +
+      (DocBar?.stileComando?.('.toolbar button:not(#sp-download)') || '') +
       'body{font:12pt/1.6 var(--doc-font,Arial,sans-serif);color:#17233a;background:white;max-width:48rem;margin:auto;padding:1.5rem;overflow-wrap:anywhere}body.large{font-size:18pt}h1{font-size:1.6em}h2{font-size:1.15em}h3{font-size:1em}.toolbar{display:flex;gap:.6rem;flex-wrap:wrap}button,textarea,input{font:inherit}button,summary{cursor:pointer}button{padding:.45em .7em}textarea{display:block;width:100%;box-sizing:border-box;min-height:6em;margin:.5em 0 1em;padding:.5em;line-height:1.5}fieldset{border:1px solid #748298;padding:1em;margin:1em 0}.choice{display:flex;align-items:baseline;gap:.7em;padding:.4em 0}.choice input{flex:none}.activity{padding:1em 0;border-bottom:1px solid #748298}.hint{margin:1em 0;padding:.6em;border-left:3px solid #466480}blockquote{white-space:pre-wrap;margin:.5em 0}.hint-origin{font-size:.9em}summary:focus-visible,button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}.feedback{margin-top:2em}label{display:block}@page{size:A4;margin:18mm}@media print{body{max-width:none;padding:0}.toolbar{display:none}textarea{border:1px solid #748298}h2,h3{break-after:avoid}.feedback{break-before:page}}</style></head><body>' +
-      '<nav class="toolbar" aria-label="' + tr('sp_title') + '"><button type="button" id="sp-print">' + tr('sp_print') + '</button><button type="button" id="sp-large" aria-pressed="false" title="' + aa1 + '" aria-label="' + aa1 + '" data-aa1="' + aa1 + '" data-aa2="' + aa2 + '">Aa</button><button type="button" id="sp-download">' + tr('sp_download') + '</button></nav>' +
+      '<nav class="toolbar" aria-label="' + tr('sp_title') + '"><button type="button" id="sp-print" title="' + tr('sp_print') + '" aria-label="' + tr('sp_print') + '">' + (DocBar?.icona('printer') || '') + '</button><button type="button" id="sp-large" aria-pressed="false" title="' + aa1 + '" aria-label="' + aa1 + '" data-aa1="' + aa1 + '" data-aa2="' + aa2 + '">Aa</button><button type="button" id="sp-download">' + tr('sp_download') + '</button></nav>' +
       '<header><h1>' + tr('sp_title') + '</h1>' + (path.mapName ? '<p>' + esc(path.mapName) + '</p>' : '') + '<p><strong>' + tr('sp_objective') + ':</strong> ' + esc(path.objective) + '</p>' +
       '<p>' + tr(path.mode === 'supported' ? 'sp_steps' : 'sp_try') + '</p></header><main>' + activities +
       '<section class="feedback" aria-labelledby="sp-feedback"><h2 id="sp-feedback">' + tr('sp_feedback') + '</h2><details><summary>' + tr('sp_feedback_open') + '</summary>' + feedback + '</details></section></main>' +

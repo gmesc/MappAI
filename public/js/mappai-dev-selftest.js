@@ -118,7 +118,7 @@
         ${rowsHtml}
         <div style="margin-top:10px;font-size:11px;color:var(--mm-testo-3, #64748b)">Apri una mappa e premi <b>Ricontrolla</b>: <code>#map-svg</code>/<code>circle.node-circle</code> esistono solo a grafo renderizzato.</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
-          <button id="dst-recheck" style="background:#f1f5f9;color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600">Ricontrolla</button>
+          <button id="dst-recheck" style="background:var(--mm-neutro, #f1f4f8);color:var(--mm-testo, #404040);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600">Ricontrolla</button>
           <button id="dst-copy" style="background:#4f46e5;color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600">Copia report</button>
         </div>
         <textarea id="dst-report" readonly style="width:100%;height:120px;margin-top:10px;border:1px solid var(--mm-bordo, #cbd5e1);border-radius:8px;padding:8px;font-family:monospace;font-size:11px;color:var(--mm-testo, #404040)">${report}</textarea>

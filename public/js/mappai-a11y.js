@@ -14,6 +14,7 @@ window.toggleHyphenation = function (btn) {
 
     btn.classList.toggle('bg-indigo-100');
     isHyphenated = !isHyphenated;
+    btn.setAttribute('aria-pressed', String(isHyphenated));
 
     if (isHyphenated) {
         body.classList.add('hyphens-auto-force');

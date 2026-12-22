@@ -67,7 +67,9 @@ function banco(opzioni = {}) {
     const apri = (lista, x) => { lista.push(x); aperto = true; return true; };
     const g = { console: { log() {}, warn() {} }, document: dom.document, appState: state, TextDecoder, Uint8Array,
         setTimeout, clearTimeout, atob: s => Buffer.from(s, 'base64').toString('binary'),
-        localStorage: { getItem() { return null; }, removeItem() {}, setItem() {} }, sessionStorage: { getItem() { return null; }, setItem() {} },
+        /* 0135: la Catena dei perché dalla mappa c'è solo con `mappai_catena_perche` a «1» — qui la si prova */
+        localStorage: { getItem(k) { return k === 'mappai_catena_perche' ? '1' : null; }, removeItem() {}, setItem() {} }, sessionStorage: { getItem() { return null; }, setItem() {} },
+        MappAIMaterialiAttesaCore: require('../public/js/mappai-materiali-attesa-core.js'),   /* 0135: la regola della catena */
         showToast: m => calls.notices.push(m),
         MappAIDocEditor: { reset() { aperto = false; }, render() { calls.render++; }, assicuraStili() {}, hasUnsaved: () => false,
             haDocumento: () => (opzioni.rinuncia ? false : aperto),

@@ -28,8 +28,8 @@ test('il modulo del telefono esiste e produce le facce e la variabile dal catalo
     assert.equal(typeof LF.css, 'function');
     assert.equal(typeof LF.applica, 'function');
     assert.equal(typeof LF.daSessione, 'function');
-    // ogni carattere del catalogo diverso dal predefinito: stesse facce del catalogo + la variabile
-    const altri = FC.FONTS.filter((f) => f.id !== FC.DEFAULT);
+    // Space Mono è già dichiarato nelle pagine. Gli altri usano le facce del catalogo.
+    const altri = FC.FONTS.filter((f) => f.id !== 'space-mono');
     assert.ok(altri.length >= 3, 'il catalogo ha almeno tre caratteri oltre Space Mono');
     for (const f of altri) {
         const css = LF.css(f.id);
@@ -43,7 +43,7 @@ test('il modulo del telefono esiste e produce le facce e la variabile dal catalo
 
 test('Space Mono, un id ignoto o niente: la pagina resta com\'è', () => {
     const LF = require(path.join(ROOT, MOD));
-    for (const id of [FC.DEFAULT, 'comic-sans', '', null, undefined, '<script>']) {
+    for (const id of ['space-mono', 'comic-sans', '', null, undefined, '<script>']) {
         assert.equal(LF.css(id), '', 'css(' + String(id) + ') deve essere vuoto');
     }
     assert.equal(LF.daSessione(null), false);

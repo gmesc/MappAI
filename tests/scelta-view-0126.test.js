@@ -44,6 +44,7 @@ function dom() {
       querySelector(s) { return wrap($(n).find(s).get(0)); },
       querySelectorAll(s) { return $(n).find(s).toArray().map(wrap); },
       addEventListener() { },
+      removeEventListener() { },
       classList: {
         add(...c) { c.forEach(x => $(n).addClass(x)); },
         remove(...c) { c.forEach(x => $(n).removeClass(x)); },
@@ -87,6 +88,8 @@ function carica(sorgenteView) {
   const ctx = { console, document: d.document, setTimeout: () => 0, clearTimeout: () => { }, addEventListener() { }, removeEventListener() { } };
   ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext(leggi('public/js/mappai-doc-bar.js'), ctx);
+  vm.runInContext(leggi('public/js/mappai-nome-pdf.js'), ctx);
   vm.runInContext(leggi('public/js/mappai-scelta-core.js'), ctx);
   vm.runInContext(leggi('public/js/mappai-quiz-mc-view.js'), ctx);
   vm.runInContext(sorgenteView || leggi('public/js/mappai-scelta-view.js'), ctx);
@@ -147,6 +150,8 @@ function scenari(sorgenteView) {
   (function () {
     const { SV, host } = fresco(); const html = [];
     SV.mostraEsito(host, { cfg: { semplice: true }, profilo: { righe: [], conteggio: { scritte: 2, totale: 3 } }, onSalva() { } });
+    const salvaPdf = bottone(host, 'PDF');
+    assert.ok(salvaPdf && salvaPdf.getAttribute('aria-haspopup') === 'menu' && salvaPdf.querySelector('svg[aria-hidden="true"]'), 'il PDF della scheda deve avere il chevron e aprire un menu');
     html.push(host.innerHTML);
     SV.mostraEsito(host, { cfg: {}, profilo: { righe: [{ angle: 'causa', scelte: 1, totale: 2 }], conteggio: { scritte: 1, totale: 3 }, maiPresi: ['confronto'] } });
     html.push(host.innerHTML);
@@ -178,7 +183,7 @@ const IMPRONTA = {
   liveAperte: '3a5c0d24af2ee3fd',
   liveQuiz: '99bbe85f0a42d81c',
   livePieno: 'fbd7ef7c61579c49',
-  liveEsito: '05ac62f5583e9437',
+  liveEsito: '766ae3ae0054e885', // 5/12, menu «PDF» nella chiusura semplice
   studioAttivo: '4b8fbad46603ed36',
   ipadMeta: 'f697e367e49c99ea'
 };

@@ -124,9 +124,19 @@
         if (testo != null) e.textContent = testo;
         return e;
     }
+    var trattiIconeChat = {
+        'chat-scelta-multipla': '<path d="M10 5h11M10 12h11M10 19h11"/><circle cx="4" cy="5" r="2"/><circle cx="4" cy="12" r="2" fill="currentColor"/><circle cx="4" cy="19" r="2"/>',
+        'chat-vero-falso': '<path d="m1.5 12 3 3 6-7m3.5 0 7 8m0-8-7 8"/>'
+    };
     function icona(nome, cls) {
         if (!nome) return '';
-        return '<i data-lucide="' + esc(nome) + '"' + (cls ? ' class="' + cls + '"' : '') + '></i>';
+        if (nome === 'cartoncino') return '<svg viewBox="0 0 24 24" aria-hidden="true"' +
+            (cls ? ' class="' + esc(cls) + '"' : '') + '><use href="quiz-cartoncini/cartoncino.svg#cartoncino"></use></svg>';
+        if (Object.prototype.hasOwnProperty.call(trattiIconeChat, nome)) {
+            return '<svg class="lucide lucide-' + esc(nome) + (cls ? ' ' + esc(cls) : '') + '" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+                trattiIconeChat[nome] + '</svg>';
+        }
+        return '<i data-lucide="' + esc(nome) + '"' + (cls ? ' class="' + esc(cls) + '"' : '') + '></i>';
     }
     function disegnaIcone() {
         /* Solo Lucide SVG: lo «stile Android» (emoji al posto degli SVG) è
@@ -331,10 +341,12 @@
 
     function bottoneHtml(b) {
         /* di sola icona: l'etichetta non sparisce, diventa il nome accessibile */
-        if (b.soloIcona) {
+        if (b.soloIcona && !b.menuPdf) {
             return '<button type="button" class="mm-btn mm-btn--' + b.ruolo + ' mm-btn--icona"' +
+                (b.ruolo === 'primario' && !b.spento ? ' data-primario="1"' : '') +
+                (b.spento ? ' disabled aria-disabled="true"' : '') +
                 ' data-azione="' + esc(b.id) + '" aria-label="' + esc(b.etichetta) + '"' +
-                ' title="' + esc(b.etichetta) + '">' + icona(b.icona) + '</button>';
+                ' title="' + esc(b.fumetto || b.etichetta) + '">' + icona(b.icona) + '</button>';
         }
         /* `spento` e `fumetto` (0096) sono facoltativi: un bottone che non li
            dichiara esce identico a prima, carattere per carattere. Uno spento non
@@ -342,8 +354,9 @@
         return '<button type="button" class="mm-btn mm-btn--' + b.ruolo + '" data-azione="' + esc(b.id) + '"' +
             (b.ruolo === 'primario' && !b.spento ? ' data-primario="1"' : '') +
             (b.spento ? ' disabled aria-disabled="true"' : '') +
-            (b.fumetto ? ' title="' + esc(b.fumetto) + '"' : '') + '>' +
-            icona(b.icona) + '<span>' + esc(b.etichetta) + '</span></button>';
+            (b.fumetto ? ' title="' + esc(b.fumetto) + '"' : '') +
+            (b.menuPdf ? ' data-menu-pdf aria-haspopup="menu" aria-expanded="false"' : '') + '>' +
+            (b.menuPdf ? window.MappAINomePdf.contenuto() : icona(b.icona) + '<span>' + esc(b.etichetta) + '</span>') + '</button>';
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
@@ -488,7 +501,7 @@
                             var lettere = parseFloat(stile.letterSpacing) || 0;
                             var w = ctx.measureText(s).width + Math.max(0, s.length - 1) * lettere;
                             var extra = parseFloat(cella.paddingLeft) + parseFloat(cella.paddingRight);
-                            if (c.tagName === 'TH' || c.querySelector('.mm-bollino')) extra += 24;
+                            if (c.tagName === 'TH' || c.querySelector('.mm-bollino, .mm-cella-icona')) extra += 24;
                             max = Math.max(max, Math.ceil(w * 1.1 + extra));
                         });
                         return Math.max(70, max);
@@ -532,7 +545,7 @@
             [].forEach.call(tab.querySelectorAll('th[aria-sort]'), function (x) { x.setAttribute('aria-sort', 'none'); });
             th.setAttribute('aria-sort', verso === 1 ? 'ascending' : 'descending');
             ordinaTabella(tab, i, verso);
-            if (indipendenti) stato.ordine = { colonna: i, verso: verso };
+            if (spec.statoColonne) stato.ordine = { colonna: i, verso: verso };
         });
 
         /* ridimensionamento: si tira il confine fra due colonne */
@@ -595,6 +608,14 @@
         box.addEventListener('scroll', tipVia, true);
     }
 
+    function destinatarioNav(classe) {
+        if (classe !== 'mm-nav__v--personale' && classe !== 'mm-nav__v--classe') return '';
+        var personale = classe === 'mm-nav__v--personale';
+        var testo = esc(personale ? tt('mm_nav_personale', 'Progetto personale') : tt('mm_nav_classe', 'Progetto di classe'));
+        return '<span class="mm-nav__dest" role="img" aria-label="' + testo + '" title="' + testo + '">' +
+            icona(personale ? 'user-round' : 'graduation-cap') + '</span>';
+    }
+
     /* La colonna: intestazioni di gruppo e voci. Un gruppo può portare il suo
        CONTATORE (sulla riga del titolo, non su ogni voce) ed essere
        RICHIUDIBILE — e allora le sue voci vivono in un contenitore proprio, che
@@ -635,6 +656,7 @@
                    disegnava. È in coda alla riga, prima del contatore — dice uno
                    STATO della voce («NUOVO»), non quante cose contiene. */
                 (v.badge ? '<span class="mm-nav__b">' + esc(v.badge) + '</span>' : '') +
+                destinatarioNav(v.classe) +
                 (v.contatore !== null ? '<span class="mm-nav__n">' + esc(v.contatore) + '</span>' : '') +
                 '</button>';
         });
@@ -655,6 +677,7 @@
        intestazioni si scollegano appena il contenuto varia (regola §10.15). */
     function tabellaHtml(t) {
         if (!t || !t.colonne.length) return '';
+        var etichetteCompatte = ['tb-classi', 'tb-allievi', 'live-rep', 'consegne'].includes(t.id);
         var cols = '<colgroup>' + t.colonne.map(function (c) {
             return '<col' + (c.larghezza ? ' style="width:' + esc(c.larghezza) + '"' : '') + '>';
         }).join('') + '</colgroup>';
@@ -693,14 +716,15 @@
                         dentro = (cel.bollino
                             ? '<span class="mm-bollino mm-bollino--' + esc(cel.bollino) + '"' +
                             (cel.titolo ? ' title="' + esc(cel.titolo) + '" aria-label="' + esc(cel.titolo) + '"' : '') +
-                            '></span>' : '') + esc(cel.testo);
+                            '></span>' : '') + icona(cel.icona, 'mm-cella-icona') + esc(cel.testo);
                     } else {
                         dentro = esc(cel);
                     }
                     var ordine = cel && typeof cel === 'object' && Object.prototype.hasOwnProperty.call(cel, 'ordine')
                         ? ' data-ordine="' + (cel.ordine === null ? '' : esc(cel.ordine)) + '"' : '';
                     var titolo = t.colonneIndipendenti ? ' title="' + esc(cel && typeof cel === 'object' ? cel.testo || '' : cel) + '"' : '';
-                    return '<td' + all(t.colonne[i] || {}) + ordine + titolo + '>' + dentro + '</td>';
+                    var etichetta = etichetteCompatte ? ' data-etichetta="' + esc(t.colonne[i]?.etichetta || '') + '"' : '';
+                    return '<td' + all(t.colonne[i] || {}) + ordine + titolo + etichetta + '>' + dentro + '</td>';
                 }).join('') + '</tr>';
             }).join('') + '</tbody>'
             : '<tbody><tr><td colspan="' + t.colonne.length + '" class="mm-tab__vuota">' +
@@ -781,6 +805,13 @@
             return x.colonna !== 'filtri' && x.colonna !== 'lato' && x.colonna !== 'barra' && x.colonna !== 'materiali';
         });
         var areaMod = s.area === 'due' ? ' mm-console__sez--2' : s.area === 'tre' ? ' mm-console__sez--3' : '';
+        // Il bento raccoglie già le tabelle in mn-materiali. Nelle altre
+        // viste del progetto la scheda esclude la testata e i comandi.
+        var bento = s.bento && s.bento.length;
+        var tabelle = bento ? '' : tabelleHtml(s.tabelle, testaTab);
+        if (tabelle && s.nav.some(function (v) { return v.tipo === 'gruppo' && v.id === 'g:prog'; })) {
+            tabelle = '<div class="mm-tabelle-progetto">' + tabelle + '</div>';
+        }
         /* La maniglia vive sul CONFINE fra colonna e area, e si sposta con lui:
            aperta sta sul bordo della colonna, chiusa sul bordo dell'area. Così
            il comando è sempre dove l'occhio cerca il pannello, e resta
@@ -811,12 +842,12 @@
             }).join('') + '</div>' : '') +
             /* Col bento l'area È i moduli (comandi + materiali): il box `materiali`
                consuma le `tabelle`, quindi non si rendono anche impilate qui. */
-            (s.bento && s.bento.length
+            (bento
                 ? bentoAreaHtml(s.bento, s.tabelle, testaTab)
                 : (main.length ? '<div class="mm-console__sez' + areaMod + '">' + main.map(sezioneHtml).join('') + '</div>' : '') +
                 tabellaHtml(s.tabella) +
                 (s.tabelle.length ? '' : testaTab) +
-                tabelleHtml(s.tabelle, testaTab) +
+                tabelle +
                 (s.tela ? '<div class="mm-tela' + (s.tela.forma === 'colonna' ? ' mm-tela--colonna' : '') + '" data-tela="' + esc(s.tela.id) + '"' +
                     (s.tela.altezza ? ' style="flex:0 0 ' + esc(s.tela.altezza) + '"' : '') + '>' +
                     (s.tela.segnaposto ? '<span class="mm-tela__vuota">' + esc(s.tela.segnaposto) + '</span>' : '') +
@@ -1030,7 +1061,11 @@
 
             function tasti(e) {
                 if (velo !== pila[pila.length - 1]) return;      /* agisce solo il modale in cima */
+                if (e.target?.closest?.('.mm-pdf-menu') ||
+                    (e.key === 'Enter' && e.target?.closest?.('[data-menu-pdf]'))) return;
                 if (e.key === 'Escape' && s.esc) {
+                    /* Prima si chiude la tendina nativa, poi l'anteprima. */
+                    if (box.querySelector('.ec-gruppo:popover-open')) return;
                     e.preventDefault(); e.stopPropagation();
                     /* ESC A STRATI: dentro una console si esce prima dal
                        documento aperto, poi dalla console. Chi ha aperto il
@@ -1150,6 +1185,14 @@
                         });
                     });
                     var az = tutte.filter(function (a) { return a.id === id; })[0];
+                    if (b.hasAttribute?.('data-menu-pdf')) {
+                        return window.MappAINomePdf.apri(b, function (modo) {
+                            var evento = risultatoDi(id, az);
+                            evento.destinazionePdf = modo;
+                            if (az && az.chiude) return chiudi(evento);
+                            return manda(evento, b);
+                        });
+                    }
                     /* Conclude solo un'azione DICHIARATA. Tutto il resto — il «+»
                        di un elenco, la × di una voce, una metà del chip di
                        contesto, una cella di scelte — è un comando interno del
@@ -1248,7 +1291,8 @@
             sezioni: o.testo ? [{ testo: o.testo }] : [],
             azioni: [
                 { id: 'no', etichetta: o.annulla || tt('mm_annulla', 'Annulla') },
-                { id: 'si', etichetta: o.conferma || tt('mm_conferma', 'Conferma'), ruolo: o.distruttivo ? 'distruttivo' : 'primario' }
+                { id: 'si', etichetta: o.conferma || tt('mm_conferma', 'Conferma'), icona: o.iconaConferma, soloIcona: o.soloIcona,
+                    ruolo: o.distruttivo ? 'distruttivo' : 'primario' }
             ]
         }).then(function (r) { return !!(r && r.azione === 'si'); });
     }
@@ -1317,6 +1361,7 @@
         open: open, render: render, conferma: conferma, avviso: avviso, chiedi: chiedi,
         chiediSalvataggio: chiediSalvataggio,
         chipContesto: chipContesto,
+        icona: icona,
         /* Per le finestre non ancora migrate che devono comparire sopra: chiedono
            il prossimo piano invece di inventarsi un numero. `alza` è la forma
            pronta all'uso (selettore + ritenta finché la finestra non c'è). */

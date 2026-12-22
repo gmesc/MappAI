@@ -183,7 +183,7 @@ test('la finestra di «Invia file» si chiama come la card', () => {
    quelle visibili nella sidebar» — le stesse chiavi della tab Attività live; l'ordine dello 0116 resta */
 test('il menu «MappAI Live» ha le stesse card della sidebar (titoli, sottotitoli, icona del QR)', () => {
     const s = leggi('public/js/mappai-live-teacher.js');
-    const i = s.indexOf('function openHubMenu()');
+    const i = s.indexOf('function openHubMenu(');   // 0139: riceve `opts` (senzaFile)
     const corpo = s.slice(i, s.indexOf('\n  }\n', i));
     [
         "card('radio', t('lim_card_live', 'Esercizi'), t('lim_card_live_d', 'QuizMC, Domande aperte o Domande al volo.'),",

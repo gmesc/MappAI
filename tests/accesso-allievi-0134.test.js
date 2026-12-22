@@ -143,7 +143,7 @@ const PAGINE = ['public/collab/student.html', 'public/live/student.html', 'publi
 test('ogni pagina carica il modulo e non ha più il suo accesso', () => {
   PAGINE.forEach(p => {
     const h = fs.readFileSync(path.join(ROOT, p), 'utf8');
-    assert.ok(h.includes('<script src="' + URL_MODULO + '?v=0134"></script>'), p + ': carica il modulo');
+    assert.ok(h.includes('<script src="' + URL_MODULO + '?v=0134-anno4"></script>'), p + ': carica il modulo');
     assert.ok(h.includes('var A = window.MappAIAccesso;') && /A\.monta\(\$\('(join|login)'\), /.test(h) && /\{ progetto: /.test(h), p + ': monta l\'accesso');
     ['La tua classe', 'id="emoji-grid"', 'egrid-btn', 'emoji-cell', 'emoji-btn', 'combo-row', 'combo-preview',
       'Scegli un\'emoji per ogni fila', 'id="in-num"', 'id="num-input"', 'id="in-nick"', 'id="login-title"',
@@ -164,6 +164,36 @@ function apiFactory(port) {
   }));
 }
 const ROSTER = [{ emojiKey: 'volpe', emoji: '🦊', num: '00', name: '' }];
+
+test('annualità individuale con QR, ingresso manuale e controllo sui tre server', async t => {
+  const codice = '0427';
+  const lc = require('../public/js/mappai-live-core.js');
+  const url = lc.urlQrAnno('http://localhost:8080', codice, 'sessione-prova');
+  assert.equal(new URL(url).searchParams.get('sessione'), 'sessione-prova');
+  assert.equal(new URL(url).hash, '#anno=' + codice);
+  assert.equal(lc.etichettaAnno(codice), '0427');
+  const form = { modo: 'singolo', richiedeCodiceAnno: true };
+  assert.match(modulo().html(form), /class="ma-campo ma-anno"/);
+  assert.doesNotMatch(modulo().html({ ...form, codiceQr: codice }), /class="ma-campo ma-anno"/);
+  for (const crea of [createLiveServer, createCollabServer, createTutorServer]) {
+    const srv = crea({ repoRoot: ROOT, dir: tmpDir('anno-live-'), session: { name: 'Prova', loginMode: 'individual' },
+      annualita: { annualitaId: 'ann1', codiceAnno: codice, roster: ROSTER }, questions: DOMANDE, secrets: {},
+      callModel: () => assert.fail('Il login non deve chiamare un modello') });
+    const port = await srv.listen(0, '127.0.0.1');
+    t.after(() => srv.stop());
+    const base = 'http://127.0.0.1:' + port, token = srv.state().session.token;
+    const ingresso = await fetch(lc.urlQrAnno(base, codice, token), { redirect: 'manual' });
+    assert.equal(ingresso.status, 302);
+    assert.equal((await fetch(lc.urlQrAnno(base, codice, 'sessione-precedente'))).status, 410);
+    const info = await (await fetch(base + '/api/session?s=' + token)).json();
+    assert.equal(info.richiedeCodiceAnno, true);
+    for (const [valore, esito] of [['1234', 401], [codice, 200]]) {
+      const risposta = await fetch(base + '/api/join', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token, deviceId: 'telefono', emojiKey: 'volpe', num: '00', codiceAnno: valore }) });
+      assert.equal(risposta.status, esito, crea.name);
+    }
+  }
+});
 const DOMANDE = [{ type: 'mc', question: 'Che cos\'è la clorofilla?', options: ['Un pigmento', 'Un sale'], answer: 0 }];
 
 async function conServer(crea, fn) {

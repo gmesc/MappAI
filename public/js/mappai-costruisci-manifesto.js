@@ -87,9 +87,13 @@
        resto. Ora una riga per fonte, qualunque sia il genere; il CAMPO dove si
        incolla resta nel box «Fonti caricate», che è un'altra cosa: lì si scrive,
        qui si vede l'inventario.
-       Si legge dal DOM e non da appState: `appState` è una const lessicale (non sta
-       su window) e le righe portano comunque il dato vero. */
+       La riga determina se la fonte è ancora scelta. Per le scelte multiple
+       handleFileUpload assegna un File e un id a ciascuna riga: solo la prima
+       ha il FileList del Finder, le successive hanno il file in appState.
+       La riga conserva quel riferimento quando ELABORA cambia progetto. */
+    var fonteDellaRiga = new WeakMap();
     function fontiCaricate() {
+        var stato = _stato(), perId = new Map(((stato && stato.sources) || []).map(f => [f.id, f]));
         var out = [];
         /* ⚠️ Si cercano nel DOCUMENTO, non dentro `#sources-container`: la riga del
            testo libero viene spostata nel suo box, e cercandola solo nel contenitore
@@ -97,6 +101,8 @@
         var righe = document.querySelectorAll('.source-entry');
         for (var i = 0; i < righe.length; i++) {
             var riga = righe[i];
+            var fonte = perId.get(riga.id) || fonteDellaRiga.get(riga);
+            if (fonte) fonteDellaRiga.set(riga, fonte);
             /* il genere lo dichiara il titolo della riga («File PDF», «Link Web»,
                «Video YouTube», «Testo Libero», «Documenti…»): è il testo che
                `addSource` scrive, quindi non c'è una seconda lista da tenere
@@ -104,23 +110,27 @@
             var tit = riga.querySelector('.font-bold');
             var genere = tit ? tit.textContent.trim().split('(')[0].trim() : '';
             var inp = riga.querySelector('input[type="file"]');
-            if (inp && inp.files && inp.files.length) {
-                for (var j = 0; j < inp.files.length; j++) {
-                    out.push({ id: riga.id, nome: inp.files[j].name, dett: peso(inp.files[j].size) });
+            if (inp) {
+                var file = (inp.files && inp.files[0]) || (fonte && fonte.file);
+                if (file) {
+                    out.push({ id: riga.id, nome: file.name, dett: peso(file.size), file: file,
+                        testoCaricato: fonte && fonte.file === file ? fonte.content : null });
                 }
                 continue;
             }
             var url = riga.querySelector('input[type="url"]');
             if (url && url.value.trim()) {
-                out.push({ id: riga.id, nome: url.value.trim().replace(/^https?:\/\/(www\.)?/, ''), dett: genere });
+                var link = url.value.trim();
+                out.push({ id: riga.id, nome: link.replace(/^https?:\/\/(www\.)?/, ''), dett: genere,
+                    url: link, web: fonte ? fonte.type === 'url' : !!riga.querySelector('[data-lucide="link"]') });
                 continue;
             }
             var ta = riga.querySelector('textarea');
             if (ta && ta.value.trim()) {
-                var parole = ta.value.trim().split(/\s+/).length;
+                var testo = ta.value.trim(), parole = testo.split(/\s+/).length;
                 out.push({
-                    id: riga.id,
-                    nome: ta.value.trim().replace(/\s+/g, ' ').slice(0, 60),
+                    id: riga.id, text: testo,
+                    nome: testo.replace(/\s+/g, ' ').slice(0, 60),
                     dett: parole + (parole === 1 ? ' parola' : ' parole')
                 });
             }
@@ -140,6 +150,72 @@
     function _stato() {
         try { return (typeof appState !== 'undefined') ? appState : window.appState; }
         catch (e) { return window.appState; }
+    }
+    function chatAttiva() {
+        var output = window.MappAICreaOutput;
+        return !!(output && output.scelta() === 'materiali-chat');
+    }
+    /* Il piano resta montato cambiando output. Etichetta, disponibilità e clic
+       lo consultano solo quando il docente sta lavorando su Metacomprensione. */
+    function letturaAttiva() {
+        var output = window.MappAICreaOutput;
+        return !output || output.scelta() === 'metacomprensione' ? window.MappAIPercorsoLettura : null;
+    }
+    function contestoChatMateriali() {
+        var chi = document.getElementById('mp-chi'), materia = document.getElementById('mp-disc');
+        var selezione = (chi && chi.value) || '';
+        var classe = selezione.indexOf('c:') === 0 ? classeDiChi(selezione) : null;
+        var formato = document.getElementById('mn-chat-formato');
+        return { classId: classe ? classe.id : '', className: classe ? classe.name : '',
+            discipline: (materia && materia.value) || '', type: (formato && formato.value) || '',
+            language: window.getMapLanguage ? window.getMapLanguage() : 'it', sources: [] };
+    }
+
+    var testiFileChat = new WeakMap();
+    async function leggiFileChat(file) {
+        if (testiFileChat.has(file)) return testiFileChat.get(file);
+        var text, api = window.electronAPI;
+        if (/\.pdf$/i.test(file.name) && window.extractTextFromPDF) text = await window.extractTextFromPDF(file);
+        else if (/\.docx$/i.test(file.name) && api && api.parseDocx) {
+            var path = api.getPathForFile ? api.getPathForFile(file) : file.path;
+            if (path) text = await api.parseDocx(path);
+        }
+        if (typeof text !== 'string' || !text.trim()) throw new Error('Documento senza testo');
+        text = text.trim();
+        testiFileChat.set(file, text);
+        return text;
+    }
+    async function leggiFonteChat(file) {
+        if (!file || !/\.(pdf|docx)$/i.test(file.name)) throw new Error(t('chm_files_only', 'Puoi allegare solo file PDF o DOCX.'));
+        let text;
+        try { text = await leggiFileChat(file); }
+        catch (_) {
+            throw new Error(t('chm_source_unreadable', 'Non riesco a leggere il testo di «{name}». Rimuovi il file o sostituiscilo con una copia leggibile.').replace('{name}', () => file.name));
+        }
+        const source = { title: file.name, text };
+        if (!window.crypto?.subtle) return source;
+        // Nel vault basta poter riconoscere lo stesso file selezionato di nuovo.
+        // Il percorso resta sul computer e la chiave non entra nel prompt.
+        try {
+            const path = window.electronAPI?.getPathForFile?.(file);
+            if (path) {
+                const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(path));
+                source.sourceKey = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+            }
+        } catch (_) { /* Un File virtuale conserva la sua copia immutabile del testo. */ }
+        return source;
+    }
+    async function preparaContestoChatMateriali(files = []) {
+        if (!chatAttiva()) throw new Error('Scegli Materiali da chat in CREA.');
+        var ctx = contestoChatMateriali();
+        if (!ctx.classId || !ctx.discipline) throw new Error('Scegli classe e materia in CREA.');
+        if (!ctx.type) throw new Error('Scegli il formato del materiale.');
+        var allegati = Array.from(files);
+        if (allegati.some(file => !/\.(pdf|docx)$/i.test(file && file.name))) {
+            throw new Error(t('chm_files_only', 'Puoi allegare solo file PDF o DOCX.'));
+        }
+        for (var file of allegati) ctx.sources.push(await leggiFonteChat(file));
+        return ctx;
     }
     function soloFontiDiCrea() {
         var FO = window.MappAIFontiCore, s = _stato();
@@ -254,10 +330,9 @@
     }
 
     /* ── Il Finder si apre al PRIMO clic ─────────────────────────────────────
-       Prima ci volevano due clic e una riga in mezzo: «Documenti» apriva un
-       riquadro con dentro un `<input type=file>` e il suo «Scegli file».
-       Si avvolge `window.addSource` invece di toccarla: è esposta su window, e
-       così ogni punto che la chiama guadagna il comportamento.
+       «Carica fonti» apre direttamente il selettore. Durante la selezione
+       multipla il gestore crea le altre righe richiamando addSource senza
+       pulsante. In quel caso i file sono già scelti.
        ⚠️ Il `.click()` va fatto **nello stesso task** del gesto dell'utente: il
        selettore di file richiede una *transient activation*, che un `setTimeout`
        lascia scadere. Per questo qui non c'è nessun rinvio. */
@@ -265,7 +340,7 @@
     function apriSubitoIlFinder() {
         var orig = window.addSource;
         if (typeof orig !== 'function' || orig._mnFinder) return;
-        var patch = function (tipo) {
+        var patch = function (tipo, comando) {
             var prima = document.querySelectorAll('#sources-container .source-entry').length;
             orig.apply(this, arguments);
             if (!attivo() || !TIPI_FILE[tipo]) return;
@@ -280,6 +355,7 @@
                davvero un campo da compilare (URL, YouTube, testo) NON si marcano e
                restano a schermo. */
             riga.classList.add('mn-src-file');
+            if (tipo === 'doc' && !comando) return;
             var inp = riga.querySelector('input[type="file"]');
             if (inp) { try { inp.click(); } catch (e) { /* il riquadro resta usabile */ } }
         };
@@ -298,17 +374,8 @@
         try { raccogliRighe(); _disegnaTabella(box); } finally { inDisegno = false; }
     }
 
-    /* La riga delle fonti ha due colonne SOLO quando la destra ha qualcosa da
-       dire. Senza file quella colonna resta vuota (misurato in Electron:
-       868×426 di bianco su 1240) e i cinque bottoni si accalcano due per riga
-       nei 340px di sinistra. A colonna unica si distendono su tutta la
-       larghezza; al primo file la tabella prende il suo posto e i comandi
-       tornano stretti. Lo dice una classe e non un `:has()`: in un foglio con
-       700+ `!important` la cascata non è prevedibile a tavolino (§TRAPPOLE). */
-    /* Lo span della sinistra segue `vuotoASinistra` quando l'elenco è vuoto. Oggi
-       i due valori coincidono (2 e 2), quindi la riga non cambia mai forma — ed è
-       la decisione del 5/8. La leva resta perché è un dato: se un domani si
-       rivolesse la colonna distesa, si cambia il numero in `RIGHE`, non qui. */
+    /* Le composizioni che usano ancora la riga storica scelgono in RIGHE
+       quanto spazio concedere ai comandi a elenco vuoto. */
     function segnalaColonna(pieno) {
         var riga = document.getElementById('mn-riga-fonti');
         if (!riga) return;
@@ -317,24 +384,62 @@
         if (s && def) s.style.gridColumn = 'span ' + (pieno ? def.span[0] : (def.vuotoASinistra || def.span[0]));
     }
 
+    function comandoLettura(f) {
+        if (!f.text && !(f.file && /\.(pdf|docx|txt|md|csv|rtf)$/i.test(f.nome))) return '';
+        var nome = t('mn_leggi_fonte', 'Leggi la fonte');
+        return '<button type="button" class="mn-leggi-fonte" aria-label="' + esc(nome + ' · ' + f.nome) + '">' +
+            '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
+            '<path d="M12 7v14M3 3h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v14h-6a4 4 0 0 0-4 3 4 4 0 0 0-4-3H2V4a1 1 0 0 1 1-1Z"/></svg>' +
+            esc(nome) + '</button>';
+    }
+
+    // Rileggere la riga al clic. Due file omonimi e il testo libero in corso
+    // di modifica non corrispondono necessariamente alla fonte di ELABORA.
+    function apriFonte(id) {
+        var f = fontiCaricate().find(r => r.id === id);
+        if (!f) return;
+        window.MappAIModal.open({
+            titolo: f.text ? t('mn_leggi_fonte', 'Leggi la fonte') : f.nome,
+            icona: 'book-open', taglia: 'l',
+            sezioni: [{ id: 'crea-lettura-fonte', nuda: true, testo: t('mn_lettura_fonte', 'Lettura in corso…') }],
+            azioni: [{ id: 'chiudi', etichetta: t('mm_chiudi', 'Chiudi') }],
+            suApertura: async function (box) {
+                var pagina = box.querySelector('[data-sez="crea-lettura-fonte"] .mm-testo');
+                pagina.setAttribute('aria-live', 'polite');
+                // Il caricatore conserva il sorgente RTF, inclusi i codici di formattazione.
+                if (f.file && /\.rtf$/i.test(f.nome)) {
+                    pagina.textContent = t('mn_fonte_rtf', 'Per leggere questo file RTF, aggiungi una copia in formato PDF, DOCX o TXT.');
+                    return;
+                }
+                try {
+                    var testo = f.text || f.testoCaricato || await (/\.(pdf|docx)$/i.test(f.nome)
+                        ? leggiFileChat(f.file) : f.file.text());
+                    if (typeof testo !== 'string' || !testo.trim()) throw new Error();
+                    pagina.textContent = testo;
+                } catch (_) {
+                    pagina.textContent = t('mn_fonte_vuota', 'Non trovo testo leggibile in questo documento.');
+                }
+            }
+        }).then(function () {
+            // Il ridisegno dell’elenco può aver sostituito il pulsante di partenza.
+            var box = document.getElementById('mn-files');
+            var riga = box && Array.from(box.querySelectorAll('.mn-file')).find(r => r.dataset.src === id);
+            if (riga) riga.querySelector('.mn-leggi-fonte')?.focus();
+        });
+    }
+
     function _disegnaTabella(box) {
         var files = fontiCaricate();
-        /* ⚠️ Il riquadro c'è SEMPRE, anche vuoto (5/8, decisione di Giacomo):
-           la prima fase del mega-bento ha la sua impaginazione — bottone 2 colonne
-           + elenco 2 colonne — e non la cambia al primo file. Prima la colonna di
-           destra nasceva assente e i bottoni si distendevano su quattro: la riga
-           si riformava sotto le dita nel momento in cui si caricava qualcosa. */
-        box.classList.add('ha-file');
-        segnalaColonna(true);
+        /* L'elenco conserva il suo posto anche prima di scegliere la prima fonte. */
+        segnalaColonna(files.length > 0);
         if (!files.length) {
-            box.innerHTML = '<div class="mn-files__box mn-files__box--vuoto"></div>';
+            box.classList.remove('ha-file');
+            box.innerHTML = '<div class="mn-files__box mn-files__box--vuoto" data-i18n="mn_fonti_assenti">' +
+                esc(t('mn_fonti_assenti', 'Nessuna fonte selezionata')) + '</div>';
             return;
         }
-        /* Righe compatte e SENZA intestazione (5/8): il box è alto quanto il
-           bottone accanto, e una fila «NOME FILE · DIMENSIONE» costerebbe un
-           quinto di quello spazio per dire ciò che un nome di file e un «33,1 MB»
-           dicono da soli. Con più file scorre (`overflow-y` nel foglio), quindi
-           l'intestazione sparirebbe comunque scorrendo. */
+        /* Il nome rimane integro nel titolo. La lista scorre nella scheda. */
+        box.classList.add('ha-file');
         box.innerHTML = '<div class="mn-files__box">' + files.map(function (f) {
             var nome = f.nome;
             return '<div class="mn-file" data-src="' + esc(f.id) + '">' +
@@ -343,6 +448,7 @@
                 '<button type="button" class="mn-togli" data-src="' + esc(f.id) + '" ' +
                 'aria-label="' + esc(t('mn_togli', 'Togli il file')) + '" ' +
                 'title="' + esc(t('mn_togli', 'Togli il file')) + '">' + SVG_PALLINO_X + '</button>' +
+                comandoLettura(f) +
                 '</div>';
         }).join('') + '</div>';
     }
@@ -429,8 +535,9 @@
         try {
             var CL = window.MappAIClasses;
             var att = CL && CL.activeId ? CL.activeId() : '';
-            ordinaElenco(CL && CL.list ? CL.list() : [], 'name').forEach(function (c) {
-                out += '<option value="' + esc(c.id) + '"' + (c.id === att ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+            var classi = ordinaElenco(CL && CL.list ? CL.list() : [], 'name');
+            classi.forEach(function (c) {
+                out += '<option value="' + esc(c.id) + '"' + (c.id === att ? ' selected' : '') + '>' + esc(window.MappAIAccesso?.etichettaClasse?.(c, classi) || c.name) + '</option>';
             });
         } catch (e) { }
         return out;
@@ -449,14 +556,25 @@
         } catch (e) { return []; }
     }
 
+    // ADR 0040. La selezione deve seguire la stessa scheda anche se
+    // l'elenco cambia ordine o due vecchi profili hanno lo stesso nome.
+    function allievoDiChi(val) {
+        const CL = window.MappAIClasses, chiave = val.slice(2);
+        if (CL?.activeStudentId) return CL.profiloPerId(chiave);
+        return elencoAllievi()[parseInt(chiave, 10)];
+    }
+
     function chiCorrente() {
         try {
             var CL = window.MappAIClasses;
             if (!CL) return '';
-            var nick = CL.activeStudentName ? CL.activeStudentName() : '';
-            if (nick) {
+            if (CL.activeStudentId) {
+                const profiloId = CL.activeStudentId();
+                if (profiloId) return 's:' + profiloId;
+            } else if (CL.activeStudentName) {
+                const nick = CL.activeStudentName();
                 var l = elencoAllievi();
-                for (var i = 0; i < l.length; i++) if (l[i] && l[i].nickname === nick) return 's:' + i;
+                for (var i = 0; nick && i < l.length; i++) if (l[i] && l[i].nickname === nick) return 's:' + i;
             }
             var id = CL.activeId ? CL.activeId() : '';
             return id ? 'c:' + id : '';
@@ -474,17 +592,21 @@
         if (classi.length) {
             out += '<optgroup label="' + esc(t('mn_chi_classi', 'Classi')) + '">';
             ordinaElenco(classi, 'name').forEach(function (c) {
-                out += '<option value="c:' + esc(c.id) + '"' + sel('c:' + c.id) + '>' + esc(c.name) + '</option>';
+                out += '<option value="c:' + esc(c.id) + '"' + sel('c:' + c.id) + '>' + esc(window.MappAIAccesso?.etichettaClasse?.(c, classi) || c.name) + '</option>';
             });
             out += '</optgroup>';
         }
+        if (chatAttiva()) return out;
         var allievi = elencoAllievi();
         var conNome = allievi.filter(function (p) { return p && p.nickname; });
         if (conNome.length) {
             out += '<optgroup label="' + esc(t('mn_chi_allievi', 'Allievi')) + '">';
             ordinaElenco(allievi.map(function (p, i) { return { p: p, i: i, nickname: p && p.nickname }; }), 'nickname').forEach(function (x) {
                 if (!x.p || !x.p.nickname) return;
-                out += '<option value="s:' + x.i + '"' + sel('s:' + x.i) + '>' + esc(x.p.nickname) + '</option>';
+                const chiave = CL.activeStudentId ? x.p.profiloId : x.i;
+                if (chiave == null) return;
+                const valore = 's:' + chiave;
+                out += '<option value="' + esc(valore) + '"' + sel(valore) + '>' + esc(x.p.nickname) + '</option>';
             });
             out += '</optgroup>';
         }
@@ -501,7 +623,7 @@
         try {
             if (v.indexOf('c:') === 0) return CL.get ? CL.get(v.slice(2)) : null;
             if (v.indexOf('s:') === 0) {
-                var p = elencoAllievi()[parseInt(v.slice(2), 10)];
+                var p = allievoDiChi(v);
                 return (p && p.classId && CL.get) ? CL.get(p.classId) : null;
             }
         } catch (e) { }
@@ -564,7 +686,8 @@
                non c'è non può ricomparire per una regola più forte. */
             var quale = B.titoloPosto ? B.titoloPosto(v) : 'auto';
             var att = quale === 'mai' ? '' : '<span class="mn-str__att">' + esc(v.et) + '</span>';
-            return '<div class="mn-str' + (quale === 'sempre' ? ' mn-str--et' : '') + '"' +
+            var fonte = v.base.gruppo === 'Fonti' ? ' mn-fonte-generica' : '';
+            return '<div class="mn-str' + (quale === 'sempre' ? ' mn-str--et' : '') + fonte + '"' +
                 dove + tip(v) + '>' + att + '</div>';
         }
         switch (v.id) {
@@ -584,11 +707,13 @@
                 /* Era la voce che mancava: si sceglievano le opzioni e non si
                    potevano conservare. I tre comandi chiamano le funzioni VERE
                    della pipeline — nessuna logica nuova. */
+                var salvaPreset = esc(t('mp_save', 'Salva'));
+                var eliminaPreset = esc(t('mp_delete', 'Elimina'));
                 return '<select id="mp-preset" class="mn-sel"' + w + ' aria-label="' + esc(v.et) + '">' + opzioniPreset() + '</select>' +
                     '<div class="mn-preset-az">' +
                     '<button type="button" class="mn-btn" data-preset="applica">' + esc(t('mp_apply', 'Applica')) + '</button>' +
-                    '<button type="button" class="mn-btn" data-preset="salva">' + esc(t('mp_save', 'Salva')) + '</button>' +
-                    '<button type="button" class="mn-btn" data-preset="elimina">' + esc(t('mp_delete', 'Elimina')) + '</button>' +
+                    '<button type="button" class="mn-btn" data-preset="salva" aria-label="' + salvaPreset + '" title="' + salvaPreset + '"><i data-lucide="save" aria-hidden="true"></i></button>' +
+                    '<button type="button" class="mn-btn" data-preset="elimina" aria-label="' + eliminaPreset + '" title="' + eliminaPreset + '"><i data-lucide="trash-2" aria-hidden="true"></i></button>' +
                     '</div>';
             case 'mp-adapt-on': return spunta('mp-adapt-on', v.et, false);
             case 'mp-adapt-scope':
@@ -622,14 +747,7 @@
             // Le varianti si aggiungono su richiesta; il primo lotto usa il misto.
             case 'mp-ns-title': return spunta('mp-ns-title', v.et, true);
             default:
-                if (v.base && v.base.tipo === 'azione') {
-                    /* un'azione dentro un modulo qualunque resta un BOTTONE: prima
-                       cadeva qui e tornava stringa vuota — il modulo blu «Genera
-                       Mappa» si vedeva colorato e senza testo. */
-                    return '<button type="button" id="' + esc(v.id) + '" class="mn-azione-int">' +
-                        '<i data-lucide="' + (v.base.primaria ? 'package' : 'git-merge') + '"></i>' +
-                        '<span>' + esc(v.et) + '</span></button>';
-                }
+                if (v.base && v.base.tipo === 'azione') return comandoGenera(v);
                 /* le sette caselle degli angoli: spente, e riconosciute dal
                    PREFISSO invece che con sette `case` — l'elenco vero sta in
                    `QUIZ_ANGLES`, e una lista qui divergerebbe al primo angolo
@@ -640,6 +758,16 @@
         }
     }
 
+    /* Stessa azione anche nei moduli personalizzati. Il bento decide la posizione,
+       la Regia assegna alla famiglia crea.genera aspetto e dimensioni. */
+    function comandoGenera(v, modulo) {
+        var classe = modulo ? 'mn-card ' + (v.base.primaria ? 'mn-card--genera' : 'mn-card--azione') : 'mn-azione-int';
+        return '<button type="button" id="' + esc(v.id) + '" class="' + classe + '" data-ui-item="crea.genera"' +
+            ' title="' + esc(v.et) + '" aria-label="' + esc(v.et) + '"' + tip(v) + '>' +
+            '<i data-lucide="' + (v.base.primaria ? 'package' : 'git-merge') + '"></i>' +
+            '<span>' + esc(v.et) + '</span></button>';
+    }
+
     /* L'aspetto scelto nell'officina diventa stile INLINE: fondo, testo, bordo,
        altezza e colonne occupate. Inline e non classi perché sono scelte per-
        modulo, non famiglie: una classe per ogni combinazione sarebbe un foglio
@@ -647,18 +775,12 @@
     function stileAttr(m) {
         var B = window.MappAIBento;
         var st = B.stileDi(m);
-        var azione = B.soloAzioni(m);   /* `nuda` non basta più: vedi montaBento */
-        /* ⚠️ Su un bottone-azione il colore scelto è quello del SEGNO (l'icona),
-           non del testo: a riposo si vede solo l'icona e l'etichetta prende il
-           colore del fondo, come nei tre avvii. Al passaggio l'etichetta compare
-           col colore del segno. Il CSS non sa leggere il `background`, quindi il
-           colore del segno viaggia in una variabile che il modulo scrive qui. */
         /* ⚠️ Un modulo NUDO non porta fondo, testo e bordo: quelli sono del pezzo
            che accoglie. Scritti qui, il bottone che carica i documenti si
            ritroverebbe un rettangolo scuro dietro (il fondo di base) e un colore
            di testo che non è il suo. Del riquadro resta la sola cosa che è
            davvero sua: quante colonne occupa. */
-        if (m.nuda && !azione) {
+        if (m.nuda) {
             var Pn = B.presentazione ? B.presentazione(m) : { vars: '', attr: '' };
             return ' style="grid-column: span ' + (m.span || 1) + ';' +
                 (m.altezza ? 'min-height:' + parseInt(m.altezza, 10) + 'px;' : '') +
@@ -666,12 +788,7 @@
         }
         var css = 'grid-column: span ' + (m.span || 1) + ';' +
             'background:' + st.bg + ';' +
-            /* ⚠️ Su un bottone-azione il `color` NON si scrive inline: lo stile
-               inline batte qualunque regola non-important, quindi l'hover del CSS
-               non poteva cambiarlo (misurato: il testo restava del colore del
-               fondo anche al passaggio). Si passano le due tinte come variabili e
-               a scegliere è il foglio — dove la cascata funziona. */
-            (azione ? '--mn-seg:' + st.testo + ';--mn-fondo:' + st.bg + ';' : 'color:' + st.testo + ';') +
+            'color:' + st.testo + ';' +
             (st.bordoPx ? 'border:' + parseInt(st.bordoPx, 10) + 'px solid ' + st.bordoCol + ';' : 'border:none;') +
             /* ⚠️ Per un modulo di STRUMENTI il minimo è `altezza + 15`, non `altezza`:
                i 15 sono lo scarto già misurato nel token `--mn-h-modulo` (130
@@ -884,6 +1001,7 @@
        va acceso ogni volta: è quello il suo default. */
     var CHIAVE_DEFAULT = 'mappai_bento_default_v1';
     function defaultDelBento() {
+        if (chatAttiva()) return;
         /* ⚠️ Non basta guardare se la chiave è vuota: `mappai-storage-lang.js` al
            boot SCRIVE già un default suo (la pipeline a «B»), quindi quando questo
            codice gira non esiste più niente di «mai scelto». Serve un marcatore
@@ -927,20 +1045,45 @@
        `GRUPPI` del dato. ⚠️ Le card di un gruppo non sono più figlie DIRETTE di `#mn-bento`:
        chi le cerca con `#mn-bento > .mn-card` (la modalità iconografica) non le trova —
        con quella modalità il riquadro è nascosto. */
+    function areaChatMateriali(formati, gruppo) {
+        var opzioni = formati.map(f => '<option value="' + esc(f.valore) + '" data-i18n="chm_fmt_' +
+            esc(f.valore) + '">' + esc(t('chm_fmt_' + f.valore, f.et)) + '</option>').join('');
+        var titolo = gruppo?.titolo && gruppo.chiave !== 'mn_gruppo_materiali'
+            ? '<h2 class="mn-gruppo__t">' + esc(gruppo.chiave ? t(gruppo.chiave, gruppo.titolo) : gruppo.titolo) + '</h2>'
+            : '<h2 class="mn-gruppo__t" data-i18n="chm_material_heading">' + esc(t('chm_material_heading', 'Materiale da generare')) + '</h2>';
+        return '<div class="mn-materiali-chat">' + titolo +
+            '<label class="mn-campo" for="mn-chat-formato"><span class="sr-only" data-i18n="chm_format">' +
+            esc(t('chm_format', 'Formato')) + '</span><select id="mn-chat-formato" class="mn-sel">' + opzioni +
+            '</select></label><div id="mn-chat-materiali-host"></div></div>';
+    }
+
     function raggruppa(moduli, pezzi) {
         var B = window.MappAIBento, G = (B && B.GRUPPI) || {};
-        var out = '', i = 0;
+        var out = '', i = 0, chatInserita = false;
         while (i < moduli.length) {
             var g = moduli[i].gruppo;
             if (!g) { out += pezzi[i]; i++; continue; }
             var dentro = '';
             while (i < moduli.length && moduli[i].gruppo === g) { dentro += pezzi[i]; i++; }
             var d = G[g] || {};
+            var chat = '';
+            if (g === 'materiali' && !chatInserita) {
+                chat = areaChatMateriali(B.FORMATI_CHAT, d);
+                chatInserita = true;
+            }
             out += '<section class="mn-gruppo mn-gruppo--' + esc(g) + '" style="grid-column: 1 / -1;">' +
                 (d.titolo ? '<h2 class="mn-gruppo__t">' + esc(d.chiave ? t(d.chiave, d.titolo) : d.titolo) + '</h2>' : '') +
-                '<div class="mn-gruppo__b">' + dentro + '</div></section>';
+                chat + '<div class="mn-gruppo__b">' + dentro + '</div></section>';
         }
-        return out;
+        return chatInserita ? out : out + areaChatMateriali(B.FORMATI_CHAT);
+    }
+
+    /* 0135, lotto 1 (Giacomo, 28/10: «Spegni il materiale 'catena dei perché' e nascondilo dalle
+       opzioni […] di CREA»): con `mappai_catena_perche` spento la voce non si disegna. Resta in
+       `VOCI` (mappai-bento-composizione.js, copiato nel reader): la toglie chi disegna. */
+    function _catenaAccesa() {
+        var C = window.MappAIMaterialiAttesaCore;
+        try { return !!(C && C.catenaAccesa && C.catenaAccesa(window.localStorage)); } catch (e) { return false; }
     }
 
     function montaBento() {
@@ -948,7 +1091,14 @@
         var B = window.MappAIBento;
         if (!host || !B || document.getElementById('mn-bento')) return;
 
-        var moduli = comp();
+        // Anche i layout salvati prima dello spostamento delle importazioni
+        // usano la briciola. Non modificare la composizione del docente su disco.
+        var moduli = comp().flatMap(function (m) {
+            if (!m.voci) return [m];
+            var voci = m.voci.filter(v => !['mn-apri-vault', 'mn-apri-json'].includes(v?.id || v));
+            if (voci.length === m.voci.length) return [m];
+            return voci.length || m.master ? [{ ...m, voci }] : [];
+        });
         /* il validatore parla anche qui, in console: una composizione che perde
            una voce non deve poterlo fare in silenzio */
         try {
@@ -965,18 +1115,10 @@
                sono nudi ma NON sono bottoni. Il modulo di sole azioni resta il
                bottone, e lo si deduce dal contenuto. */
             if (B.soloAzioni(m)) {
-                return B.vociDi(m).map(function (v) {
-                    /* title + aria-label: l'etichetta si rivela solo al passaggio,
-                       quindi il nome del comando non può dipendere dal mouse */
-                    return '<button type="button" id="' + esc(v.id) + '" class="mn-card ' +
-                        (v.base.primaria ? 'mn-card--genera' : 'mn-card--azione') + '"' +
-                        ' title="' + esc(v.et) + '" aria-label="' + esc(v.et) + '"' + tip(v) +
-                        stileAttr(m) + '>' +
-                        '<i data-lucide="' + (v.base.primaria ? 'package' : 'git-merge') + '"></i>' +
-                        '<span>' + esc(v.et) + '</span></button>';
-                }).join('');
+                return B.vociDi(m).map(function (v) { return comandoGenera(v, m); }).join('');
             }
-            var corpo = B.vociDi(m).map(function (v) { return pezzo(v); }).join('');
+            var corpo = B.vociDi(m).filter(function (v) { return v.id !== 'mp-ns-causal' || _catenaAccesa(); })
+                .map(function (v) { return pezzo(v); }).join('');
             var testata;
             if (m.master) {
                 var vm = B.voce(m.master);
@@ -1036,6 +1178,14 @@
             var el = ev.target.closest ? ev.target.closest('[data-preset], #mn-genera, #mn-solo-mappa') : null;
             if (!el) return;
             var P = window.MappAIPipeline;
+            if (chatAttiva()) {
+                if (el.id === 'mn-genera') {
+                    var chat = window.MappAIChatMateriali;
+                    if (chat && chat.generate) chat.generate();
+                    else if (window.showToast) window.showToast('La chat dei materiali non è disponibile.', 'error');
+                }
+                return;
+            }
             /* 0101: una generazione nuova parte solo dalle fonti che CREA mostra */
             if (el.id === 'mn-genera' || el.id === 'mn-solo-mappa') soloFontiDiCrea();
             if (el.id === 'mn-genera') {
@@ -1043,9 +1193,7 @@
                    deve dipendere da quel dettaglio del browser */
                 var st = statoContesto();
                 if (!st.ok) { if (window.showToast) window.showToast(st.motivo, 'warning'); return; }
-                /* la faccia del bottone e quello che fa premendolo devono essere la
-                   stessa cosa: entrambe leggono `soloMappa()` */
-                var lettura = window.MappAIPercorsoLettura;
+                var lettura = letturaAttiva();
                 var piano = lettura && lettura.creationStatus ? lettura.creationStatus() : null;
                 if (piano && piano.total > 0) {
                     if (piano.valid && !piano.pending) lettura.startFromCreate().catch(function (error) {
@@ -1073,16 +1221,22 @@
         });
         b.addEventListener('change', function (ev) {
             var id = ev.target && ev.target.id;
+            if (id === 'mn-chat-formato') window.MappAIChatMateriali?.refresh?.();
+            if (ev.target.closest && ev.target.closest('.mn-materiali-chat')) return;
             /* Scrivere il contesto SOLO da un gesto vero. Farlo anche al
                montaggio significherebbe un toast «Classe attiva: …» a ogni
                apertura della pagina, per una scelta che nessuno ha fatto ora. */
             if (id === 'mp-chi' || id === 'mp-disc') scriviContesto(id);
+            if (chatAttiva()) { sincronizzaBento(); return; }
             if (id === 'mp-preset' && window.MappAIPipeline) window.MappAIPipeline._applyPreset();
             if (window.MappAIPipeline && window.MappAIPipeline._syncQuizSelection) window.MappAIPipeline._syncQuizSelection(id);
             sincronizzaBento();
             memorizza();
         });
-        b.addEventListener('input', function () { ristima(); memorizza(); });
+        b.addEventListener('input', function (ev) {
+            if (chatAttiva()) return;
+            ristima(); memorizza();
+        });
         sincronizzaBento();
     }
 
@@ -1099,7 +1253,7 @@
         try {
             if (sorgente === 'mp-chi') {
                 if (val.indexOf('s:') === 0) {
-                    var p = elencoAllievi()[parseInt(val.slice(2), 10)];
+                    var p = allievoDiChi(val);
                     if (CL.setActiveStudent) CL.setActiveStudent(p || null);
                 } else if (val.indexOf('c:') === 0) {
                     if (CL.setActiveStudent) CL.setActiveStudent(null);
@@ -1218,16 +1372,8 @@
         };
     }
 
-    /* ── Un bottone, DUE identità ─────────────────────────────────────────────
-       Il modulo blu «Genera Mappa» non esiste più nella composizione (5/8): è
-       questo stesso bottone che cambia faccia in base a quello che hai chiesto.
-       Tre stati, e ognuno dice la verità su cosa succederà premendolo:
-         contesto incompleto            → spento, col motivo
-         contesto + almeno un materiale → VERDE  «Genera materiali» → pipeline
-         contesto + nessun materiale    → BLU    «Genera Mappa»     → solo mappa
-       Due bottoni affiancati costringevano a scegliere fra due cose di cui una
-       era sempre sbagliata; un bottone che si adatta non ha quel problema — e
-       «nessun materiale spuntato» non è più un errore da spiegare, è una scelta.
+    /* Il pulsante cambia nome e glifo secondo la selezione. La sola mappa
+       conserva la stessa veste di «Genera materiali».
        ⚠️ «C'è un materiale?» lo chiede alla pipeline (`_hasOutputNow`): il bento
        non deve sapere quali campi sono materiali, o alla prossima aggiunta le due
        liste divergerebbero (è appena successo con la catena dei perché). */
@@ -1241,6 +1387,7 @@
        Interruttore del velo: `mappai_velo_finestra='0'` → nessuna presa. */
     async function generaSoloMappa() {
         if (!window.startGeneration) return;
+        if (window.verificaAccessoAI && !window.verificaAccessoAI()) return;
         var G = window.MappAIGen;
         var presa = G && G.prendi ? G.prendi('velo') : 0;
         try {
@@ -1268,20 +1415,72 @@
     }
 
     document.addEventListener('mappai-reading-plan-changed', function () { aggiornaGate(); });
+    document.addEventListener('mappai-crea-output-changed', function () {
+        riallineaContesto();
+        aggiornaGate();
+    });
+    var postiContestoChat = new Map();
+    function disponiContestoChat(attiva) {
+        if (!attiva) {
+            postiContestoChat.forEach((posto, box) => posto.replaceWith(box));
+            postiContestoChat.clear();
+            return;
+        }
+        var bento = document.getElementById('mn-bento');
+        var output = bento?.querySelector('#mn-output-campo')?.closest('.mn-card');
+        if (!output) return;
+        // Muovi i box reali: anche con una composizione personalizzata il docente
+        // ritrova gli stessi campi, con gli stessi eventi e nello stesso ordine di tab.
+        var dopo = output;
+        for (var id of ['mp-chi', 'mp-disc']) {
+            var box = bento.querySelector('select#' + id)?.closest('.mn-card');
+            if (!box || box === output || box === dopo) continue;
+            if (dopo.nextElementSibling !== box) {
+                if (!postiContestoChat.has(box)) {
+                    var posto = document.createComment('Posizione del contesto in CREA');
+                    box.before(posto);
+                    postiContestoChat.set(box, posto);
+                }
+                dopo.after(box);
+            }
+            dopo = box;
+        }
+    }
+    var identitaChat = '', hostChat = null;
+    function sincronizzaChat(attiva) {
+        disponiContestoChat(attiva);
+        var chat = window.MappAIChatMateriali;
+        if (!chat || !attiva) return;
+        var ctx = contestoChatMateriali();
+        var identita = JSON.stringify([ctx.classId, ctx.discipline]);
+        if (identita !== identitaChat) {
+            if (identitaChat) chat.contextChanged();
+            identitaChat = identita;
+        }
+        if (attiva) {
+            var host = document.getElementById('mn-chat-materiali-host');
+            if (host && host !== hostChat) { chat.mount(host); hostChat = host; }
+        }
+    }
     function aggiornaGate() {
+        var chat = chatAttiva();
+        sincronizzaChat(chat);
         var b = document.getElementById('mn-genera');
         if (!b) return;
         var st = statoContesto();
-        var lettura = window.MappAIPercorsoLettura;
+        if (chat) {
+            var ctx = contestoChatMateriali();
+            st = { ok: !!(ctx.classId && ctx.discipline), motivo: 'Scegli classe e materia.' };
+        }
+        var lettura = letturaAttiva();
         var piano = lettura && lettura.creationStatus ? lettura.creationStatus() : null;
         var testo = piano && piano.total > 0;
         if (testo && (!piano.valid || piano.pending)) st = { ok: false, motivo: piano.pending
             ? t('pl_plan_preparing', 'Preparazione del percorso…')
             : t('pl_plan_invalid', 'Controlla quantità e varianti: non ripetere la stessa combinazione e rispetta i limiti indicati.') };
-        /* 0103 (gate 3): anche coi soli fogli dei nodi automatici la faccia è «Genera Mappa» — il clic resta la pipeline.
-           0110 D5 (Giacomo, gate 3): la faccia segue SOLO il box dei materiali, non il riquadro giallo — blu appena il
-           box è vuoto, verde appena torna una spunta. Senza «Chi» il bottone resta spento (`mn-card--spento`). */
-        var mappa = !testo && (soloMappa() || soloFogli());
+        /* Con i soli fogli automatici il nome resta «Genera Mappa» e il clic
+           passa dalla pipeline che crea anche i fogli. */
+        var mappa = !chat && !testo && (soloMappa() || soloFogli());
         b.disabled = !st.ok;
         b.classList.toggle('mn-card--spento', !st.ok);
         b.classList.toggle('mn-card--mappa', mappa);
@@ -1299,22 +1498,35 @@
             glifo.outerHTML = '<i data-lucide="' + icona + '"></i>';
             icone();
         }
-        /* il motivo va nel nome accessibile, non solo nel fumetto: l'etichetta di
-           questo bottone si rivela al passaggio, quindi chi non usa il mouse non
-           avrebbe modo di sapere perché è spento */
+        /* Anche il nome accessibile spiega perché il comando è spento. */
         /* 0110 D4: coi soli fogli dei nodi automatici la faccia è «Genera Mappa» (0103), ma i fogli escono: il suggerimento lo dice */
-        var tipMappa = (!soloMappa() && soloFogli())
+        var tipMappa = (mappa && !soloMappa() && soloFogli())
             ? t('mn_solo_fogli_tip', 'solo i fogli dei nodi automatici: genera la mappa e i fogli')
             : t('mn_solo_mappa_tip', 'nessun materiale spuntato: genera la sola mappa');
         b.title = st.ok
             ? (mappa ? nome + ' — ' + tipMappa : nome)
             : nome + ' — ' + st.motivo;
         b.setAttribute('aria-label', b.title);
+        /* 0137 C (Giacomo, 1/11: il suggerimento «è fuorviante perché dei materiali per l'output METACOMPRENSIONE sono stati
+           selezionati»): il fumetto (`data-tip`, testo fisso di mappai-bento-composizione.js) segue lo stato come il titolo. Col
+           percorso di lettura dice che cosa fa; altrimenti torna quello del bento. */
+        if (typeof b.getAttribute === 'function') {
+            var tipBase = b.getAttribute('data-tip-base');
+            if (tipBase === null) { tipBase = b.getAttribute('data-tip') || ''; b.setAttribute('data-tip-base', tipBase); }
+            b.setAttribute('data-tip', testo
+                ? t('pl_generate_path_tip', 'Prepara il percorso e apre «Controlla il testo»: le attività si generano dopo, da lì.')
+                : chat ? 'Genera il materiale richiesto nella chat per la classe e la materia scelte.' : tipBase);
+        }
         var box = document.getElementById('mn-bento');
         if (box) box.classList.toggle('mn-manca-ctx', !st.ok);
     }
 
     function sincronizzaBento() {
+        if (chatAttiva()) {
+            sincronizzaContesto();
+            aggiornaGate();
+            return;
+        }
         if (window.MappAIPipeline && window.MappAIPipeline._syncQuizSelection) window.MappAIPipeline._syncQuizSelection();
         var on = function (id) { var e = document.getElementById(id); return e ? e.checked : false; };
         /* ⚠️ Il corpo di una sezione si nasconde solo se il master è a SCHERMO:
@@ -1491,6 +1703,8 @@
         });
         /* il cestino della tabella toglie la fonte vera */
         document.addEventListener('click', function (ev) {
+            var leggi = ev.target.closest && ev.target.closest('#mn-files .mn-leggi-fonte');
+            if (leggi) return apriFonte(leggi.closest('.mn-file').dataset.src);
             var b = ev.target.closest && ev.target.closest('#mn-files .mn-togli');
             if (!b) return;
             if (window.removeSource) window.removeSource(b.getAttribute('data-src'));
@@ -1502,6 +1716,7 @@
         avvio: avvio, disegnaTabella: disegnaTabella, montaBento: montaBento,
         sincronizzaGenere: sincronizzaGenere, aggiornaGate: aggiornaGate,
         soloFontiDiCrea: soloFontiDiCrea,
+        contestoChatMateriali: contestoChatMateriali, preparaContestoChatMateriali: preparaContestoChatMateriali, leggiFonteChat: leggiFonteChat,
         generaSoloMappa: generaSoloMappa,
         /* la chiama `_applyPreset` dopo aver scritto i campi: impostare
            `.checked` da JS non scatena `change` (trappola 10), quindi senza

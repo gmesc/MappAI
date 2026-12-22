@@ -34,6 +34,30 @@ function loadQuizPrint() {
 
 const W = loadQuizPrint();
 
+test('La stampa separa le alternative dalla chiave in Scelta multipla, Vero/Falso e Sondaggio', () => {
+    const { load } = require('cheerio');
+    for (const tipo of ['mc', 'tf', 'poll']) {
+        const options = tipo === 'tf' ? ['Vero', 'Falso'] : ['Uno', 'Due', 'Tre', 'Quattro'];
+        const item = {question:'Domanda di prova', options, correctIndex:tipo === 'poll' ? -1 : 0};
+        for (const stampaNascondiRisposte of [true, false]) {
+            for (const stampaNascondiSoluzioni of [true, false]) {
+                const set = {title:'Prova', items:[item], stampaNascondiRisposte, stampaNascondiSoluzioni};
+                const $ = load(W.buildQuizSetHtml(set));
+                assert.strictEqual($('.quiz-item h3').text().trim(), item.question);
+                assert.strictEqual($('.quiz-options li').length, stampaNascondiRisposte ? 0 : options.length);
+                const chiave = tipo !== 'poll' && !stampaNascondiSoluzioni;
+                assert.strictEqual($('.answer-key').length, Number(chiave));
+                if (!chiave) assert.strictEqual($('#qp-set').length, 0);
+                const copiaAllievo = load(W.buildQuizSetHtml(set, {includeAnswers:false}));
+                assert.strictEqual(copiaAllievo('.answer-key, #qp-set').length, 0);
+                const archiviato = W.MappAIQuizPrint.setFromHtml(W.buildQuizSetHtml(set, {sorgenteArchivio:true}));
+                assert.deepEqual(Array.from(archiviato.items[0].options), options);
+                assert.strictEqual(archiviato.stampaNascondiRisposte, stampaNascondiRisposte);
+            }
+        }
+    }
+});
+
 // Set nella forma prodotta da generateDynamicQuiz (q/correct), quella che l'app
 // salva davvero in appState.db.studySets.
 const RAW = {

@@ -52,6 +52,7 @@ const LIVE_FONT = require(path.join(__dirname, 'public', 'js', 'mappai-live-font
 const TC = require(path.join(__dirname, 'public', 'js', 'mappai-timeline-core.js'));   // Timeline Live (008)
 const SC = require(path.join(__dirname, 'public', 'js', 'mappai-scelta-core.js'));      // «Domande a scelta»
 const FC = require(path.join(__dirname, 'public', 'js', 'mappai-files-core.js'));       // scambio con MappAI studente (7/9)
+const CC = require(path.join(__dirname, 'public', 'js', 'mappai-collab-core.js'));      // 0134 B5: le tre emoji dei gruppi, come Mappa LIVE
 // 0127 (Giacomo, 27/10): il file si chiama come il bottone, «Report allievi» (fino ad allora «report-studenti.html»)
 const REPORT_ALLIEVI = 'report-allievi.html';
 
@@ -86,6 +87,16 @@ const STATIC_ALLOW = [
   '/public/js/mappai-live-reports.js',
   // …e dal 0132 la stessa veste di tutti i report: la testata e le misure stanno qui (se la finestra è negata, la scheda si stampa dalla pagina)
   '/public/js/mappai-doc-head.js',
+  // Comandi di documento e finestra del nome per i PDF distribuiti in classe.
+  '/public/js/mappai-doc-bar.js',
+  '/public/js/mappai-files-core.js',
+  '/public/js/mappai-nome-pdf.js',
+  '/public/js/mappai-html-pdf.js',
+  '/public/js/jspdf.umd.min.js',
+  '/public/js/mappai-modal.js',
+  '/public/js/mappai-modal-core.js',
+  '/public/js/lucide.min.js',
+  '/public/css/mappai-modal-tokens.css',
   // Il carattere del docente sul telefono (0112): il catalogo e il modulo che lo applica. NON `mappai-font.js` (quello è dell'app).
   '/public/js/mappai-font-core.js',
   '/public/js/mappai-live-font.js',
@@ -204,6 +215,7 @@ function makeServeStatic(repoRoot) {
 
 // ═══════════════════════════ SERVER QUIZ ═══════════════════════════════════
 function createLiveServer(opts) {
+  const annualita = opts.annualita || {};
   const repoRoot = opts.repoRoot;
   const dir = opts.dir;
   const studentsDir = path.join(dir, 'students');
@@ -225,7 +237,7 @@ function createLiveServer(opts) {
     session = s.session;
     // il carattere è del docente di ADESSO: in una ripresa non vale quello salvato (assente nelle sessioni di prima)
     session.font = (opts.session && typeof opts.session.font === 'string' && FONT_CORE.valido(opts.session.font)) ? opts.session.font : '';
-    roster = s.roster || [];
+    roster = annualita.roster || s.roster || [];
     try { questions = JSON.parse(fs.readFileSync(questionsFile, 'utf8')); } catch (e) { questions = []; }
     // In «a scelta» il pool È l'attività: riprenderla senza è irrecuperabile, e
     // proseguire consumerebbe le risposte già raccolte. Meglio non partire.
@@ -243,6 +255,7 @@ function createLiveServer(opts) {
   } else {
     const cfg = opts.session || {};
     session = {
+      annualitaId: annualita.annualitaId,
       schema: 'mappai-live-session@1',
       name: cfg.name || 'Quiz',
       activity: cfg.activity || 'Quiz',
@@ -250,6 +263,7 @@ function createLiveServer(opts) {
       // della sessione; il nome dell'attività resta quello delle cartelle e del registro
       materiale: LC.sanitizeText(cfg.materiale, 120),
       className: cfg.className || '',
+      projectId: cfg.projectId || '',   // 0139: il progetto della sessione, per il registro; mai ai telefoni
       scope: cfg.scope || '',   // 010: ramo L1 coperto ('' = tutta la mappa)
       durationMin: Number(cfg.durationMin) || 0,
       // Timeline Live (008): modalità attività, schema di login, indizi.
@@ -285,7 +299,7 @@ function createLiveServer(opts) {
       startedAt: new Date().toISOString(),
       runningAt: null, endsAt: null, closedAt: null
     };
-    roster = Array.isArray(opts.roster) ? opts.roster : [];
+    roster = annualita.roster || (Array.isArray(opts.roster) ? opts.roster : []);
     // valida/normalizza le domande in ingresso; assegna idx stabile
     // ⚠️ In modalità «scelta» le `questions` NON sono domande di quiz: sono il
     // POOL del core (`poolDaFogli`), con angolo e soluzione. Passano intatte —
@@ -536,6 +550,7 @@ function createLiveServer(opts) {
     checkExpiry();
 
     if (p === '/') {
+      if (u.searchParams.has('sessione') && u.searchParams.get('sessione') !== session.token) return json(res, 410, { error: 'sessione-terminata' });
       // ogni modalità ha la sua pagina: il QR punta alla radice e il server sa
       // dove mandare (una sola cosa da tenere allineata, non due URL)
       const pagina = session.mode === 'scelta' ? 'scelta.html'
@@ -551,6 +566,7 @@ function createLiveServer(opts) {
       if (p === '/api/session' && req.method === 'GET') {
         if (!okToken(u.searchParams.get('s'))) return json(res, 403, { error: 'token' });
         return json(res, 200, {
+          richiedeCodiceAnno: !!session.annualitaId,
           schema: 'mappai-live-session@1',
           name: session.name, activity: session.activity, className: session.className,
           materiale: session.materiale || '',   // 0127: la seconda strada della scheda lo mette nel titolo
@@ -560,6 +576,9 @@ function createLiveServer(opts) {
           font: session.font || '',
           phase: session.phase, questionCount: questions.length,
           endsAt: session.endsAt, emojiSet: LC.EMOJI_SET,
+          // 0134 B5: a gruppi le tre file da 4 di Mappa LIVE, più le nascoste che un gruppo di questa sessione ha già scelto
+          groupEmoji: session.loginMode === 'group'
+            ? CC.grigliaGruppi(Object.keys(students).filter(k => students[k].group).map(k => k)) : undefined,
           // Timeline Live (008): mode/login/hint per il player; build SENZA sourceYears
           // (mai esposti: servono solo al server per il flag yearNotInSources).
           mode: session.mode, loginMode: session.loginMode, hintMode: session.hintMode,
@@ -590,6 +609,8 @@ function createLiveServer(opts) {
                   // scritte, non «prese»: una domanda presa e lasciata vuota
                   // non è una risposta, e la colonna dice «risposte»
                   ? SC.conteggio(poolDi(LC.identityKey(r.emojiKey, r.num), st), st.stato).scritte
+                  // 0134 A3: in «Costruisci» la colonna degli allievi conta le proposte
+                  : session.mode === 'build' ? (st.proposals || []).length
                   : Object.keys(st.answers || {}).length)
               : 0;
             return {
@@ -600,6 +621,10 @@ function createLiveServer(opts) {
             };
           }),
           joined: Object.keys(students).length,
+          // 0134 A3: a gruppi i gruppi entrati (il roster non li conosce), col nome dei report e le proposte
+          gruppi: session.loginMode === 'group' ? Object.keys(students).filter(k => students[k].group).map(k => ({
+            nome: LC.displayName(students[k]), proposte: (students[k].proposals || []).length, entrato: !!students[k].deviceId
+          })) : undefined,
           // Timeline Costruisci: proposte per la dashboard di revisione + proiezione LIM
           proposals: session.mode === 'build' ? allProposals() : undefined
         });
@@ -687,17 +712,31 @@ function createLiveServer(opts) {
 
           // ── studente: entra nella sessione ──
           if (p === '/api/join') {
+            if (session.annualitaId && (session.phase === 'closed' || annualita.annualitaId !== session.annualitaId ||
+                !annualita.codiceAnno || body.codiceAnno !== annualita.codiceAnno ||
+                (annualita.iscritta && !annualita.iscritta(body.emojiKey, body.num)))) return json(res, 401, { error: 'accesso-non-valido' });
             if (body.token !== session.token) return json(res, 403, { error: 'token' });
             if (!body.deviceId || typeof body.deviceId !== 'string') return json(res, 400, { error: 'bad-device' });
-            let id, st;
+            let id, st, gruppoNick;
             if (session.loginMode === 'group') {
-              // Timeline Live (008): login a gruppi (nickname condiviso, come Lavagna).
-              const nick = LC.sanitizeText(body.nick, LC.LIMITS.nameMax);
-              if (!nick) return json(res, 400, { error: 'bad-nick' });
+              // Timeline Live (008): login a gruppi. Dallo 0134 (B5, D17) con le tre emoji di Mappa LIVE: il nick è la
+              // chiave ASCII della combinazione («volpe-fragola-razzo»), il nome nei report le emoji. Il nickname libero
+              // resta per le sessioni di prima e per i telefoni con la pagina vecchia.
+              let nick, nome;
+              if (Array.isArray(body.combo)) {
+                const v = CC.validateGroupCombo(body.combo);
+                if (!v.ok) return json(res, 400, { error: 'bad-combo' });
+                nick = v.nick; nome = v.emojiLabel;
+              } else {
+                nick = LC.sanitizeText(body.nick, LC.LIMITS.nameMax);
+                if (!nick) return json(res, 400, { error: 'bad-nick' });
+                nome = nick;
+              }
               id = LC.slugify(nick);
+              gruppoNick = nick;
               st = students[id];
               if (st && st.deviceId && st.deviceId !== body.deviceId) return json(res, 409, { error: 'identity-taken' });
-              if (!st) st = students[id] = { group: true, name: nick, deviceId: body.deviceId, joinedAt: new Date().toISOString(), finishedAt: null, answers: {} };
+              if (!st) st = students[id] = { group: true, name: nome, deviceId: body.deviceId, joinedAt: new Date().toISOString(), finishedAt: null, answers: {} };
               else st.deviceId = body.deviceId;
             } else {
               const rEntry = rosterEntry(body.emojiKey, body.num);
@@ -734,6 +773,7 @@ function createLiveServer(opts) {
             persistStudent(id); persist();
             return json(res, 200, {
               ok: true, displayName: LC.displayName(st), phase: session.phase,
+              nick: gruppoNick,   // 0134 B5: il nick con cui il telefono si fa riconoscere dopo (proposte, rientro)
               questions: LC.publicQuestions(questions), answers: st.answers || {},
               proposals: st.proposals || []   // Timeline Costruisci: ripresa proposte
             });

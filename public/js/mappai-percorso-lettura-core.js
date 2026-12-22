@@ -18,7 +18,9 @@
   const DIFFICULTIES = Object.freeze(['base', 'intermedia', 'avanzata']);
   const OPERATIONS = Object.freeze(['lessico', 'coesione', 'informazioni-esplicite', 'sequenze-cause',
     'inferenze', 'senso-funzione', 'reinserimento', 'presenza-assenza']);
-  const BLOCK_TYPES = Object.freeze(['paragraph', 'heading', 'dialogue', 'list-item']);
+  // 0137 B (gate di Giacomo, 1/11): `reference` = RIFERIMENTO, autore, raccolta, editore o fonte del testo. Valore nuovo, nessun campo nuovo:
+  // le sorgenti di prima restano valide; un'app senza lo 0137 B rifiuta una sorgente che lo usa (packet 0137, §5).
+  const BLOCK_TYPES = Object.freeze(['paragraph', 'heading', 'dialogue', 'list-item', 'reference']);
   const own = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
   const copy = value => JSON.parse(JSON.stringify(value));
   const escapeText = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -295,6 +297,88 @@
     }
     return copy(selected(snapshot, frozenIds));
   }
+  // 0137 (B1): i paragrafi di un PDF dalle righe che pdf.js dà già. extractPdfPages (app.js) compone UNA riga per
+  // pagina; qui si rileggono i pezzi con la loro posizione. Il testo di ogni riga lo compone `componi`
+  // (MappAIPdfTesto.testoPagina nel controller), così gli spazi sono quelli di sempre. Le soglie le ha fissate il banco
+  // su 14 PDF veri (packet 0137, §7): 262 confini su 273, e le parole uguali al testo estratto in tutti e 14.
+  function righeDaPezzi(items, componi) {
+    list(items, 'righe.items'); check(typeof componi === 'function', 'righe.componi');
+    const righe = []; let cur = null, ultimo = null;
+    for (const it of items) {
+      if (!it || typeof it.str !== 'string') continue;                       // marked content
+      const t = Array.isArray(it.transform) ? it.transform : [1, 0, 0, 1, 0, 0];
+      const g = { x: t[4], y: t[5], w: it.width || 0, h: it.height || Math.hypot(t[2], t[3]) || 0, verso: Math.sign(t[0]) };
+      const pieno = !!it.str.trim();
+      // riga nuova: la linea di base cambia di più di metà corpo, cambia il verso, o si torna molto indietro
+      if (pieno && (!cur || Math.abs(g.y - ultimo.y) > 0.5 * Math.max(g.h, ultimo.h, 1) || g.verso !== ultimo.verso ||
+        g.x + 0.5 < ultimo.x0 - 4 * Math.max(g.h, 1))) { cur = { items: [], x0: Infinity, x1: -Infinity, y: g.y, h: 0 }; righe.push(cur); }
+      if (!cur) continue;
+      cur.items.push(it);
+      if (pieno) {
+        cur.x0 = Math.min(cur.x0, g.x); cur.x1 = Math.max(cur.x1, g.x + g.w); cur.h = Math.max(cur.h, g.h);
+        ultimo = { y: g.y, h: g.h, verso: g.verso, x0: cur.x0 };
+      }
+    }
+    return righe.map(r => ({ text: componi(r.items), x0: r.x0, x1: r.x1, y: r.y, h: r.h || 10 })).filter(r => r.text);
+  }
+  const CHIUDE = /[.!?:»”…)]["»”’)]*$/u, TRATTINO = /^[–—]\s?/u, RISPOSTA = /^[\s._…·]{5,}$/u, MAIUSCOLA = /^[«“"(]?\p{Lu}/u;
+  const ELENCO = /^(?:[•◦▪●■□►\-*]\s+|\(?\d{1,2}[.)]\s+|\(?[a-z]\)\s+)/u;   // «a. C.», «p. 12» no: la lettera vuole la parentesi
+  // una riga breve di fonte: «(adattato da: …)», «tratto da», «liberamente adattato da», «Fonte: …», «Testo di …», «da: …»
+  const RIFERIMENTO = /^\(?\s*(?:testo\s+)?(?:(?:liberamente\s+)?(?:adattat[oa]|tratt[oa]|ridott[oa]|rielaborat[oa])\s+da\b|fonte\s*:|di\s*:|da\s*:)/iu;
+  function quantile(a, q) { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * (s.length - 1) + 0.5))] : 0; }
+  function maiuscolo(t) { const l = t.replace(/[^\p{L}]/gu, ''); return l.length >= 4 && l === l.toUpperCase() && l !== l.toLowerCase(); }
+  // pagine: [{ n, righe }] → [{ type, text, pagina }], oppure null se le posizioni non dicono niente (al più una riga per pagina):
+  // allora il chiamante tiene la divisione di oggi. Una riga piena che finisce col punto non chiude il paragrafo:
+  // la pagina non lo mostra, il docente lo divide a mano.
+  function paragrafiDaRighe(pagine, { kSalto = 1.45, kRientro = 0.9, kCorta = 0.12, kCorpo = 1.15 } = {}) {
+    list(pagine, 'paragrafi.pagine');
+    const tutte = pagine.flatMap(p => p.righe);
+    if (tutte.length < 2 || pagine.every(p => p.righe.length <= 1)) return null;
+    const corpo = quantile(tutte.map(r => r.h), 0.5) || 10, blocchi = []; let b = null, fine = null;   // fine: l'ultima riga della pagina prima, e se era corta
+    pagine.forEach(p => {
+      const R = p.righe; if (!R.length) return;
+      const sx = quantile(R.map(r => r.x0), 0.1), dx = quantile(R.map(r => r.x1), 0.9), larga = Math.max(dx - sx, 1);
+      const passi = []; for (let i = 1; i < R.length; i++) { const d = R[i - 1].y - R[i].y; if (d > 0 && d < 4 * corpo) passi.push(d); }
+      const passo = quantile(passi, 0.5) || 1.2 * corpo, corta = r => (dx - r.x1) > kCorta * larga;
+      R.forEach((r, i) => {
+        const prev = i ? R[i - 1] : null;
+        let nuovo = !b;
+        if (nuovo || RISPOSTA.test(r.text)) { /* la prima riga apre; una riga di soli puntini resta nel blocco */ }
+        else if (prev) {
+          const salto = prev.y - r.y, h = Math.max(r.h, prev.h);
+          nuovo = salto > kSalto * passo || salto < -0.5 * h ||                          // spazio grande, o la riga risale (colonna nuova)
+            r.x0 - sx > kRientro * h && prev.x0 - sx <= kRientro * h && !(R[i + 1] && R[i + 1].x0 - sx > kRientro * h) || // rientro della prima riga, non quello sospeso di un elenco
+            corta(prev) && (CHIUDE.test(prev.text) || MAIUSCOLA.test(r.text)) ||         // la riga prima è corta e chiude, o dopo comincia la maiuscola
+            (TRATTINO.test(r.text) || RIFERIMENTO.test(r.text)) && CHIUDE.test(prev.text) || // battuta di dialogo, o una fonte
+            ELENCO.test(r.text) ||                                                       // voce di elenco
+            Math.abs(r.h - prev.h) > (kCorpo - 1) * Math.min(r.h, prev.h) ||             // cambia il corpo
+            maiuscolo(prev.text) && corta(prev) && !maiuscolo(r.text) ||                 // dopo un titolo in maiuscolo
+            maiuscolo(r.text) && corta(r) && !maiuscolo(prev.text);                      // e prima, anche dopo una riga piena
+        } else {
+          // in cima alla pagina si continua il blocco di prima solo se la pagina prima finiva con una riga piena che non chiude
+          // la frase: un numero di pagina, un piè di pagina o un titolo in fondo sono righe corte
+          nuovo = !fine || fine.corta || CHIUDE.test(fine.riga.text) || r.x0 - sx > kRientro * r.h || ELENCO.test(r.text) || TRATTINO.test(r.text) ||
+            corta(r) && !CHIUDE.test(r.text);                                            // riga corta che non chiude: un titolo
+        }
+        if (nuovo) { b = { righe: [], pagina: p.n }; blocchi.push(b); }
+        b.righe.push(r);
+      });
+      fine = { riga: R[R.length - 1], corta: corta(R[R.length - 1]) };
+    });
+    return blocchi.map(k => {
+      const t = k.righe.map(r => r.text).join(' ').replace(/\s+/g, ' ').trim();
+      const type = RIFERIMENTO.test(t) && t.length <= 240 ? 'reference' : TRATTINO.test(t) ? 'dialogue' : ELENCO.test(t) ? 'list-item'
+        : k.righe.length <= 2 && t.length <= 120 && (maiuscolo(t) || k.righe.every(r => r.h > kCorpo * corpo)) ? 'heading' : 'paragraph';
+      return { type, text: t, pagina: k.pagina };
+    });
+  }
+  // I blocchi valgono solo se, senza contare gli spazi, sono il testo estratto: nessun carattere perso, aggiunto o spostato.
+  function blocchiDelPdf(blocks, raw) {
+    list(blocks, 'import.blocks');
+    blocks.forEach((b, i) => { object(b, 'import.blocks.' + i); oneOf(b.type, BLOCK_TYPES, 'import.blocks.' + i + '.type'); text(b.text, 'import.blocks.' + i + '.text'); });
+    const senza = s => s.replace(/\s+/g, '');
+    return blocks.length && senza(blocks.map(b => b.text).join('')) === senza(raw) ? blocks : null;
+  }
   // L'estrazione conserva il testo grezzo nella provenienza; il docente conferma
   // struttura ed enfasi prima della generazione. Gli ID sono coniati una volta.
   function importSource(input, newId) {
@@ -305,9 +389,11 @@
     list(pages, 'import.pages');
     pages.forEach(p => { check(Number.isSafeInteger(p.n) && p.n > 0, 'import.page'); check(typeof p.text === 'string', 'import.page.text'); });
     // Nessuna de-sillabazione o fusione di parole automatica. Il ritorno singolo
-    // resta nel blocco: non viene spacciato per un nuovo paragrafo.
-    const paragraphs = raw.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/)
-      .filter(value => value.trim()).map(value => ({ id: newId(), type: 'paragraph', text: value, emphasis: [] }));
+    // resta nel blocco: non viene spacciato per un nuovo paragrafo. Per un PDF, i blocchi
+    // ricostruiti dalle righe (0137 B1) se hanno le stesse parole; altrimenti la divisione di sempre.
+    const dalPdf = input.kind === 'pdf' && input.blocks != null ? blocchiDelPdf(input.blocks, raw) : null;
+    const paragraphs = (dalPdf || raw.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/).filter(value => value.trim())
+      .map(value => ({ type: 'paragraph', text: value }))).map(b => ({ id: newId(), type: b.type, text: b.text, emphasis: [] }));
     const draft = { schemaVersion: 1, kind: 'percorso-lettura', projectId: input.projectId,
       percorsoId: input.percorsoId, title: input.title, language: input.language,
       source: { sourceId: input.sourceId, sourceRevision: 1,
@@ -501,5 +587,5 @@
 
   return Object.freeze({ FORMATS, DIFFICULTIES, OPERATIONS, BLOCK_TYPES, richPlain, sanitizeInline, inlineHtml, validateDraft, validatePublicContent,
     initialSequence, moveBlock, projectPublicContent, resolveReference, sourceFingerprint, activityFingerprint,
-    selectReviewed, validateAssigned, verifyAssigned, freezeVersion, versionPaths, localIndex, importSource, sourceReviewDb, applySourceReview, activitiesReviewDb, applyActivitiesReview, beginActivitiesApproval, recoverActivitiesApproval, draftFingerprint });
+    selectReviewed, validateAssigned, verifyAssigned, freezeVersion, versionPaths, localIndex, righeDaPezzi, paragrafiDaRighe, importSource, sourceReviewDb, applySourceReview, activitiesReviewDb, applyActivitiesReview, beginActivitiesApproval, recoverActivitiesApproval, draftFingerprint });
 }));

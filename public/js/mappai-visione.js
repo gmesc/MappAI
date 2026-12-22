@@ -481,35 +481,47 @@
         sp.className = 'de-spacer';
         barra.appendChild(sp);
 
-        function btn(azione, etichetta, icona, ruolo, titolo) {
+        function btn(azione, etichetta, icona, ruolo, titolo, soloIcona = false) {
             var b = document.createElement('button');
             b.type = 'button';
             b.className = 'de-btn' + (ruolo === 'primario' ? ' de-primary' : '') +
                 (ruolo === 'distruttivo' ? ' de-btn--rosso' : '');
             b.setAttribute('data-azione', azione);
-            if (titolo) b.title = titolo;
-            b.innerHTML = '<i data-lucide="' + icona + '" class="w-4 h-4"></i> ' +
-                String(etichetta).replace(/</g, '\u003c');
+            if (titolo || soloIcona) b.title = titolo || etichetta;
+            if (soloIcona) b.setAttribute('aria-label', etichetta);
+            b.innerHTML = (icona ? '<i data-lucide="' + icona + '" aria-hidden="true"></i>' : '') +
+                (soloIcona ? '' : String(etichetta).replace(/&/g, '&amp;').replace(/</g, '&lt;'));
             barra.appendChild(b);
             return b;
         }
 
         if (editor) {
-            btn('annulla', t('de_undo', 'Annulla'), 'undo-2');
+            var annulla = btn('annulla', t('de_undo', 'Annulla'), 'undo-2', null,
+                t('vs_annulla_tip', 'Torna all’ultima versione salvata'), true);
+            annulla.className = 'de-zbtn';
+            var cronologia = document.createElement('span');
+            cronologia.className = 'de-undo';
+            barra.insertBefore(cronologia, annulla);
+            cronologia.appendChild(annulla);
             /* «Rigenera materiali» solo se chi ospita sa farlo (`opts.onRigenera`):
                la superficie non conosce la pipeline, chiede a chi la monta */
             if (opts && opts.onRigenera) {
                 btn('rigenera', t('vs_rigenera', 'Rigenera materiali'), 'refresh-cw', null,
                     t('vs_rigenera_tip', 'Rifà domande aperte, flashcard e sintesi da questa scheda, sovrascrivendo i materiali attuali.'));
             }
-            btn('pdf', t('de_pdf', 'Crea PDF'), 'file-down');
-            btn('salva', t('de_save', 'Salva'), 'save', 'primario');
-            btn('esci', t('de_exit', 'Esci'), 'log-out');
+            var pdf = btn('pdf', 'PDF', 'chevron-down');
+            pdf.innerHTML = window.MappAINomePdf?.contenuto() || 'PDF';
+            pdf.setAttribute('data-menu-pdf', '');
+            pdf.setAttribute('aria-haspopup', 'menu');
+            pdf.setAttribute('aria-expanded', 'false');
+            btn('salva', t('de_save', 'Salva'), 'save', null, null, true);
+            btn('esci', t('de_exit', 'Esci'), null, 'primario');
         } else {
             btn('scarta', t('vs_scarta', 'Non usare questa foto'), 'trash-2', 'distruttivo');
             btn('ok', t('vs_usa', 'Usa questa fonte'), 'check', 'primario');
         }
         box.insertBefore(barra, box.firstChild);
+        if (editor) window.MappAIDocEditor?.montaTipografiaCorrezione?.(barra, box);
     }
 
     function montaSuperficie(scheda, opts) {
@@ -611,9 +623,9 @@
                editor la via di mezzo è «Salva ed esci». */
             function suEsc(e) {
                 if (e.key !== 'Escape') return;
-                /* un modale del motore sopra la superficie ha la precedenza:
-                   il suo ESC lo gestisce lui */
-                if (document.querySelector('.mm-overlay')) return;
+                /* Il menu PDF gestisce Esc sul proprio elemento. Il listener in
+                   cattura della scheda deve lasciarlo arrivare al menu. */
+                if (document.querySelector('.mm-overlay,.mm-pdf-menu')) return;
                 e.stopPropagation(); e.preventDefault();
                 chiediUscita();
             }
@@ -671,7 +683,7 @@
                         el.value = val;
                     });
                 } else if (a === 'pdf') {
-                    if (opts.onPdf) opts.onPdf(fatta());
+                    if (opts.onPdf) window.MappAINomePdf.apri(b, modo => opts.onPdf(fatta(), modo));
                 } else if (a === 'rigenera') {
                     /* prima si SALVA (stessa strada del bottone Salva: la
                        rigenerazione parte dall'ultimo stato scritto, mai da

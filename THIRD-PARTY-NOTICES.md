@@ -15,7 +15,7 @@ sotto **SIL Open Font License 1.1**. Il testo di ciascuna licenza viaggia con l'
 | Font | Copyright | Licenza | Testo |
 |---|---|---|---|
 | Space Mono | 2016 The Space Mono Project Authors | OFL 1.1 | `public/js/vendor/SpaceMono-OFL.txt` |
-| Atkinson Hyperlegible | 2020 Braille Institute of America, Inc. | OFL 1.1 | `public/fonts/OFL-Atkinson.txt` |
+| Atkinson Hyperlegible Next | 2020–2024 The Atkinson Hyperlegible Next Project Authors | OFL 1.1 | `public/fonts/OFL-Atkinson.txt` |
 | TM Sans, TM Alt | 2013 Luciano Perondi, da Titillium © 2008-2011 Accademia di Belle Arti di Urbino | OFL 1.1 | `public/fonts/OFL-TestMe.txt` |
 | DejaVu Sans (solo alcuni glifi) | 2003 Bitstream, Inc.; modifiche DejaVu di pubblico dominio | Bitstream Vera License | `public/fonts/LICENSE-DejaVu.txt` |
 | MappAI Emoji (`MappAIEmoji.ttf` 27 glifi, `MappAIEmojiApp.ttf` ~114, da Noto Color Emoji) | 2013-2024 Google Inc. e collaboratori | OFL 1.1 | `public/fonts/OFL-NotoColorEmoji.txt` |
@@ -34,7 +34,7 @@ ripiego quando un glifo manca. Lo strumento che li produce è `tools/font/prepar
 
 ⚠️ **Titillium e TestMe hanno un Reserved Font Name** (OFL 1.1 §3): una versione modificata
 non può usare quel nome. Per questo le famiglie modificate si chiamano **TM Sans** e
-**TM Alt**, non «TestMe». Space Mono e Atkinson Hyperlegible non dichiarano nomi riservati,
+**TM Alt**, non «TestMe». Space Mono e Atkinson Hyperlegible Next non dichiarano nomi riservati,
 quindi le versioni modificate tengono il nome originale, con la derivazione scritta nella
 tabella `name` di ogni file.
 
@@ -51,6 +51,7 @@ tabella `name` di ogni file.
 | Lucide icons | ISC |
 | Tailwind CSS | MIT |
 | qrcode-generator — Kazuhiko Arase | MIT |
+| jsQR 1.4.0 — Cozmo e contributori, lettura della conferma tramite webcam nel banco dei cartoncini | Apache-2.0 (`public/js/vendor/jsqr/LICENSE`) |
 | graphology + plugin (bundle `mappai-graphology.min.js`) | MIT |
 | **lamejs** — encoder MP3 in JS, da `github.com/zhuker/lamejs` | **LGPL-3.0** |
 | rsvp-reading — Thomas Kolmans, `github.com/thomaskolmans/rsvp-reading` (lettera di fissazione e pause, riscritte in `mappai-rsvp-core.js`) | MIT, Copyright (c) 2025 |
@@ -98,6 +99,10 @@ quindi la sua licenza vale per quello che spediamo:
   `public/js/vendor/katex-LICENSE.txt`. I font KaTeX sono coperti dalla stessa MIT del
   progetto KaTeX. Dal foglio sono stati tolti i `@font-face` woff/ttf: si ridistribuisce il
   solo woff2, che Chromium legge.
+
+## Scanner dei cartoncini
+
+Il rilevatore dei cartoncini include `cv.js` e `aruco.js` di [js-aruco2 2.0.0](https://github.com/damianofalcioni/js-aruco2), licenza MIT. Il dizionario AprilTag 16h5 conserva la licenza BSD e l’attribuzione ai Regents of the University of Michigan nella sua intestazione. I file e le licenze sono in `public/js/vendor/js-aruco2/`.
 
 ## Dati di terzi: fuori dal repository
 

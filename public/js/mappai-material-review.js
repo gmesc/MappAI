@@ -106,7 +106,7 @@
     function registeredIds(items) {
         return new Set(items.flatMap(item => item && Array.isArray(item.citations) ? item.citations.filter(Boolean).map(c => String(c.id)) : []));
     }
-    function deterministic(item, sharedIds) {
+    function deterministic(item, sharedIds, chatMaterials) {
         const out = [];
         const add = (field, problem, after) => out.push(issue(item, field, problem,
             [{ source: 'Controllo strutturale', text: JSON.stringify(item[field] === undefined ? null : item[field]),
@@ -127,7 +127,8 @@
         }
         if (item.kind === 'open') {
             if (!meaningful(item.guide)) add('guide', 'La traccia di risposta manca o è un segnaposto.');
-            if (!Array.isArray(item.criteria) || !item.criteria.length || item.criteria.some(c => !meaningful(c))) {
+            if ((!chatMaterials || own(item, 'criteria')) &&
+                (!Array.isArray(item.criteria) || !item.criteria.length || item.criteria.some(c => !meaningful(c)))) {
                 add('criteria', 'Manca almeno un criterio di correzione con contenuto leggibile.');
             }
             if (own(item, 'lines') && (!Number.isInteger(item.lines) || item.lines < 3 || item.lines > 12)) {
@@ -173,7 +174,7 @@
             return [row];
         });
     }
-    function validate(items) {
+    function validate(items, opts) {
         const issues = [], seen = new Set();
         if (!Array.isArray(items)) return { ok: false, issues: [{ type: 'structure', blocking: true, problem: 'Elenco dei materiali non valido.' }] };
         const citations = registeredIds(items);
@@ -183,7 +184,7 @@
                 issues.push({ id: 'invalid-item-' + index, type: 'structure', blocking: true,
                     target: { kind: 'item', id, field: '$item' }, hasProposal: false,
                     problem: 'ID mancante/duplicato o tipo di materiale non riconosciuto.' });
-            } else deterministic(item, citations).forEach(i => issues.push(i));
+            } else deterministic(item, citations, opts?.chatMaterials === true).forEach(i => issues.push(i));
             seen.add(id);
         });
         return { ok: issues.length === 0, issues };
@@ -557,7 +558,12 @@ ${JSON.stringify(targets)}`;
         try { input = Array.isArray(items) ? copy(items) : []; }
         catch (_) { report.checkStatus = 'incomplete'; report.reason = 'Materiali non serializzabili'; return report; }
         const material = typeof opts.material === 'string' ? opts.material : str(opts.material && opts.material.material);
-        const sources = sourceEntries(opts.material), decisions = teacherDecisions(opts.review);
+        const sources = sourceEntries(opts.material);
+        // Il documento chat ha decisioni proprie e non attraversa G1.
+        const decisions = opts.chatMaterials === true && Array.isArray(opts.chatDecisions)
+            ? opts.chatDecisions.filter(d => d && d.origin === 'teacher' && d.issueId)
+                .map(d => ({ ...copy(d), amendedText: Grounding.amendmentText(d) }))
+            : teacherDecisions(opts.review);
         report.reference = { originalSourceCount: sources.length, teacherDecisionCount: decisions.length };
         report.checkpoint = { version: CHECKPOINT_VERSION,
             context: fingerprint({ material, sources, decisions, aiContext: opts.aiContext || null,
@@ -597,7 +603,7 @@ ${JSON.stringify(targets)}`;
                 report.coverage.skipped.push({ id, index, reason: 'ID mancante/duplicato o tipo di materiale non riconosciuto' }); return;
             }
             item.id = id; valid.push(item); report.coverage.deterministicIds.push(id);
-            deterministic(item, citations).forEach(i => report.issues.push(i));
+            deterministic(item, citations, opts.chatMaterials === true).forEach(i => report.issues.push(i));
             processingMetatext(item).forEach(row => {
                 const prior = repeatedDecision({ field: row.target.field }, item, decisions, row.evidence[0]);
                 if (prior) report.suppressed.push({ id, decisionId: prior, problem: row.problem, reason: 'Decisione già presa senza nuova contraddizione verificabile' });

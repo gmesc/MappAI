@@ -81,6 +81,7 @@
         try { names = core().labels(ctx.db, ref); } catch (e) { toast(message(e), 'warning'); return; }
         const original = pending ? core().draft(review, ref) : ref.rel;
         const originalNone = pending ? core().draftNone(review, ref) : ref.relNone === true;
+        const spiegazione = window.MappAISpiegazioni?.testo(core().find(ctx.db,ref));
         let value = original, none = originalNone, saving = false, box, saved;
         const R = window.MappAIRelations, lang = /^en/.test(window.currentLanguage || '') ? 'en' : 'it';
         const families = Object.keys(R.EDGE_FAMILIES);
@@ -96,6 +97,7 @@
                 { id: 'relation', titolo: t('le_words', 'Parole del collegamento'), testo: help, etichette: 'sopra',
                     campi: [{ id: 'relation', etichetta: t('le_label', 'Relazione'), valore: original }] },
                 { id: 'preview', titolo: t('le_sentence', 'Leggi la frase completa'), testo: sentence(value), accento: true },
+                ...(spiegazione ? [{id:'spiegazione', titolo:window.MappAISpiegazioni.titolo(), testo:spiegazione}] : []),
                 { id: 'suggestions', titolo: t('le_suggestions', 'Suggerimenti per tipo di relazione'),
                     testo: t('le_suggestions_help', 'Scegli un suggerimento oppure scrivi con parole tue. Confronta il significato e il verso con la fonte: il suggerimento non è una verifica.'),
                     campi: [{ id: 'family', tipo: 'scelta', etichetta: t('le_family', 'Tipo di relazione'),
@@ -112,6 +114,11 @@
                 const preview = box.querySelector('[data-sez="preview"] .mm-testo');
                 preview.setAttribute('aria-live', 'polite');
                 preview.style.overflowWrap = 'anywhere';
+                if (spiegazione) {
+                    const nota = box.querySelector('[data-sez="spiegazione"] .mm-testo');
+                    nota.style.whiteSpace = 'pre-wrap';
+                    nota.style.overflowWrap = 'anywhere';
+                }
                 const update = () => {
                     value = input.value;
                     if (value.trim()) { none = false; if (select.value === 'none') { select.value = R.getEdgeFamilyKey(value); suggest(); } }

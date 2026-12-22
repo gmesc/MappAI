@@ -40,24 +40,28 @@
 
   /* Il primo campo: le classi, poi gli allievi, nell'ordine in cui arrivano (chi
      chiama li ordina con `MappAIConsoleBento.ordinaElenco`, una regola sola). Il
-     valore porta il tipo: «c:<id>» per una classe, «a:<nome>» per un allievo. */
+     valore porta il tipo e l'ID. Il nome serve solo al vecchio formato senza ID. */
   function scelteChi(classi, allievi) {
     var out = [];
     (Array.isArray(classi) ? classi : []).forEach(function (c) {
       if (!c || !_s(c.name).trim()) return;
-      out.push({ tipo: 'classe', valore: 'c:' + _s(c.id), id: _s(c.id), nome: _s(c.name), sede: _s(c.sede), etichetta: _s(c.name) });
+      const omonima = classi.some(altra => altra && altra !== c && _chiave(c.name) === _chiave(altra.name));
+      const etichetta = omonima ? [c.name, c.sede, _fc().annoVisibile(c.year)].filter(Boolean).join(' · ') : _s(c.name);
+      out.push({ tipo: 'classe', valore: 'c:' + _s(c.id), id: _s(c.id), ...(c.classDir ? { classDir: c.classDir } : {}), nome: _s(c.name), sede: _s(c.sede), etichetta });
     });
     (Array.isArray(allievi) ? allievi : []).forEach(function (p) {
       var n = p && _s(p.nickname).trim();
       if (!n) return;
-      out.push({ tipo: 'allievo', valore: 'a:' + n, nome: n, etichetta: n });
+      out.push({ tipo: 'allievo', valore: 'a:' + (p.profiloId || n), nome: n, etichetta: n,
+        ...(p.profiloId && { profiloId: p.profiloId }) });
     });
     return out;
   }
   function sceltaDa(valore, scelte) {
     var v = _s(valore);
     if (!v) return null;
-    return (Array.isArray(scelte) ? scelte : []).filter(function (s) { return s.valore === v; })[0] || null;
+    const corrispondenze = (Array.isArray(scelte) ? scelte : []).filter(s => s.valore === v);
+    return corrispondenze.length === 1 ? corrispondenze[0] : null;
   }
 
   /* Dove va: una classe in `Classi/<sede-classe>/<materia>`, un allievo in
@@ -71,9 +75,10 @@
     if (scelta.tipo === 'allievo') {
       var a = F.safeName(scelta.nome, '');
       if (!a) return null;
-      return { base: 'students', parti: [a, disc], classeNome: '', classDir: null, allievo: scelta.nome, materia: m, discDir: disc };
+      return { base: 'students', parti: [a, disc], classeNome: '', classDir: null, allievo: scelta.nome, materia: m, discDir: disc,
+        ...(scelta.profiloId && { profiloId: scelta.profiloId }) };
     }
-    var classDir = F.mapClassFolder(scelta.sede || '', scelta.nome);
+    var classDir = F.mapClassFolder(scelta.sede || '', scelta.nome, scelta.classDir);
     return { base: 'maps', parti: F.mapVaultParents(classDir, m), classeNome: scelta.nome, classDir: classDir, allievo: '', materia: m, discDir: disc };
   }
 
@@ -114,6 +119,13 @@
     r.cls = classe ? scelta.nome : null;
     r.clsId = classe ? (scelta.id || null) : null;
     r.classDir = classe ? dest.classDir : null;
+    if (dest?.profiloId) {
+      r.profiloId = dest.profiloId;
+      r.studentDir = dest.allievo;
+    } else {
+      delete r.profiloId;
+      delete r.studentDir;
+    }
     r.disc = dest ? dest.materia : null;
     r.discDir = dest ? dest.discDir : null;
     return r;

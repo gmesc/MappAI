@@ -96,6 +96,10 @@
       '<span class="tr-cons__t">' + esc(consegna) + '</span></div></div>';
   }
 
+  /* 0138: le etichette di `MODES` (mappai-tutor-teacher.js). Una copia qui perché il report lo scrive
+     anche il server, che quel modulo non lo carica; prima il badge diceva «Modalità: socratic». */
+  var MODI = { socratic: 'Socratico', explain: 'Spiega tu', ask: 'Interroga tu', devil: 'Dubbio', connect: 'Collega', recall: 'Ripasso' };
+
   function buildTutorReportHtml(results) {
     var s = (results && results.session) || {};
     var students = (results && results.students) || [];
@@ -103,7 +107,7 @@
     var css = H ? H.stile({ accento: ACCENTO, report: true, brand: 'MappAI · Chiedi e Rispondi', mappa: s.name || '' }) + '\n' +
       H.stileReport({ accento: ACCENTO, fondoAccento: FONDO }) : '';
     var testata = H ? conConsegna(H.testata({ titolo: titolo, tipo: s.topic || '', data: s.startedAt ? H.data(new Date(s.startedAt)) : false,
-      classe: s.className || '', badge: 'Modalità: ' + (s.mode || '') + ' · cap ' + (s.cap || '') + ' scambi' }), s.writingBrief)
+      classe: s.className || '', badge: 'Modalità: ' + (MODI[s.mode] || s.mode || '') + (s.cap ? ' · al massimo ' + s.cap + ' scambi' : '') }), s.writingBrief)
       : '<h1>' + esc(titolo) + '</h1>' + (s.writingBrief ? '<p>Consegna: ' + esc(s.writingBrief) + '</p>' : '');
     return '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +

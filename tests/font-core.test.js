@@ -7,10 +7,12 @@ const F = require('../public/js/mappai-font-core.js');
 const PL = require('../public/js/mappai-print-layout.js');
 
 // ── il catalogo ─────────────────────────────────────────────────────────────
-test('catalogo: i quattro caratteri, Space Mono per primo e come default', () => {
+test('catalogo: quattro caratteri e Atkinson Hyperlegible Next come default', () => {
     const ids = F.elenco().map(f => f.id);
     assert.deepStrictEqual(ids, ['space-mono', 'testme-sans', 'testme-alt', 'atkinson']);
-    assert.strictEqual(F.DEFAULT, 'space-mono');
+    assert.strictEqual(F.DEFAULT, 'atkinson');
+    assert.strictEqual(F.font().famiglia, 'Atkinson Hyperlegible Next');
+    assert.strictEqual(F.font('atkinson').etichetta, F.font().famiglia);
     assert.ok(F.valido('atkinson'));
     assert.ok(!F.valido('opendyslexic'), 'OpenDyslexic è in pensione');
     assert.ok(!F.valido(''));
@@ -19,8 +21,8 @@ test('catalogo: i quattro caratteri, Space Mono per primo e come default', () =>
 test('font(): un id ignoto NON lancia, ripiega sul default', () => {
     // Un documento salvato con un carattere che poi esce dal catalogo deve
     // restare apribile: la sua sorgente non si può perdere per una veste.
-    assert.strictEqual(F.font('mai-esistito').id, 'space-mono');
-    assert.strictEqual(F.font(null).id, 'space-mono');
+    assert.strictEqual(F.font('mai-esistito').id, 'atkinson');
+    assert.strictEqual(F.font(null).id, 'atkinson');
     assert.strictEqual(F.font('testme-alt').id, 'testme-alt');
 });
 
@@ -28,7 +30,8 @@ test('font(): un id ignoto NON lancia, ripiega sul default', () => {
 test('risolvi: il documento vince sull app, l app vince sul default', () => {
     assert.strictEqual(F.risolvi('atkinson', 'testme-sans'), 'atkinson');
     assert.strictEqual(F.risolvi('', 'testme-sans'), 'testme-sans');
-    assert.strictEqual(F.risolvi(null, null), 'space-mono');
+    assert.strictEqual(F.risolvi(null, null), 'atkinson');
+    assert.strictEqual(F.risolvi(null, 'space-mono'), 'space-mono');
     // un id sporco nel documento non deve trascinarsi dietro il default:
     // sotto c'è comunque la scelta dell'app
     assert.strictEqual(F.risolvi('boh', 'atkinson'), 'atkinson');
@@ -80,7 +83,11 @@ test('metriche: headAdvance NON si deriva da advance + letter-spacing', () => {
     // larghe della media e la testata sborderebbe.
     const LS = PL.get().flash.type.headLetterSpacing;
     assert.strictEqual(LS, 0.06, 'il letter-spacing della testata è cambiato: rimisurare i font');
-    for (const id of ['testme-sans', 'testme-alt', 'atkinson']) {
+    const next = F.metriche('atkinson');
+    assert.strictEqual(next.advance, 0.580);
+    assert.strictEqual(next.headAdvance, 0.675);
+    assert.ok(next.headAdvance > next.advance + LS);
+    for (const id of ['testme-sans', 'testme-alt']) {
         const m = F.metriche(id);
         assert.ok(m.headAdvance > m.advance + LS + 0.05,
             id + ': la somma darebbe ' + (m.advance + LS).toFixed(3) +

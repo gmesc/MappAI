@@ -64,7 +64,9 @@
             const ref = { source: s, target: t, rel: l.rel || '' };
             if (l.id != null) ref.id = String(l.id);
             if (l.relNone === true && !ref.rel) ref.relNone = true;
-            out.push({ s, t, rel: ref.rel, isCross: !!l.isCross, _uid: out.length, ref });
+            const edge = { s, t, rel: ref.rel, isCross: !!l.isCross, _uid: out.length, ref };
+            if (!l.isBridge && typeof l.explanation === 'string' && l.explanation.trim()) edge.explanation = l.explanation;
+            out.push(edge);
         });
         return out;
     }

@@ -9,6 +9,61 @@
   const clone = x => JSON.parse(JSON.stringify(x));
   const t = (key, fallback) => window.t ? window.t(key, fallback) : fallback;
   const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // 0146: lettura non mutante dei conteggi salvati, condivisa con la consegna.
+  // Totali storici senza ripartizione non dimostrano la completezza per area.
+  R.readGenerationQuantity = function (g) {
+    const b = g && g.breakdown, keys = ['requested', 'produced', 'missing', 'excess'];
+    const counts = row => row && keys.every(k => Number.isSafeInteger(row[k]) && row[k] >= 0);
+    if (!counts(g) || !b || b.version !== 1 || b.status !== 'recorded' ||
+        !['mc', 'open', 'flashcards'].includes(b.type) || typeof b.angle !== 'string' || !b.angle ||
+        !Array.isArray(b.branches) || !b.branches.length) return null;
+    const ids = new Set();
+    for (const row of b.branches) {
+      if (!counts(row) || typeof row.id !== 'string' || !row.id || ids.has(row.id) ||
+          row.missing !== Math.max(0, row.requested - row.produced) ||
+          row.excess !== Math.max(0, row.produced - row.requested) || !Array.isArray(row.reasons) ||
+          row.reasons.some(x => !['ramo-vuoto', 'risposta-assente', 'scarto-strutturale', 'duplicato', 'sconosciuto'].includes(x))) return null;
+      ids.add(row.id);
+    }
+    return keys.every(k => b.branches.reduce((sum, row) => sum + row[k], 0) === g[k]) ? g : null;
+  };
+  function quantityView(manifest) {
+    const entries = new Map(Object.entries(manifest.steps?.B?.quantities || {}).map(([key, generation]) => [key, { generation }]));
+    Object.entries(manifest.review.drafts?.B || {}).forEach(([key, draft]) => entries.set(key, draft));
+    const formats = { mc: ['cq_mc', 'Scelta multipla'], open: ['cq_open', 'Domande aperte'], flashcards: ['cq_flash', 'Flashcard'] };
+    const angles = { definizione: 'Definizione', causa: 'Causa', conseguenza: 'Conseguenza', esempio: 'Esempio concreto',
+      confronto: 'Confronto', eccezione: 'Eccezione / limite', applicazione: 'Applicazione / inferenza' };
+    const summary = (g, label) => t('mp_quantity_short', '{f}: richieste {t}, prodotte {n}, mancanti {m}.')
+      .replace('{f}', label).replace('{t}', g.requested).replace('{n}', g.produced).replace('{m}', g.missing);
+    const rows = [];
+    for (const [key, draft] of entries) {
+      const b = draft?.generation?.breakdown;
+      const matches = b && key === b.type + '-' + b.angle && (!draft?.type || draft.type === b.type) && (!draft?.angle || draft.angle === b.angle);
+      const g = matches ? R.readGenerationQuantity(draft?.generation) : null;
+      if (g && !g.missing && !g.excess) continue;
+      const format = formats[draft?.type || b?.type];
+      let label = draft?.title || (Array.isArray(format) ? t(...format) : t('rv_material', 'Materiale'));
+      if (!draft?.title && own(angles, b?.angle)) label += ' · ' + t('qa_' + b.angle, angles[b.angle]);
+      if (!g) {
+        rows.push('<p>' + esc(t('mp_quantity_unavailable', '{f}: le quantità iniziali per area non sono disponibili.').replace('{f}', label)) + '</p>');
+        continue;
+      }
+      let text = summary(g, label);
+      if (g.excess) text += ' ' + t('mp_quantity_excess', 'In più su altre aree: {e}; non coprono le mancanti.').replace('{e}', g.excess);
+      rows.push('<p>' + esc(text) + '</p>');
+      g.breakdown.branches.filter(row => row.missing || row.excess).forEach(row => {
+        let detail = summary(row, row.label || t('mp_quantity_area', 'Area senza nome'));
+        if (row.excess) detail += ' ' + t('mp_quantity_area_excess', 'In più: {e}.').replace('{e}', row.excess);
+        if (row.reasons.includes('ramo-vuoto')) detail += ' ' + t('mp_quantity_empty_area', 'L’area non contiene testo da usare per la generazione.');
+        rows.push('<p>' + esc(detail) + '</p>');
+      });
+    }
+    if (!rows.length) return null;
+    const box = document.createElement('div'); box.id = 'mrv-batch-coverage'; box.className = 'mrv-retry-summary';
+    box.innerHTML = '<strong>' + esc(t('mp_quantity_title', 'Quantità dei materiali')) + '</strong>' + rows.join('') +
+      '<p>' + esc(t('mp_quantity_help', 'Questi numeri descrivono i materiali ottenuti alla generazione, prima delle tue eventuali esclusioni. Non indicano quanti materiali sono stati controllati.')) + '</p>';
+    return box;
+  }
   const versions = new Map();
   let writes = Promise.resolve(), busy = false, committing = false;
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o || {}, k);
@@ -761,8 +816,10 @@
     const final = manifest.review.final;
     /* 0090 (parte B): chiusa «più tardi», ESC o «Chiudi» torna in ELABORA — la regola sta in `versoElabora` */
     const extra = versoElabora();
-    if (opts && opts.alza) R.open(s.activeVaultPath, manifest, Object.assign({ final: !!(final && final.review), alza: true }, extra));
-    else R.open(s.activeVaultPath, manifest, Object.assign({ final: !!(final && final.review) }, extra));
+    /* 0135, lotto 2: `g1` apre la G1 anche quando c'è una G2 (il chip «Completa revisione» di ELABORA) */
+    const g2 = !(opts && opts.g1) && !!(final && final.review);
+    if (opts && opts.alza) R.open(s.activeVaultPath, manifest, Object.assign({ final: g2, alza: true }, extra));
+    else R.open(s.activeVaultPath, manifest, Object.assign({ final: g2 }, extra));
   };
   R.finishMapOnly = async function (giro) {
     if ((!R.enabled() && !giro) || !state().db.nodes.length) return;
@@ -2273,15 +2330,8 @@
       content.appendChild(info);
       if (readingSource) renderReadingSource(r, editable);
       if (isFinal) {
-        const shortBatches = Object.values(manifest.review.drafts?.B || {}).filter(draft =>
-          Number.isFinite(draft.generation?.requested) && Number.isFinite(draft.generation?.produced) && draft.generation.produced < draft.generation.requested);
-        if (shortBatches.length) {
-          const batch = document.createElement('div'); batch.id = 'mrv-batch-coverage'; batch.className = 'mrv-retry-summary';
-          batch.innerHTML = '<strong>' + esc(t('rv_batch_short_title', 'Il lotto contiene meno domande del previsto')) + '</strong>' + shortBatches.map(draft =>
-            '<p>' + esc((draft.title || t('rv_material', 'Materiale')) + ': ' + draft.generation.produced + ' / ' + draft.generation.requested) + '</p>').join('') +
-            '<p>' + esc(t('rv_batch_short_help', 'Questi numeri descrivono le domande ottenute alla generazione. Verifica quali obiettivi sono coperti prima di aggiungere altre domande.')) + '</p>';
-          content.appendChild(batch);
-        }
+        const quantities = quantityView(manifest);
+        if (quantities) content.appendChild(quantities);
       }
       if (r.initial.retrySummary) {
         const retry = r.initial.retrySummary, summary = document.createElement('p');
@@ -2932,6 +2982,193 @@
     });
     modal.querySelector('#mrv-title').focus();
     return modal;
+  };
+  let chatOpening = 0;
+  let chatPanel = null;
+  R.closeChatMaterial = function (options) {
+    ++chatOpening;
+    return chatPanel ? chatPanel.close(options) : false;
+  };
+
+  R.openChatMaterial = async function (ref, itemId, options = {}) {
+    const vault = window.MappAIChatMaterialiVault, judge = window.MappAIChatMaterialiRevisione;
+    const selectedProject = storage()?.currentProjectId, selectedPath = state()?.activeVaultPath;
+    const sameProject = () => selectedProject === storage()?.currentProjectId && selectedPath === state()?.activeVaultPath;
+    if (chatPanel && !chatPanel.current()) chatPanel.close({ restore: false });
+    if (chatPanel || document.getElementById('mappai-teacher-review')) return false;
+    const request = ++chatOpening, host = options.host;
+    if (!host) {
+      const type = ref.type || (await vault.readReview(ref)).type;
+      if (request !== chatOpening || !sameProject()) return false;
+      return vault.open({ ...ref, type, bancoChat: true, bancoItemId: itemId });
+    }
+    const current = () => sameProject() && ref.projectId === selectedProject && ref.vaultPath === selectedPath &&
+      host.isConnected && (!options.assertCurrent || options.assertCurrent());
+    if (!current()) return false;
+    let data = await vault.readReview(ref);
+    if (request !== chatOpening || !current()) return false;
+    const veste = window.MappAIBancoVeste, running = run => judge.isRunning(ref, run);
+    const first = itemId ? data.items.find(r => r.id === itemId || r.blockIds?.includes(itemId)) :
+      veste.primaRigaChat(data.items, running);
+    if (!first) throw new Error(t('chb_missing', 'Questo esercizio non è più disponibile.'));
+    let id = first.id, selectedIssue, view, fileRow;
+    let closed = false, writing = false, reading = 0;
+    const working = new Set();
+    const panel = document.createElement('aside');
+    panel.className = 'de-banco-panel';
+    panel.setAttribute('aria-labelledby', 'de-banco-title');
+    panel.innerHTML = '<header class="de-banco-head"><h2 id="de-banco-title" tabindex="-1">' +
+      esc(t('chb_banco', 'Revisione')) + '</h2><button type="button" class="de-btn de-ghost" data-chat-action="close">' +
+      esc(t('chb_return_text', 'Torna al testo')) + '</button></header><div class="de-banco-body">' +
+      '<select class="de-banco-nav" data-chat-nav aria-label="' + esc(t('chb_title', 'Revisione dei materiali')) +
+      '"></select><div data-chat-card></div><p role="status" aria-live="polite"></p></div><input hidden type="file" accept=".pdf,.docx">';
+    const el = selector => panel.querySelector(selector);
+    const nav = el('[data-chat-nav]'), card = el('[data-chat-card]'), status = el('[role=status]'), file = el('input');
+    const row = () => data.items.find(r => r.id === id);
+    const fail = e => { if (!closed) status.textContent = e.message || String(e); };
+    function render() {
+      const active = document.activeElement;
+      const next = veste.schedaChat(data, id, t, running, selectedIssue);
+      if (next.queue !== view?.queue) nav.innerHTML = next.queue;
+      nav.value = id;
+      if (next.html !== view?.html) {
+        const action = card.contains(active) && active.dataset?.chatAction;
+        const issue = active?.dataset?.issue;
+        const wasIssueSelect = active === el('[data-chat-issue]');
+        const lostFocus = card.contains(active);
+        card.innerHTML = next.html;
+        if (lostFocus) {
+          const matching = action && Array.from(card.querySelectorAll('[data-chat-action]')).find(b =>
+            b.dataset.chatAction === action && b.dataset.issue === issue);
+          (matching || (wasIssueSelect && el('[data-chat-issue]')) || nav).focus({ preventScroll: true });
+        }
+      }
+      view = next;
+      nav.disabled = writing;
+      const issueSelect = el('[data-chat-issue]');
+      if (issueSelect) issueSelect.disabled = writing;
+      panel.querySelectorAll('[data-chat-action]').forEach(b => {
+        b.disabled = writing || (working.has(id) && b.dataset.chatAction !== 'close');
+      });
+      panel.setAttribute('aria-busy', String(working.has(id)));
+    }
+    function unmount(restore, changed) {
+      if (closed) return;
+      closed = true;
+      chatPanel = null;
+      window.removeEventListener('keydown', keys, true);
+      window.removeEventListener('mappai-chat-review-changed', update);
+      panel.remove();
+      return options.returnToText?.({ restore: restore && current(), changed, row: row() });
+    }
+    function close({ restore = true } = {}) {
+      if (closed || (writing && current())) return false;
+      Promise.resolve(unmount(restore, false)).catch(e => window.showToast?.(e.message, 'error'));
+      return true;
+    }
+    async function refresh() {
+      const ticket = ++reading;
+      const next = await vault.readReview(ref);
+      if (closed || ticket !== reading) return;
+      if (!current()) { close({ restore: false }); return; }
+      data = next;
+      if (!row()) { close(); return; }
+      render();
+    }
+    function update(e) {
+      const d = e.detail;
+      if (!writing && d?.documentId === ref.documentId && d.projectId === ref.projectId && d.vaultPath === ref.vaultPath) refresh().catch(fail);
+    }
+    function keys(e) {
+      if (!host.isConnected) { close({ restore: false }); return; }
+      if (!panel.contains(e.target)) return;
+      // Le scorciatoie della console sono in cattura sul document. I controlli
+      // del pannello conservano le azioni native di Tab, Invio e delle frecce.
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+    }
+    async function act(action, targetRow, issueId, attachment) {
+      if (!current()) { close({ restore: false }); return; }
+      if (!targetRow || working.has(targetRow.id) || writing) return;
+      const opts = { assertCurrent: sameProject, version: targetRow.version };
+      working.add(targetRow.id);
+      const apply = action === 'accept';
+      if (apply) { writing = true; options.setWriting?.(true); }
+      try {
+        status.textContent = '';
+        render();
+        if (action === 'retry') await judge.retry(ref, targetRow.id, opts);
+        else if (action === 'attach') {
+          const src = await window.MappAICostruisci.leggiFonteChat(attachment);
+          if (!current() || closed) return;
+          await judge.attach(ref, targetRow.id, [src], opts);
+        } else if (apply) {
+          await vault.applyProposal(ref, targetRow.id, issueId, { ...opts, assertCurrent: current });
+          if (!closed) {
+            const visible = current();
+            await unmount(true, true);
+            if (visible && sameProject()) window.showToast?.(t('chb_accepted', 'Proposta applicata'), 'success');
+          }
+        } else {
+          await judge.decide(ref, targetRow.id, { choice: action, issueId, version: targetRow.version }, opts);
+          if (!closed && id === targetRow.id && action === 'keep') {
+            selectedIssue = undefined;
+            status.textContent = t('chb_kept', 'Originale mantenuto');
+          }
+        }
+      } catch (e) {
+        if (closed && apply) window.showToast?.(e.message, 'error');
+        else fail(e);
+      } finally {
+        working.delete(targetRow.id);
+        if (apply) { writing = false; options.setWriting?.(false); }
+        if (!closed) await refresh().catch(fail);
+      }
+    }
+    nav.onchange = () => {
+      if (writing || !data.items.some(r => r.id === nav.value)) return;
+      id = nav.value; selectedIssue = undefined;
+      status.textContent = '';
+      options.selectRow?.(row());
+      render();
+    };
+    card.addEventListener('change', e => {
+      if (e.target === el('[data-chat-issue]')) { selectedIssue = e.target.value; render(); }
+    });
+    // Il testo integrale può essere lungo. Si crea soltanto all'apertura, dal
+    // medesimo snapshot cui è ancorata la citazione. Il foglio resta fermo.
+    card.addEventListener('toggle', e => {
+      const details = e.target;
+      if (!details.open || !details.hasAttribute('data-chat-source')) return;
+      const body = details.querySelector('.de-banco-source-text');
+      if (body.childNodes.length) return;
+      const source = view.sources.find(s => s.id === details.dataset.chatSource);
+      if (!source) return;
+      const proof = view.proofs[Number(details.getAttribute('data-chat-proof') ?? -1)];
+      const at = proof?.docId === source.id ? source.text.indexOf(proof.text) : -1;
+      if (at < 0) { body.textContent = source.text; return; }
+      const mark = document.createElement('mark');
+      mark.textContent = proof.text;
+      body.append(source.text.slice(0, at), mark, source.text.slice(at + proof.text.length));
+      body.scrollTop += mark.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 3;
+    }, true);
+    panel.addEventListener('click', e => {
+      const target = e.target.closest('[data-chat-action]');
+      if (!target || target.disabled || writing) return;
+      const action = target.dataset.chatAction;
+      if (action === 'close') close();
+      else if (action === 'attach') { fileRow = row(); file.value = ''; file.click(); }
+      else if (['accept', 'reviewed', 'keep', 'retry'].includes(action)) act(action, row(), target.dataset.issue).catch(fail);
+    });
+    file.onchange = () => { if (file.files[0] && fileRow) act('attach', fileRow, null, file.files[0]).catch(fail); };
+    host.appendChild(panel);
+    try { render(); options.selectRow?.(first); }
+    catch (e) { panel.remove(); throw e; }
+    chatPanel = { close, current };
+    window.addEventListener('mappai-chat-review-changed', update);
+    window.addEventListener('keydown', keys, true);
+    el('#de-banco-title').focus({ preventScroll: true });
+    return true;
   };
   window.MappAIReview = R;
 }());

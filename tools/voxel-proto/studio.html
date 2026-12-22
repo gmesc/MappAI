@@ -3,62 +3,74 @@
 <head>
 <meta charset="UTF-8">
 <title>MappAI Studio</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../../public/css/mappai-modal-tokens.css">
 <style>
-  html, body { margin:0; min-height:100%; background:#12141c; color:#eef0f6;
-    font-family:-apple-system,'Segoe UI',sans-serif; }
-  body { overflow-y:auto; }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 26px 22px 60px; }
-  header { display:flex; align-items:center; gap:16px; margin-bottom:22px; }
-  header canvas { width:84px; height:64px; }
-  header .t1 { font-family:'Space Mono',ui-monospace,monospace; font-weight:700; font-size:26px;
-    color:#ffd9a0; text-shadow:2px 2px 0 #000; line-height:1.1; }
-  header .t2 { font-family:'Space Mono',ui-monospace,monospace; font-size:12px; letter-spacing:.5em; color:#b9c2d8; }
-  header .back { margin-left:auto; }
-  a, .linkish { color:#9fc3ee; cursor:pointer; text-decoration:none; font-size:12.5px; }
-  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:10px; }
-  .cards.sec { grid-template-columns:repeat(3,1fr); }
-  .acard { background:#1c1f2b; border:1px solid #2c3040; border-radius:12px; padding:14px;
-    cursor:pointer; transition:transform .1s,border-color .1s; }
-  .acard:hover { transform:translateY(-2px); border-color:#5b6ee1; }
-  .acard.active { border-color:#5b6ee1; background:#212536; }
-  .acard .ico { font-size:24px; }
-  .acard h3 { margin:8px 0 4px; font-size:13.5px; }
-  .acard p { margin:0; font-size:11px; color:#9aa1b4; line-height:1.45; }
-  .panel { background:#171a25; border:1px solid #262b3a; border-radius:12px; padding:16px; margin-top:14px; display:none; }
+  @font-face { font-family:'Atkinson Hyperlegible Next'; src:url('../../public/fonts/Atkinson-Regular.ttf'); font-weight:400; font-display:swap; }
+  @font-face { font-family:'Atkinson Hyperlegible Next'; src:url('../../public/fonts/Atkinson-Bold.ttf'); font-weight:700 900; font-display:swap; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--mm-neutro); color:var(--mm-testo); font:16px 'Atkinson Hyperlegible Next',sans-serif; }
+  .wrap { width:min(100%,62rem); margin:auto; padding:clamp(16px,4vw,32px); overflow-wrap:anywhere; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:var(--mm-gap); margin-bottom:var(--mm-pad); }
+  header canvas { width:60px; height:46px; }
+  header h1 { margin:0; font-size:27px; line-height:1.15; }
+  header .back { margin-inline-start:auto; }
+  a { color:var(--mm-accent); }
+  .projects, .panel {
+    background:var(--mm-fondo); border-radius:var(--mm-r-box);
+    padding:clamp(14px,2vw,22px); margin-block-start:14px;
+  }
+  .cards { display:flex; flex-wrap:wrap; gap:var(--mm-toolbar-gap-gruppi); }
+  .acard.active { background:var(--mm-accent-soft); color:var(--mm-accent); }
+  .panel { display:none; }
   .panel.open { display:block; }
-  .panel h2 { font-size:14px; margin:0 0 10px; color:#cdd3e0; }
-  .panel h4 { font-size:12px; margin:14px 0 6px; color:#8a91a5; text-transform:uppercase; letter-spacing:.05em; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0; }
+  .projects h2, .panel h2 { font-size:var(--mm-fs-titolo); margin:0 0 14px; }
+  .panel h4 { font-size:16px; margin:var(--mm-gap) 0 6px; }
+  .row { display:flex; gap:var(--mm-toolbar-gap-affini); flex-wrap:wrap; align-items:center; margin-block:var(--mm-gap); }
   button, select, input[type=text], input[type=number] {
-    background:#2a2e3d; color:#eef0f6; border:1px solid #3a4054; border-radius:7px;
-    padding:6px 11px; font-size:12.5px; cursor:pointer; }
-  input[type=number] { width:70px; } input[type=text] { min-width:180px; cursor:text; }
-  button:hover { background:#333850; }
-  button.primary { background:#5b6ee1; border-color:#5b6ee1; font-weight:600; }
-  button.primary:hover { background:#6c7ef0; }
-  button:disabled { opacity:.4; cursor:default; }
-  .list { display:flex; flex-direction:column; gap:6px; max-height:230px; overflow-y:auto; }
-  .list .it { background:#20242f; border:1px solid #2c3040; border-radius:8px; padding:8px 12px;
-    cursor:pointer; font-size:12.5px; display:flex; justify-content:space-between; gap:10px; }
-  .list .it:hover, .list .it.sel { border-color:#5b6ee1; }
-  .list .it small { color:#8a91a5; }
-  .floors { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; }
-  .fcard { background:#20242f; border:1px solid #2c3040; border-radius:10px; padding:10px; }
-  .fcard canvas { width:100%; height:96px; background:#101321; border-radius:6px; image-rendering:auto; }
-  .fcard .fh { display:flex; justify-content:space-between; align-items:center; margin:8px 0 2px; font-size:12.5px; }
-  .fcard .sub { font-size:10.5px; color:#8a91a5; min-height:26px; }
-  .badge { font-size:10px; padding:2px 7px; border-radius:99px; font-weight:600; }
-  .badge.ok { background:#1d3a24; color:#7fd98a; } .badge.warn { background:#3a331d; color:#e0c46a; }
-  .badge.err { background:#3a1d1d; color:#e07a7a; } .badge.proc { background:#25293a; color:#8a91a5; }
-  .field { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; font-size:12.5px; }
-  .note { font-size:11px; color:#7b8194; margin-top:8px; }
-  .dim { color:#8a91a5; font-size:11.5px; }
-  #toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%);
-    background:rgba(28,28,26,.94); color:#f0efe9; padding:9px 18px; border-radius:8px;
-    font-size:13px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:50; }
-  label.ck { display:flex; gap:6px; align-items:center; font-size:12px; cursor:pointer; }
+    color:var(--mm-testo); background:var(--mm-toolbar-fondo); border:0; border-radius:var(--mm-r-btn);
+    min-height:var(--mm-ctl-h); max-width:100%; padding:0 12px; font:inherit; }
+  button, select { cursor:pointer; }
+  button:where(:not(#p-garden *)) {
+    padding:var(--mm-btn-pad-testo); line-height:1.25; font-weight:400; overflow-wrap:anywhere;
+  }
+  #p-garden button, button.primary, button.acard.active { font-weight:700; }
+  .panel:not(#p-garden) :is(input[type=text], input[type=number], select) {
+    padding:0 var(--mm-btn-pad-testo);
+    font-size:var(--mm-fs-testo); font-weight:400; line-height:1.25;
+  }
+  .panel:not(#p-garden) :is(input[type=text], input[type=number]) { background:var(--mm-fondo); border:1px solid var(--mm-bordo); }
+  .panel:not(#p-garden) select { color:var(--mm-testo-2); }
+  @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+    .panel:not(#p-garden) .list:has(.it) { padding:4px max(4px,1%); }
+  }
+  .panel:not(#p-garden) label { max-width:100%; }
+  button:where(:not(.primary), #p-garden *):hover:enabled { background:var(--mm-toolbar-hover-fondo); color:var(--mm-toolbar-hover-testo); }
+  button.primary { background:#6ee7b7; }
+  button:disabled { opacity:.6; cursor:default; }
+  :is(a,button,select,input):focus-visible { outline:2px solid var(--mm-focus); outline-offset:2px; }
+  .list { display:flex; flex-direction:column; gap:6px; max-height:230px; overflow:auto; }
+  .list .it { background:var(--mm-toolbar-fondo); border:0; border-radius:var(--mm-r-btn); padding:var(--mm-btn-pad-testo);
+    cursor:pointer; display:flex; justify-content:space-between; flex-wrap:wrap; gap:7px; }
+  .list .it:hover:not(:disabled), .list .it.sel { background:var(--mm-toolbar-hover-fondo); color:var(--mm-toolbar-hover-testo); }
+  .floors { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:var(--mm-gap); }
+  .fcard { background:var(--mm-fondo-sez); border:1px solid var(--mm-bordo); border-radius:var(--mm-r-btn); padding:var(--mm-gap); }
+  .fcard canvas { width:100%; height:96px; background:#101321; border-radius:var(--mm-r-btn); }
+  .fcard .fh, .field { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:7px; margin:6px 0; }
+  .badge { padding:2px 7px; border-radius:var(--mm-r-pill); font-weight:700; }
+  .badge.ok { background:#dcfce7; color:#166534; } .badge.warn { background:#fef3c7; color:#92400e; }
+  .badge.err { background:#fee2e2; color:#991b1b; } .badge.proc { background:var(--mm-neutro); color:var(--mm-testo-2); }
+  .dim, .note, .fcard .sub, .list small { color:var(--mm-testo-2); font-size:14px; }
+  .note { margin-top:var(--mm-gap); }
+  label.ck { display:flex; gap:7px; align-items:center; cursor:pointer; }
+  .list .it:is(:hover:not(:disabled),.sel) :is(small,.badge) { background:transparent; color:inherit; }
+  #g-qr, #g-qr-big { max-width:100%; height:auto; }
+  #g-qr-overlay { padding:var(--mm-pad); }
+  #g-qr-url { overflow-wrap:anywhere; max-width:100%; }
+  #toast { position:fixed; bottom:var(--mm-pad); left:50%; transform:translateX(-50%); max-width:calc(100% - 24px);
+    background:var(--mm-testo); color:var(--mm-fondo); padding:7px 12px; border-radius:var(--mm-r-btn);
+    opacity:0; transition:opacity .15s; pointer-events:none; z-index:50; }
+  @media(prefers-reduced-motion:reduce) { #toast { transition:none; } }
 </style>
 <!-- validatore contratto §4 (UMD → window.MappAIDungeonCore) -->
 <script src="../../public/js/mappai-dungeon-core.js"></script>
@@ -69,33 +81,23 @@
 <div class="wrap">
   <header>
     <canvas id="logo" width="252" height="192"></canvas>
-    <div>
-      <div class="t1">MappAI</div>
-      <div class="t2">STUDIO</div>
-    </div>
-    <div class="back"><span class="linkish" id="go-editor-free">Apri editor libero →</span></div>
+    <h1>Memory Dungeon Studio</h1>
+    <div class="back"><button type="button" id="go-editor-free">Apri editor libero</button></div>
   </header>
 
-  <div class="cards">
-    <div class="acard" data-panel="p-garden" id="card-garden"><div class="ico">🌱</div><h3>Knowledge Garden</h3>
-      <p>Il giardino espositivo della classe: gli studenti entrano dal browser con un QR, rivendicano una parcella e costruiscono la mostra di un concetto.</p></div>
-    <div class="acard" data-panel="p-new"><div class="ico">🆕</div><h3>Nuova mappa</h3>
-      <p>Scegli un progetto o un vault: lo Studio ne estrae i requisiti (memorie per livello) e valida mentre disegni.</p></div>
-    <div class="acard" data-panel="p-vault"><div class="ico">📂</div><h3>Apri vault</h3>
-      <p>Menu dei piani del vault: anteprime, stato di validazione, regole del docente, pacchetto classe.</p></div>
-    <div class="acard" data-panel="p-resume"><div class="ico">⏪</div><h3>Riprendi</h3>
-      <p>Torna all'ultimo lavoro salvato automaticamente dall'editor.</p></div>
-    <div class="acard" data-panel="p-file"><div class="ico">📩</div><h3>Apri file</h3>
-      <p>Un piano o un pacchetto ricevuto da un collega: modificalo e salvalo nel tuo vault.</p></div>
-  </div>
-  <div class="cards sec">
-    <div class="acard" id="go-assets"><div class="ico">🧊</div><h3>Solo asset</h3>
-      <p>Vai dritto alle schede Voxel e Pixel: crea asset per la libreria senza aprire una mappa.</p></div>
-    <div class="acard" data-panel="p-draft"><div class="ico">🎲</div><h3>Genera bozza</h3>
-      <p>Layout procedurale da un seed come punto di partenza, poi lo ritocchi nell'editor.</p></div>
-    <div class="acard" data-panel="p-export"><div class="ico">📦</div><h3>Pacchetto classe</h3>
-      <p>Esporta più piani di un vault in un file unico da condividere con la classe.</p></div>
-  </div>
+  <section class="projects" aria-labelledby="studio-projects">
+    <h2 id="studio-projects">Progetti</h2>
+    <div class="cards">
+      <button type="button" class="acard" data-panel="p-garden" id="card-garden" title="Il giardino espositivo della classe: gli studenti entrano dal browser con un QR, rivendicano una parcella e costruiscono la mostra di un concetto.">Knowledge Garden</button>
+      <button type="button" class="acard" data-panel="p-new" title="Scegli un progetto o un vault: lo Studio ne estrae i requisiti (memorie per livello) e valida mentre disegni.">Nuova mappa</button>
+      <button type="button" class="acard" data-panel="p-draft" title="Layout procedurale da un seed come punto di partenza, poi lo ritocchi nell'editor.">Genera bozza</button>
+      <button type="button" class="acard" data-panel="p-vault" title="Menu dei piani del vault: anteprime, stato di validazione, regole del docente, pacchetto classe.">Apri vault</button>
+      <button type="button" class="acard" data-panel="p-resume" title="Torna all'ultimo lavoro salvato automaticamente dall'editor.">Riprendi</button>
+      <button type="button" class="acard" data-panel="p-file" title="Un piano o un pacchetto ricevuto da un collega: modificalo e salvalo nel tuo vault.">Apri file</button>
+      <button type="button" class="acard" id="go-assets" title="Vai dritto alle schede Voxel e Pixel: crea asset per la libreria senza aprire una mappa.">Solo asset</button>
+      <button type="button" class="acard" data-panel="p-export" title="Esporta più piani di un vault in un file unico da condividere con la classe.">Pacchetto classe</button>
+    </div>
+  </section>
 
   <!-- ─── KNOWLEDGE GARDEN ─── -->
   <div class="panel" id="p-garden">
@@ -126,7 +128,7 @@
             <button type="button" id="g-qr-full">🖥 QR a schermo intero</button>
           </div>
         </div>
-        <div style="flex:1;min-width:260px">
+        <div style="flex:1 1 260px;min-width:0">
           <h4>Indirizzi (uno per interfaccia di rete)</h4>
           <div class="list" id="g-urls"></div>
           <h4>Parcelle</h4>
@@ -178,7 +180,7 @@
         <label class="ck"><input type="radio" name="tela" value="flat" checked> Tela piena di pavimento</label>
         <label class="ck"><input type="radio" name="tela" value="draft"> Bozza procedurale (seed)</label>
         <label class="ck"><input type="radio" name="tela" value="pianta"> ✏️ Pianta (disegna tu la forma)</label>
-        <input type="number" id="new-seed" value="20260707" style="width:110px">
+        <input type="number" id="new-seed" value="20260707" style="width:15ch">
       </div>
       <div class="row"><button type="button" class="primary" id="new-go">Apri nell'editor →</button></div>
       <div class="note">Gli slot (spawn, scale, memorie) vengono generati automaticamente al salvataggio
@@ -234,7 +236,7 @@
   <div class="panel" id="p-draft">
     <h2>🎲 Genera bozza procedurale</h2>
     <div class="row">
-      <label>Seed: <input type="number" id="draft-seed" value="20260707" style="width:110px"></label>
+      <label>Seed: <input type="number" id="draft-seed" value="20260707" style="width:15ch"></label>
       <label>Lato: <select id="draft-size"><option>12</option><option selected>16</option><option>20</option><option>24</option></select></label>
       <button type="button" id="draft-gen">Genera</button>
       <button type="button" class="primary" id="draft-go" disabled>Apri nell'editor →</button>
@@ -415,9 +417,14 @@ function mergeVaultMaterials(fl) {
 /* ── pannelli ── */
 var panels = ['p-garden', 'p-new', 'p-vault', 'p-resume', 'p-file', 'p-draft', 'p-export'];
 document.querySelectorAll('.acard[data-panel]').forEach(function (c) {
+  c.setAttribute('aria-controls', c.dataset.panel);
+  c.setAttribute('aria-expanded', 'false');
   c.addEventListener('click', function () {
     panels.forEach(function (p) { el(p).classList.toggle('open', p === c.dataset.panel); });
-    document.querySelectorAll('.acard').forEach(function (a) { a.classList.toggle('active', a === c); });
+    document.querySelectorAll('.acard[data-panel]').forEach(function (a) {
+      a.classList.toggle('active', a === c);
+      a.setAttribute('aria-expanded', String(a === c));
+    });
     var init = { 'p-vault': initVault, 'p-resume': initResume, 'p-export': initExport, 'p-new': initNew, 'p-garden': initGarden }[c.dataset.panel];
     if (init) init();
   });
@@ -455,8 +462,9 @@ el('src-recent').addEventListener('click', function () {
   try { projects = JSON.parse(localStorage.getItem('tutor_ai_projects') || '[]'); } catch (e) {}
   if (!projects.length) { box.innerHTML = '<div class="dim">Nessun progetto recente trovato (apri prima MappAI e salva un progetto).</div>'; return; }
   projects.forEach(function (p) {
-    var it = document.createElement('div'); it.className = 'it';
-    it.innerHTML = '<span>' + (p.name || p.id) + '</span><small>recente</small>';
+    var it = document.createElement('button'); it.type = 'button'; it.className = 'it';
+    it.innerHTML = '<span></span><small>recente</small>';
+    it.firstElementChild.textContent = p.name || p.id;
     it.addEventListener('click', function () {
       try {
         var snap = JSON.parse(localStorage.getItem(p.id) || 'null');
@@ -476,11 +484,12 @@ el('src-vault').addEventListener('click', function () {
     vaults = normVaults(vaults);
     if (!vaults || !vaults.length) { box.innerHTML = '<div class="dim">Nessun vault in Documents/MappAI - Vault.</div>'; return; }
     vaults.forEach(function (v) {
-      var it = document.createElement('div'); it.className = 'it';
-      it.innerHTML = '<span>' + v.name + '</span><small>vault</small>';
+      var it = document.createElement('button'); it.type = 'button'; it.className = 'it';
+      it.innerHTML = '<span></span><small>vault</small>';
+      it.firstElementChild.textContent = v.name;
       it.addEventListener('click', function () {
         Promise.all([API.loadVault(v.path), API.loadDungeonFloors ? API.loadDungeonFloors(v.path) : null]).then(function (rr) {
-          var md = rr[0], fl = rr[1];
+          var md = rr[0]?.data || rr[0], fl = rr[1];
           if (!md || !md.nodes) { toast('Vault non leggibile'); return; }
           box.querySelectorAll('.it').forEach(function (n) { n.classList.remove('sel'); }); it.classList.add('sel');
           mergeVaultMaterials(fl);
@@ -529,8 +538,9 @@ function initVault() {
     vaults = normVaults(vaults);
     if (!vaults || !vaults.length) { box.innerHTML = '<div class="dim">Nessun vault trovato.</div>'; return; }
     vaults.forEach(function (v) {
-      var it = document.createElement('div'); it.className = 'it';
-      it.innerHTML = '<span>' + v.name + '</span><small>apri →</small>';
+      var it = document.createElement('button'); it.type = 'button'; it.className = 'it';
+      it.innerHTML = '<span></span><small>apri →</small>';
+      it.firstElementChild.textContent = v.name;
       it.addEventListener('click', function () { loadVaultDetail(v); });
       box.appendChild(it);
     });
@@ -538,7 +548,7 @@ function initVault() {
 }
 function loadVaultDetail(v) {
   Promise.all([API.loadVault(v.path), API.loadDungeonFloors(v.path)]).then(function (rr) {
-    var md = rr[0] || {}, fl = rr[1] || {};
+    var md = rr[0]?.data || rr[0] || {}, fl = rr[1] || {};
     mergeVaultMaterials(fl);
     var r = perLevelCounts(md.nodes || []);
     VLT.path = v.path; VLT.name = v.name; VLT.plans = (fl.success && fl.plans) || {};
@@ -707,7 +717,8 @@ el('file-go').addEventListener('click', function () {
   };
   if (vp && API) {
     Promise.all([API.loadVault(vp), API.loadDungeonFloors(vp)]).then(function (rr) {
-      var r = perLevelCounts((rr[0] && rr[0].nodes) || []);
+      var md = rr[0]?.data || rr[0];
+      var r = perLevelCounts(md?.nodes || []);
       mergeVaultMaterials(rr[1]);
       done(r.per[p.level] || null, p.level === r.maxLevel, (rr[1] && rr[1].ruleset) || null);
     });

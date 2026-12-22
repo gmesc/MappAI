@@ -565,7 +565,12 @@
         if (!E.wrap) return;
         var seg = E.wrap.querySelector('.mai-tts-play');
         var chip = E.wrap.querySelector('.mai-tts-chip');
-        if (seg) { _setIcon(seg, playing ? 'pause' : 'play'); if (chip) chip.classList.toggle('is-playing', !!playing); _icons(); }
+        if (seg) {
+            _setIcon(seg, playing ? 'pause' : 'play');
+            seg.setAttribute('aria-pressed', String(!!playing));
+            if (chip) chip.classList.toggle('is-playing', !!playing);
+            _icons();
+        }
     }
     function _paintRate(wrap) { var seg = wrap.querySelector('.mai-tts-rate'); if (seg) seg.textContent = '×' + SPEEDS[_rateIdx()]; }
 
@@ -577,7 +582,7 @@
         wrap.innerHTML =
             '<span class="mai-tts-chip">' +
                 '<button type="button" class="mai-tts-seg mai-tts-back" title="' + _t('tts_back', 'Indietro 10 secondi') + '" aria-label="' + _t('tts_back', 'Indietro 10 secondi') + '"><i data-lucide="rotate-ccw"></i><span>10</span></button>' +
-                '<button type="button" class="mai-tts-seg mai-tts-play" title="' + _t('tts_play', 'Ascolta / Pausa') + '" aria-label="' + _t('tts_play', 'Ascolta / Pausa') + '"><i data-lucide="play"></i></button>' +
+                '<button type="button" class="mai-tts-seg mai-tts-play" aria-pressed="false" title="' + _t('tts_play', 'Ascolta / Pausa') + '" aria-label="' + _t('tts_play', 'Ascolta / Pausa') + '"><i data-lucide="play"></i></button>' +
                 '<button type="button" class="mai-tts-seg mai-tts-fwd" title="' + _t('tts_fwd', 'Avanti 5 secondi') + '" aria-label="' + _t('tts_fwd', 'Avanti 5 secondi') + '"><i data-lucide="rotate-cw"></i><span>5</span></button>' +
                 '<button type="button" class="mai-tts-seg mai-tts-rate" title="' + _t('tts_rate', 'Velocità di lettura') + '" aria-label="' + _t('tts_rate', 'Velocità di lettura') + '">×' + SPEEDS[_rateIdx()] + '</button>' +
                 '<button type="button" class="mai-tts-seg mai-tts-fx" title="' + _fxLabel(_effect()) + '" aria-label="' + _fxLabel(_effect()) + '"><i data-lucide="' + FX_ICON[_effect()] + '"></i></button>' +
@@ -938,11 +943,11 @@
         var css =
             '.mai-tts-slot{display:inline-flex;align-items:center;flex:1 1 auto;min-width:0;vertical-align:middle}' +
             '.mai-tts-wrap{display:inline-flex;align-items:center;gap:10px;max-width:100%;flex:1 1 auto;min-width:0;vertical-align:middle;font-family:"Space Mono",monospace}' +
-            '.mai-tts-chip{display:inline-flex;align-items:stretch;height:40px;border-radius:9999px;background:#fff;border:1px solid var(--mm-bordo, #cbd5e1);box-shadow:0 4px 6px -1px rgba(15,23,42,.12);overflow:hidden;flex:0 0 auto}' +
-            '.mai-tts-seg{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:46px;padding:0 12px;border:0;background:transparent;color:#4f46e5;cursor:pointer;font-family:inherit;font-weight:700;font-size:12px;transition:background .15s,color .15s;border-left:1px solid #eef2ff}' +
-            '.mai-tts-seg:first-child{border-left:0}.mai-tts-seg:hover{background:#eef2ff}.mai-tts-seg:active{background:#e0e7ff}' +
+            '.mai-tts-chip{display:inline-flex;align-items:stretch;gap:1px;height:40px;border-radius:9999px;background:#e2e8f0;overflow:hidden;flex:0 0 auto}' +
+            '.mai-tts-seg{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:46px;padding:0;border:0;background:var(--mm-toolbar-fondo,#f1f4f8);color:var(--mm-testo-2,#475569);cursor:pointer;font-family:inherit;font-weight:700;font-size:12px;transition:background .15s,color .15s}' +
+            '.mai-tts-seg:hover:enabled{background:var(--mm-toolbar-hover-fondo,#4f46e5);color:var(--mm-toolbar-hover-testo,#fff);border:0;box-shadow:none}.mai-tts-seg:active{background:#e0e7ff}.mai-tts-seg:focus-visible{outline:2px solid #ea580c;outline-offset:-3px}' +
             '.mai-tts-seg i{width:16px;height:16px}.mai-tts-seg span{font-size:10px;line-height:1;font-weight:700}' +
-            '.mai-tts-play{min-width:52px;color:#4338ca}.mai-tts-chip.is-playing .mai-tts-play{background:#4f46e5;color:#fff}' +
+            '.mai-tts-play{min-width:52px}.mai-tts-chip.is-playing .mai-tts-play{background:#4f46e5;color:#fff}.mai-tts-chip.is-playing .mai-tts-play:hover{background:#4338ca}.mai-tts-chip.is-playing .mai-tts-play:focus-visible{outline-color:#fff}' +
             '.mai-tts-rate{min-width:54px;letter-spacing:.02em}' +
             '.mai-tts-progress{position:relative;flex:1 1 160px;min-width:120px;height:8px;border-radius:9999px;background:#e2e8f0;cursor:pointer;touch-action:none}' +
             '.mai-tts-progress:focus-visible{outline:2px solid #6366f1;outline-offset:3px}' +
@@ -981,10 +986,10 @@
             // il chip non si schiaccia sotto la sua misura: la fila va a capo
             '.mai-fila .mai-tts-wrap{flex:1 1 420px;min-width:min(100%,420px)}' +
             '.mai-fila .mai-tts-progress{min-width:80px}' +
-            '.mai-fila-bt{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;height:40px;padding:0 11px;border:1px solid var(--mm-bordo, #cbd5e1);border-radius:10px;background:#fff;color:#4338ca;cursor:pointer;white-space:nowrap;font:700 12px "Space Mono",monospace}' +
+            '.mai-fila-bt{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;height:40px;padding:0;border:0;border-radius:10px;background:var(--mm-toolbar-fondo,#f1f4f8);color:var(--mm-testo-2,#475569);cursor:pointer;white-space:nowrap;font:700 12px "Space Mono",monospace}' +
             '.mai-fila-bt svg,.mai-fila-bt i{width:18px;height:18px;flex:0 0 auto}' +
             '.mai-fila-bt span:empty{display:none}' +
-            '.mai-fila-bt[aria-pressed="true"]{background:#eef2ff;border-color:#c7d2fe}' +
+            '.mai-fila-bt[aria-pressed="true"]{background:#eef2ff;color:#4f46e5}.mai-fila-bt:hover:enabled{background:var(--mm-toolbar-hover-fondo,#4f46e5);color:var(--mm-toolbar-hover-testo,#fff);border:0;box-shadow:none}.mai-fila-bt:active{background:#e0e7ff}.mai-fila-bt:focus-visible{outline:2px solid #ea580c;outline-offset:2px}' +
             // la testata è una riga sua in tutte le grandezze: titolo a sinistra,
             // Aa e × a destra — la striscia RSVP ci finiva sopra (17/9)
             '.mai-tts-float:not(.mai-lv){padding-top:44px}' +
@@ -1010,8 +1015,8 @@
             '@media (prefers-color-scheme: dark){' +
             '.mai-tts-fx-parola,.mai-tts-fx-parola *{color:rgba(148,163,184,.35) !important}::highlight(mai-tts-word-lit){color:#fff;background-color:rgba(202,138,4,.55)}' +
             '::highlight(mai-tts-word-u){text-decoration-color:#a5b4fc;background-color:rgba(67,56,202,.45)}' +
-            '.mai-rsvp{background:#0f172a;color:#f1f5f9}.mai-fila-bt{background:#1e293b;border-color:#334155;color:#a5b4fc}.mai-fila-grip{background:transparent;border-color:transparent;color:#64748b}.mai-fila--libera{background:#0f172a;border-color:#334155}.mai-fila-bt[aria-pressed="true"]{background:#312e81;border-color:#4338ca}.mai-tts-float-t{color:#c7d2fe}' +
-            '.mai-tts-chip{background:#1e293b;border-color:#334155}.mai-tts-seg{color:#a5b4fc;border-left-color:#334155}.mai-tts-seg:hover{background:#334155}' +
+            '.mai-rsvp{background:#0f172a;color:#f1f5f9}.mai-fila-bt,.mai-tts-seg{background:#1e293b;color:#cbd5e1}.mai-fila-grip{background:transparent;color:#94a3b8}.mai-fila--libera{background:#0f172a;border-color:#334155}.mai-fila-bt:is(:hover,[aria-pressed="true"]){background:#312e81;color:#c7d2fe}.mai-tts-float-t{color:#c7d2fe}' +
+            '.mai-tts-chip{background:#334155}.mai-tts-seg:hover{background:#334155;color:#c7d2fe}' +
             '.mai-tts-progress{background:#334155}.mai-tts-time{color:#94a3b8}.mai-tts-sec{background:#312e81;color:#c7d2fe}' +
             '.mai-tts-block{background:rgba(202,138,4,.30);box-shadow:0 0 0 3px rgba(202,138,4,.30)}::highlight(mai-tts-read){background-color:#ca8a04;color:#fff}' +
             '.mai-tts-float{background:#1e293b;border-color:#334155}.mai-tts-float-body h4{color:#c7d2fe}.mai-tts-float-body p{color:#cbd5e1}.mai-tts-float-close:hover{background:#334155;color:#e2e8f0}}';

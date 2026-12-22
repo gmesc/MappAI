@@ -149,10 +149,11 @@ test('conflitto: due progetti verso lo stesso posto — va il primo', () => {
   assert.equal(p.conflitti[0].motivo, 'stessa-destinazione');
 });
 
-test('migrazione 010 ancora da fare: radice con le sole cartelle vecchie e vuote, niente progetti → solo sistema', () => {
-  const p = R.piano({ radice: [d('Mappe'), d('Classi'), d('Attività di studio'), d('File condivisi'), d('Giardini', { vuota: true })],
+test('0144 A2: scheletro beta.7 vuoto, niente progetti → sola pulizia senza spostamenti', () => {
+  const p = R.piano({ radice: [d('Mappe'), d('Classi'), d('Attività di studio', { vuota: true }), d('File condivisi', { vuota: true }), d('Giardini', { vuota: true })],
     mappe: { voci: [], progetti: [] }, classi: [], allievi: [] });
-  assert.deepEqual(p.spostamenti.map(s => s.a.join('/')), ['Sistema/Attività di studio', 'Sistema/File condivisi']);
+  assert.deepEqual(p.spostamenti, []);
+  assert.deepEqual(p.vuoteDaTogliere.map(s => s.join('/')).sort(), ['Attività di studio', 'File condivisi', 'Giardini']);
   assert.deepEqual(p.conflitti, []);
 });
 
@@ -164,6 +165,14 @@ test('riorganizzazione già fatta: zero spostamenti', () => {
   assert.deepEqual(p.spostamenti, []);
   assert.deepEqual(p.conflitti, []);
   assert.deepEqual(p.cartelle, [['Allievi'], ['Classi'], ['Sistema']]);
+});
+
+test('0144 C1: con un progetto vero la Diagnostica vuota si sposta per prima e resta reversibile', () => {
+  const p = R.piano({ radice: [d('Diagnostica', { vuota: true }), d('Attività di studio', { vuota: true })],
+    mappe: { progetti: [{ seg: ['4R', 'Scienze', 'Prova'], classDir: '4R', discDir: 'Scienze' }] } });
+  assert.deepEqual(p.spostamenti[0], { da: ['Diagnostica'], a: ['Sistema', 'Diagnostica'], tipo: 'sistema' });
+  assert.deepEqual(da(p, 'Attività di studio').a, ['Sistema', 'Attività di studio']);
+  assert.deepEqual(p.vuoteDaTogliere, []);
 });
 
 test('riorganizzazione a metà: solo ciò che resta', () => {

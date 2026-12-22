@@ -52,7 +52,7 @@ function getNodeRadius(d) {
         return 12 + degRatio * 18;                       // 12–30 px
     }
     // MM: base dal livello + bonus proporzionale al degree (max +50% del base)
-    const base = radiusScale[d.level !== undefined ? Math.min(d.level, 5) : 1] || 15;
+    const base = radiusScale[Number.isFinite(d.level) ? Math.min(d.level, 5) : 1] || 15;
     return base + degRatio * (base * 0.5);
 }
 
@@ -67,6 +67,117 @@ try {
     if (_m === 'off' || _m === 'short' || _m === 'full') relLabelMode = _m;
 } catch (e) { /* default: intere */ }
 let linkingState = { active: false, sourceNode: null };
+
+/* La stessa scheda si apre sulla mappa libera e in Studio, anche in
+   lettura sola. Le coordinate di disegno non determinano il verso. */
+window.MappAISpiegazioni = (function () {
+    function testo(l) {
+        if (!l || l.isBridge || typeof l.explanation !== 'string' || !l.explanation.trim()) return '';
+        try { if (localStorage.getItem('mappai_spiegazioni_legami') === '0') return ''; } catch (_) { /* default */ }
+        return l.explanation;
+    }
+    function titolo() {
+        return window.t ? window.t('de_expl','Spiegazione del legame') : 'Spiegazione del legame';
+    }
+    function scheda(l, nodi) {
+        const perche = testo(l);
+        if (!perche) return null;
+        const ref = l.ref || l;
+        function nome(v) {
+            if (v && typeof v === 'object') return v.label || nome(v.id);
+            const n = nodi?.get ? nodi.get(v) : nodi?.find(n => n.id === v);
+            return n?.label || String(v ?? '');
+        }
+        const frase = [nome(ref.source),ref.rel,nome(ref.target)].filter(Boolean).join(' → ');
+        return {
+            titolo: titolo(), icona:'message-square-text', taglia:'m', invio:false,
+            sezioni: [{id:'frase',testo:frase,accento:true},{id:'spiegazione',testo:perche}],
+            azioni:[],
+            suApertura(box) {
+                box.setAttribute('data-spiegazione-legame','');
+                for (const p of box.querySelectorAll('.mm-testo')) {
+                    p.style.whiteSpace='pre-wrap';
+                    p.style.overflowWrap='anywhere';
+                }
+            }
+        };
+    }
+    function apri(ev,l,nodi) {
+        const s = scheda(l,nodi);
+        if (!s || !window.MappAIModal) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        return window.MappAIModal.open(s);
+    }
+    function pulsante(gruppo,l,nodi) {
+        const s = scheda(l,nodi);
+        if (!s || !window.MappAIModal) return null;
+        const mostra = ev => apri(ev,l,nodi);
+        const etichetta = s.titolo + ' · ' + s.sezioni[0].testo;
+        const b = gruppo.append('g').attr('class','spiegazione-legame')
+            .attr('role','button').attr('tabindex',0).attr('aria-label',etichetta)
+            .attr('aria-haspopup','dialog').style('cursor','pointer')
+            .on('click',mostra).on('keydown',ev=>{
+                if (ev.key==='Enter' || ev.key===' ') return mostra(ev);
+            }).on('touchstart',ev=>ev.stopPropagation());
+        b.append('title').text(etichetta);
+        b.append('circle').attr('r',22).attr('fill','transparent').attr('pointer-events','all');
+        const fondo = b.append('circle').attr('r',9).attr('fill','#4338ca').attr('stroke','#fff').attr('stroke-width',1.5);
+        b.on('focus',()=>fondo.attr('stroke','#0f172a').attr('stroke-width',2.5))
+            .on('blur',()=>fondo.attr('stroke','#fff').attr('stroke-width',1.5));
+        const icone = window.lucide;
+        if (icone?.MessageSquareText && icone.createElement) {
+            b.node().appendChild(icone.createElement(icone.MessageSquareText,
+                {x:-6,y:-6,width:12,height:12,stroke:'#ffffff','stroke-width':2.25,'aria-hidden':'true'}));
+        } else b.append('text').attr('text-anchor','middle').attr('fill','#fff').attr('y',3).attr('font-size',12).text('i');
+        return b;
+    }
+    // Studio e Focus si sovrappongono alla mappa. Solo i comandi della
+    // superficie attiva entrano nell'ordine di Tab e nella lettura vocale.
+    function primoPiano() {
+        const attiva = document.getElementById('sv-focus-svg') || document.getElementById('studio-svg') ||
+            document.getElementById('map-svg');
+        for (const b of document.querySelectorAll('.spiegazione-legame')) {
+            const visibile = b.ownerSVGElement === attiva;
+            b.setAttribute('tabindex',visibile ? '0' : '-1');
+            if (visibile) b.removeAttribute('aria-hidden');
+            else b.setAttribute('aria-hidden','true');
+        }
+    }
+    // Scarto al centro della curva, in coordinate del foglio. Solo i legami
+    // spiegati devono lasciare spazio anche al bersaglio del tocco. Geometria
+    // di disegno temporanea, senza spostare i nodi o cambiare il grafo.
+    function curvatura(l,nodi,raggio) {
+        if (!testo(l)) return 0;
+        const a=l.source,b=l.target;
+        const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+        if (!len || !Number.isFinite(len)) return 0;
+        const ux=dx/len,uy=dy/len,inizio=raggio(a),tratto=len-inizio-raggio(b);
+        if (tratto<=0) return 0;
+        const ostacoli=[];
+        for (const n of nodi) {
+            if (n===a || n===b) continue;
+            const x=n.x-a.x,y=n.y-a.y;
+            const t=(x*ux+y*uy-inizio)/tratto, lato=y*ux-x*uy;
+            if (!(t>0 && t<1) || Math.abs(lato)>280) continue;
+            // 4t(1-t) vale uno al centro e zero alle estremità della Bézier.
+            const peso=4*t*(1-t);
+            const spazio=raggio(n)+(Math.abs(t-0.5)*tratto<52 ? 34 : 10);
+            ostacoli.push({lato,peso,spazio});
+        }
+        if (!ostacoli.length) return 0;
+        const libero=h=>ostacoli.every(o=>Math.abs(o.lato-h*o.peso)>=o.spazio);
+        if (libero(l.bidirectional ? 20 : 0)) return 0;
+        // A parità di spazio preferire il lato sotto l'etichetta.
+        const verso=dx<0 ? -1 : 1;
+        for (const h of [68,96,128,164]) {
+            if (libero(h*verso)) return h*verso;
+            if (libero(-h*verso)) return -h*verso;
+        }
+        return 0;
+    }
+    return {testo,titolo,scheda,apri,pulsante,primoPiano,curvatura};
+})();
 
 function initD3Visualization() {
     // Normalizza le label dei nodi in-place: rimuove decorazioni markdown
@@ -450,10 +561,24 @@ function renderGraph() {
         .text(d => _testoRel(d.rel, relLabelMode))
         .style("font-size", (8 * relFontScale * 0.765) + "px");
     linkMerge.classed("ai-suggested", d => d.aiSuggested === true);
+    const note = window.MappAISpiegazioni;
+    linkMerge.each(function (l) {
+        // Non intervenire sulle vecchie mappe. Ripulire solo un eventuale
+        // pulsante del disegno precedente quando l'elemento viene riusato.
+        if (!l.explanation && !this.querySelector('.spiegazione-legame')) return;
+        const gruppo = d3.select(this);
+        gruppo.selectAll('.spiegazione-legame').remove();
+        const segno = note.pulsante(gruppo,l,nodes);
+        gruppo.select('.link-label')
+            .style('cursor',segno ? 'pointer' : null)
+            .style('pointer-events',segno ? 'visiblePainted' : null)
+            .on('click.spiegazione',segno ? ev=>note.apri(ev,l,nodes) : null);
+    });
     // Marker-start per link bidirezionali
     linkMerge.select('.link')
         .attr('marker-start', d => d.bidirectional ? 'url(#arrowhead-rev)' : null);
     linkSelection.exit().remove();
+    note.primoPiano();
 
     // ── Stile KG per ruolo strutturale + bridge marking (1-hop) ─────────────
     // Vedi public/js/mappai-node-styling.js. Annota _role, _bridgeInfo,
@@ -554,7 +679,7 @@ function renderGraph() {
                 ? appState.db.customColors[d.group]
                 : (colorScale[d.group] || colorScale[1]);
             let hsl = d3.hsl(baseColor);
-            hsl.l = Math.min(0.95, hsl.l + (d.level - 1) * 0.08);
+            if (Number.isFinite(d.level)) hsl.l = Math.min(0.95, hsl.l + (d.level - 1) * 0.08);
             return hsl.toString();
         })
         .attr("stroke", d => {
@@ -882,19 +1007,27 @@ window.applyDeepNodeDim = function (k) {
 
 function tick() {
     if (!g) return;
+    const deviazioni = new Map(), raggi = new Map();
+    function raggio(n) {
+        if (!raggi.has(n)) raggi.set(n,getNodeRadius(n));
+        return raggi.get(n);
+    }
     g.selectAll(".link").each(function (d) {
         const sx = d.source.x, sy = d.source.y, tx = d.target.x, ty = d.target.y;
         const len = Math.sqrt((tx - sx) ** 2 + (ty - sy) ** 2) || 1;
         const ux = (tx - sx) / len, uy = (ty - sy) / len;
-        const rs = getNodeRadius(d.source);
-        const rt = getNodeRadius(d.target);
+        const rs = raggio(d.source);
+        const rt = raggio(d.target);
         const x1 = sx + ux * rs, y1 = sy + uy * rs;
         const x2 = tx - ux * rt, y2 = ty - uy * rt;
         let pathD;
-        if (d.bidirectional) {
-            // Curva quadratica Bezier: offset perpendolare di 40px per distinguerla
+        const devia = d.explanation ? window.MappAISpiegazioni.curvatura(d,appState.db.nodes,raggio) : 0;
+        if (devia) deviazioni.set(d,devia);
+        if (d.bidirectional || devia) {
+            // Il punto di controllo dista il doppio dello scarto al centro.
+            const scarto = devia ? 2*devia : 40;
             const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-            const cx = mx - uy * 40, cy = my + ux * 40;
+            const cx = mx - uy * scarto, cy = my + ux * scarto;
             pathD = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
         } else {
             pathD = `M${x1},${y1} L${x2},${y2}`;
@@ -910,7 +1043,8 @@ function tick() {
         let angle = Math.atan2(dy, dx) * 180 / Math.PI;
         if (angle > 90 || angle < -90) angle += 180;
         let cx, cy;
-        if (d.bidirectional) {
+        const devia = deviazioni.get(d) || 0;
+        if (d.bidirectional && !devia) {
             // Etichetta sul midpoint visivo della curva Bezier (offset perpendicolare).
             const mx = (sx + tx) / 2, my = (sy + ty) / 2;
             cx = mx - uy * 20;
@@ -918,13 +1052,20 @@ function tick() {
         } else {
             // CENTRO OTTICO: punto medio del tratto VISIBILE, fra i BORDI dei due
             // cerchi (non fra i centri) → resta centrato anche con raggi diversi.
-            const rs = getNodeRadius(d.source), rt = getNodeRadius(d.target);
-            cx = (sx + ux * rs + tx - ux * rt) / 2;
-            cy = (sy + uy * rs + ty - uy * rt) / 2;
+            const rs = raggio(d.source), rt = raggio(d.target);
+            cx = (sx + ux * rs + tx - ux * rt) / 2 - uy * devia;
+            cy = (sy + uy * rs + ty - uy * rt) / 2 + ux * devia;
         }
         // transform sostituisce x/y: azzera x/y per non sommare gli offset.
         d3.select(this).attr("x", 0).attr("y", 0)
             .attr("transform", `translate(${cx}, ${cy}) rotate(${angle})`);
+        if (d.explanation) {
+            const segno = this.parentNode.querySelector('.spiegazione-legame');
+            if (segno) {
+                const a = angle * Math.PI / 180;
+                segno.setAttribute('transform', 'translate('+(cx-12*Math.sin(a))+' '+(cy+12*Math.cos(a))+')');
+            }
+        }
     });
     g.selectAll(".node-group").attr("transform", d => `translate(${d.x},${d.y})`);
 }
@@ -1314,22 +1455,17 @@ function _studyMapPdfName() {
     return { name: [base, slug(grade), nn].filter(Boolean).join('-'), proj: proj };
 }
 
-// Archivia il PDF della mappa nei "Documenti di studio" (data-URI, riapribile
-// dal modale Documenti salvati). Best-effort: non blocca l'export su errore.
-function _archiveMapPdf(pdf, meta) {
-    try {
-        if (!window.MappAIStudyDocs) return;
-        window.MappAIStudyDocs.save({
-            kind: 'map', title: meta.name, mapName: meta.proj,
-            pdf: pdf.output('datauristring')
-        });
-    } catch (e) { console.warn('[PDF] archiviazione documento fallita (non bloccante):', e); }
-}
-
 // Export PDF VETTORIALE (svg2pdf su jsPDF): l'intera mappa come vettori — testo
 // nitido a ogni zoom, niente overlay UI (per costruzione: si esporta solo l'SVG).
 // Su qualunque errore ripiega sull'export raster storico (_exportPDFRaster).
-window.exportPDF = async function () {
+window.exportPDF = async function (modo) {
+    const meta = _studyMapPdfName();
+    let fileName = meta.name + '.pdf';
+    if (modo === 'salva' || (!modo && !window.MappAISalvaPdf && !window.Capacitor)) {
+        fileName = await window.MappAINomePdf.scegli(fileName);
+        if (!fileName) return;
+    }
+    let pdf;
     try {
         const { jsPDF } = window.jspdf || {};
         if (!jsPDF || !jsPDF.API || typeof jsPDF.API.svg !== 'function') {
@@ -1388,7 +1524,7 @@ window.exportPDF = async function () {
             txt.parentNode.insertBefore(halo, txt);
         });
 
-        const pdf = new jsPDF({
+        pdf = new jsPDF({
             orientation: w > h ? 'landscape' : 'portrait',
             unit: 'px',
             format: [w, h],
@@ -1410,28 +1546,25 @@ window.exportPDF = async function () {
         }
         await pdf.svg(clone, { x: 0, y: 0, width: w, height: h });
 
-        const meta = _studyMapPdfName();
-        _archiveMapPdf(pdf, meta);   // salva nei Documenti di studio
-
-        if (typeof window.MappAISalvaPdf === 'function') { await window.MappAISalvaPdf(pdf, meta.name + '.pdf'); return; }   // l'ospite salva a modo suo (vedi mappai-studio-view)
-        const isCapacitor = typeof window !== 'undefined' && window.Capacitor !== undefined;
-        if (isCapacitor) {
-            const blob = pdf.output('blob');
-            const file = new File([blob], meta.name + '.pdf', { type: 'application/pdf' });
-            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({ files: [file], title: "Esporta PDF", text: "Mappa mentale creata con MappAI" });
-                window.showToast(window.t('tst_pdf_shared', "PDF condiviso con successo!"), "success");
-            } else {
-                throw new Error("Condivisione PDF non supportata da questo dispositivo");
-            }
-        } else {
-            pdf.save(meta.name + '.pdf');
-            window.showToast(window.t('tst_pdf_vector_done', "PDF vettoriale esportato!"), "success");
-        }
     } catch (err) {
+        if (err.name === 'AbortError') return;
         console.warn('[PDF] Percorso vettoriale fallito, fallback raster:', err);
         window.showToast(window.t('tst_pdf_vector_fallback', "PDF vettoriale non disponibile — uso la cattura schermo"), "warning");
-        return _exportPDFRaster();
+        try { pdf = await _exportPDFRaster(); }
+        catch (errore) { window.showToast(errore.message, 'error'); return; }
+    }
+    try {
+        if (typeof window.MappAISalvaPdf === 'function') return await window.MappAISalvaPdf(pdf, fileName);
+        if (window.Capacitor) {
+            const file = new File([pdf.output('blob')], fileName, {type: 'application/pdf'});
+            if (!navigator.canShare?.({ files: [file] })) throw new Error('Condivisione PDF non supportata da questo dispositivo');
+            await navigator.share({ files: [file], title: 'Esporta PDF', text: 'Mappa mentale creata con MappAI' });
+        } else {
+            return await window.MappAINomePdf.consegnaDocumento(modo || 'salva', fileName, pdf, {kind: 'map', mapName: meta.proj});
+        }
+        window.showToast(window.t('tst_pdf_done', 'Esportazione PDF completata!'), 'success');
+    } catch (errore) {
+        if (errore.name !== 'AbortError') window.showToast(errore.message, 'error');
     }
 };
 
@@ -1472,30 +1605,9 @@ async function _exportPDFRaster() {
         // Inserisce l'immagine catturata nel PDF
         pdf.addImage(dataUrl, 'PNG', 0, 0, width, height);
 
-        const isCapacitor = typeof window !== 'undefined' && window.Capacitor !== undefined;
-        if (isCapacitor) {
-            // Su iPadOS (Capacitor), esportiamo come Blob e usiamo navigator.share per il foglio di condivisione nativo
-            const blob = pdf.output('blob');
-            const file = new File([blob], _studyMapPdfName().name + '.pdf', { type: 'application/pdf' });
-            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    files: [file],
-                    title: "Esporta PDF",
-                    text: "Mappa mentale creata con MappAI"
-                });
-                window.showToast(window.t('tst_pdf_shared', "PDF condiviso con successo!"), "success");
-            } else {
-                throw new Error("Condivisione PDF non supportata da questo dispositivo");
-            }
-        } else {
-            // Su Desktop (Electron/Browser), salva direttamente sul filesystem
-            pdf.save(_studyMapPdfName().name + '.pdf');
-            window.showToast(window.t('tst_pdf_done', "Esportazione PDF completata!"), "success");
-        }
-    } catch (err) {
+        return pdf;
+    } finally {
         document.body.classList.remove('is-snapshotting');
-        console.error("Errore esportazione PDF:", err);
-        window.showToast(err.message, "error");
     }
 }
 

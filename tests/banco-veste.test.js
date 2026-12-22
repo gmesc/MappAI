@@ -20,6 +20,72 @@ const clone = x => JSON.parse(JSON.stringify(x));
 // il modulo si carica al momento dell'uso: senza, ogni test fallisce per conto suo
 const Veste = () => require('../public/js/mappai-banco-veste.js');
 
+test('Banco chat distingue prova sul testo originale, prova sulle alternative e provenienza del turno', () => {
+  const row = { id: 'a', version: 3, material: { kind: 'mc', question: 'Quanto?', options: ['1', '2', '3', '4'], correctIndex: 3 },
+    sourceIds: ['s2'], structure: { ok: true }, status: 'checked', decisions: [], issues: [
+      { id: 'err', target: { field: 'correctIndex' }, problem: 'Soluzione ambigua', evidence: [
+        { verifiedAgainst: 'archived-source-text', text: 'Quantità osservata', sourceId: 's2' },
+        { verifiedAgainst: 'archived-source-text', text: 'Titolo inventato', sourceId: 's2' },
+        { verifiedAgainst: 'item', text: 'Opzione ambigua' }, { verifiedAgainst: 'archived-source-text', text: 'Quantità osservata', sourceId: 's1' }
+      ], after: 0, hasProposal: true }] };
+  const state = { origin: 'none', sources: [{ id: 's1', title: 'Libro', text: 'Altro testo' },
+    { id: 's2', title: 'Libro', text: 'Quantità osservata <script>' }], items: [row] };
+  const card = Veste().schedaChat(state, 'a', (_, label) => label);
+  assert.equal(card.sources.length, 1);
+  assert.equal(card.proofs.length, 1);
+  assert.equal(card.proofs[0].docId, 's2');
+  assert.match(card.html, /Generato senza fonte/);
+  assert.match(card.html, /Dal testo dell’esercizio/);
+  assert.match(card.html, /Testo attuale<\/strong> D/);
+  assert.match(card.html, /Proposta<\/strong> A/);
+  assert.match(card.html, /Apri nel contesto/);
+  const $ = cheerio.load(card.html);
+  assert.match($('.de-banco-item-preview').text(), /Quanto\?.*A\. 1.*D\. 4.*Soluzione D/);
+  $('.de-banco-item-preview').remove();
+  assert.doesNotMatch($.text(), /Quanto\?/);
+  assert.doesNotMatch(card.html, /Titolo inventato|<script>/);
+  assert.match(card.html, /data-chat-action="retry"/);
+  row.sourceIds = []; row.issues = []; row.status = 'unchecked'; state.origin = 'unknown';
+  const legacy = Veste().schedaChat(state, 'a', (_, label) => label);
+  assert.match(legacy.html, /Fonte di generazione sconosciuta/);
+  assert.match(legacy.html, /data-chat-action="attach"/);
+  assert.doesNotMatch(legacy.html, /data-chat-action="retry"/);
+});
+
+test('Banco integrato sceglie il primo punto da decidere e mostra una segnalazione per volta', () => {
+  const item = id => ({ id, version: 2, material: { kind: 'synthesis', text: 'Già sul foglio' }, status: 'checked',
+    structure: { ok: true }, issues: [], decisions: [], sourceIds: [] });
+  const done = item('p1'), busy = { ...item('p2'), status: 'pending', pendingRun: 'run' }, flagged = item('p3');
+  const issue = id => ({ id, problem: 'Problema ' + id, hasProposal: false, evidence: [] });
+  flagged.issues = [issue('A'), issue('B')];
+  flagged.decisions = [{ version: 2, choice: 'keep', issueId: 'A' }];
+  const state = { items: [done, busy, flagged], sources: [], origin: 'none' }, t = (_, s) => s;
+  assert.equal(Veste().primaRigaChat(state.items, run => run === 'run').id, 'p3');
+  const current = Veste().schedaChat(state, 'p3', t, undefined);
+  assert.match(current.html, /Problema B/);
+  assert.doesNotMatch(current.html, /Problema A/);
+  const other = Veste().schedaChat(state, 'p3', t, undefined, 'A');
+  assert.match(other.html, /Problema A/);
+  assert.match(other.html, /Originale mantenuto/);
+  assert.doesNotMatch(other.html, /Problema B|data-chat-action="keep"/);
+  assert.equal(Veste().primaRigaChat(state.items, () => false).id, 'p2');
+});
+
+test('una sintesi con proposta lascia visibili il passaggio e la correzione e raccoglie il testo già sul foglio', () => {
+  const row = { id: 'p', version: 3, material: { kind: 'synthesis', text: 'Paragrafo originale' }, status: 'checked',
+    decisions: [], structure: { ok: true }, sourceIds: ['s'], issues: [{ id: 'errore', problem: 'Misura invertita',
+      target: { field: 'text' }, hasProposal: true, after: 'Paragrafo corretto',
+      evidence: [{ verifiedAgainst: 'archived-source-text', text: 'il livello cala', sourceId: 's' }] }] };
+  const state = { origin: 'sources', sources: [{ id: 's', title: 'Misure', text: 'Dopo un giorno il livello cala.' }], items: [row] };
+  const $ = cheerio.load(Veste().schedaChat(state, 'p', (_, s) => s).html);
+  const before = $('details').filter((_, d) => $(d).children('summary').text() === 'Testo attuale');
+  assert.match(before.text(), /Paragrafo originale/);
+  assert.equal(before.is('[open]'), false);
+  assert.match($('.de-banco-proof blockquote').text(), /il livello cala/);
+  assert.equal($('p').filter((_, p) => $(p).text().includes('Paragrafo corretto')).parents('details').length, 0);
+  assert.equal($('[data-chat-action=accept]').parents('details').length, 0);
+});
+
 const DB = { nodes: [{ id: 'a', label: 'Germania', desc: 'Prima.', level: 0 }, { id: 'b', label: 'Svizzera', desc: 'Altro testo.', level: 1 }],
   links: [{ source: 'a', target: 'b', rel: 'richiede', isCross: true }], sourcesDict: {} };
 const SOURCES = [{ nome: 'Libro.pdf', pages: [{ n: 4, text: 'Le banche svizzere furono accusate di aver accettato oro.' }] }];

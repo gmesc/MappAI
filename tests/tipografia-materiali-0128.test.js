@@ -37,7 +37,7 @@ const CHAINS = { root: [], branches: [{ label: 'Ramo', items: [] }], cross: [] }
 test('core della stampa: la scelta per materiale, coi valori di serie dei fogli di oggi e i limiti', () => {
     const PL = contesto().MappAIPrintLayout;
     assert.deepStrictEqual(J(PL.tipografia('quiz')), { corpo: 13, interlinea: 1.55, k: 1, lk: 1, scelto: { corpo: false, interlinea: false } });
-    assert.strictEqual(PL.tipografia('causal').corpo, 9, 'la catena: 12 px = 9 pt');
+    assert.strictEqual(PL.tipografia('causal').corpo, 12, 'la catena: 12 pt = 16 px');
     assert.strictEqual(PL.tipografia('synthesis').interlinea, 1.7);
     assert.strictEqual(PL.tipografia('flashcards'), null, 'le flashcard e il foglio dei nodi hanno il loro core');
     let T = PL.setTipografia('quiz', 'corpo', 16);
@@ -76,7 +76,9 @@ test('sintesi e catena: senza scelta nessuna regola in più; con la scelta il co
     assert.ok(s.includes('@media print { :root { --ap-pt: 15pt; } }') && s.includes('.bs-body p, .bs-body li { line-height: 1.9; }'));
     assert.ok(s.indexOf('--ap-pt: 15pt') > s.indexOf('--ap-pt: 13pt'), 'dopo il valore di serie, quindi vince');
     const c0 = contesto().MappAICausal.buildDocHtml(CHAINS, 'Mappa');
-    assert.ok(!/body\{font-size:\d/.test(c0.split('</style>')[0].slice(-400)) && c0.includes('.cc-line{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;line-height:1.7}'));
+    assert.match(c0, /\.cc-line\{[^}]*font-size:12pt;line-height:1\.7\}/);
+    assert.match(c0, /\.cc-conn\{[^}]*font-size:inherit/);
     const c = contesto(scelta({ causal: { corpo: 11, interlinea: 2 } })).MappAICausal.buildDocHtml(CHAINS, 'Mappa');
-    assert.ok(c.includes('body{font-size:14.67px}') && c.includes('.cc-conn{font-size:13.44px}') && c.includes('.cc-line{line-height:2}'), 'la catena in px, 11 pt = 14,67 px');
+    assert.match(c, /\.cc-line\{[^}]*font-size:11pt;line-height:2\}/);
+    assert.match(c, /\.cc-conn\{[^}]*font-size:inherit/);
 });

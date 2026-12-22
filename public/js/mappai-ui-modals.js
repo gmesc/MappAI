@@ -302,6 +302,37 @@ window.showConfigAIModal = function () {
         }
     } catch (e) { }
 };
+// Solo le azioni che stanno per usare il provider entrano qui. Il ripristino
+// delle preferenze e la lettura delle chiavi devono restare privi di dialoghi.
+let richiestaAccessoAI = false;
+window.verificaAccessoAI = function () {
+    const provider = appState.aiProvider;
+    const infomaniak = provider === 'infomaniak';
+    const haChiave = !!String(window.getProviderKey(provider) || '').trim();
+    const prodotto = infomaniak && String(document.getElementById('infomaniak-product-id')?.value || appState.infomaniakProductId || '').trim();
+    if (haChiave && (!infomaniak || /^\d+$/.test(prodotto))) return true;
+    if (richiestaAccessoAI) return false;
+
+    const testo = !infomaniak ? window.t('ai_key_google', 'Per usare Google Gemini, inserisci la chiave API.')
+        : !haChiave ? window.t('ai_key_infomaniak', 'Per usare Infomaniak, inserisci il token API.')
+        : window.t('ai_product_infomaniak', 'Per usare Infomaniak, inserisci il Product ID composto da sole cifre.');
+    if (!window.MappAIModal?.conferma || appState.studentMode) {
+        window.showToast(testo, 'error');
+        return false;
+    }
+    richiestaAccessoAI = true;
+    window.MappAIModal.conferma({
+        titolo: window.t('ai_setup_title', 'Configura l’AI'),
+        icona: 'key', testo, conferma: window.t('cb_v_ai', 'Impostazioni AI')
+    }).then(apri => {
+        if (!apri) return;
+        window.showConfigAIModal();
+        const campo = !infomaniak ? 'gemini-api-key-input' : haChiave ? 'infomaniak-product-id' : 'infomaniak-api-key-input';
+        document.getElementById(campo)?.focus();
+    }).finally(() => { richiestaAccessoAI = false; });
+    return false;
+};
+
 window.closeConfigAIModal = function () {
     try {
         const m = document.getElementById('config-ai-modal');
@@ -1166,26 +1197,28 @@ function renderModelSelect(models, selectEl, currentValue) {
     if (typeof updateModelCapabilities === 'function') updateModelCapabilities();
 }
 
-window.refreshGeminiModels = async function () {
+window.refreshGeminiModels = async function ({ manuale = false } = {}) {
     /* La gara (0064): due ricaricamenti possono essere in volo insieme (quello di
        switchAIProvider, non atteso, e uno dopo la scelta del modello). Vale solo
        l'ultimo partito: gli altri, dopo l'attesa della rete, escono senza toccare
        la tendina. Il contatore sta sulla funzione, così vive fra le chiamate. */
     const giro = window.refreshGeminiModels._giro = (window.refreshGeminiModels._giro || 0) + 1;
     const isInfomaniak = (appState.aiProvider === 'infomaniak');
-    const apiKey = window.getSystemKey();
+    const apiKey = String(window.getSystemKey() || '').trim();
     const selectEl = document.getElementById('model-select');
     const statusEl = document.getElementById('models-status');
     const refreshIcon = document.getElementById('refresh-models-icon');
 
-    // If no API key, clear the select box and show message
+    // Ripristino, cambio di provider e uscita dai campi passano tutti di qui.
+    // Una configurazione vuota è normale finché il docente lavora in locale.
     if (!apiKey) {
         if (selectEl) selectEl.innerHTML = '<option value="">' + window.t('opt_no_model_key', 'Nessun modello (manca API Key)') + '</option>';
-        window.showToast(window.t('tst_need_key_models', "Inserisci prima una API Key per caricare i modelli."), "error");
+        if (refreshIcon) refreshIcon.style.animation = '';
         if (statusEl) {
-            statusEl.innerText = "Attesa inserimento API Key...";
+            statusEl.innerText = window.t('ai_key_optional', 'Chiave API non configurata. Serve solo per usare l’AI.');
             statusEl.classList.remove('hidden');
         }
+        if (manuale) document.getElementById(isInfomaniak ? 'infomaniak-api-key-input' : 'gemini-api-key-input')?.focus();
         if (window.updateTokenCostEstimator) window.updateTokenCostEstimator();
         return;
     }
@@ -1198,12 +1231,14 @@ window.refreshGeminiModels = async function () {
         productId = String(document.getElementById('infomaniak-product-id')?.value || appState.infomaniakProductId || '').trim();
         if (!productId) {
             if (selectEl) selectEl.innerHTML = '<option value="">' + window.t('opt_no_model_pid', 'Nessun modello (manca Product ID)') + '</option>';
-            window.showToast(window.t('tst_need_pid', "Inserisci il Product ID per caricare i modelli Infomaniak."), "error");
-            if (statusEl) { statusEl.innerText = "Attesa inserimento Product ID..."; statusEl.classList.remove('hidden'); }
+            if (refreshIcon) refreshIcon.style.animation = '';
+            if (manuale) window.showToast(window.t('tst_need_pid', "Inserisci il Product ID per caricare i modelli Infomaniak."), "error");
+            if (statusEl) { statusEl.innerText = window.t('modelli_no_product', 'Product ID Infomaniak mancante.'); statusEl.classList.remove('hidden'); }
             if (window.updateTokenCostEstimator) window.updateTokenCostEstimator();
             return;
         }
         if (!/^\d+$/.test(productId)) {
+            if (refreshIcon) refreshIcon.style.animation = '';
             /* non è un numero: la chiamata non parte, e la tendina e le scelte restano come sono */
             if (statusEl) {
                 statusEl.innerText = window.t('catalog_err_pid', 'Infomaniak non trova un prodotto AI con questo Product ID: controllalo, sono solo cifre («Dove lo trovo?»).') +

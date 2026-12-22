@@ -67,10 +67,16 @@ const StorageManager = {
         const gesto = o.gesto || 'apri';
         try {
             let classDir = null, discDir = null, vault = String(folderPath).split(/[\\/]/).filter(Boolean).pop();
+            let progetto = o.progetto;
             try {
                 const info = (window.electronAPI && window.electronAPI.filesRootGet)
                     ? await window.electronAPI.filesRootGet() : null;
-                const basi = [info && info.mapsBaseDir, info && info.studentsBaseDir].filter(Boolean);
+                if (info?.projectsBaseDir && !progetto) {
+                    const v = (o.cartelle || await window.electronAPI.getAllVaults()).find(x =>
+                        window.MappAINomeCartellaCore.stessoPercorso(x.fullPath, folderPath));
+                    progetto = v?.progetto;
+                }
+                const basi = info?.projectsBaseDir ? [] : [info && info.mapsBaseDir, info && info.studentsBaseDir].filter(Boolean);
                 /* 0061, 30/09, scelta A di Giacomo: su Windows i percorsi nativi hanno `\`
                    (C:\…\Mappe\4R\Storia\X), e confrontata col prefisso della base la cartella
                    sembrava fuori da Mappe/: classe e materia null, e con D5 la voce le perdeva.
@@ -97,6 +103,10 @@ const StorageManager = {
                 }
             } catch (e) { /* fuori dalle basi (vault scelto a mano): si va di solo nome */ }
 
+            if (progetto) {
+                classDir = progetto.classDir || null;
+                discDir = window.MappAIFilesCore.disciplineFolder(progetto.materia) || null;
+            }
             if (st) { st.activeVaultClassDir = classDir; st.activeVaultDiscDir = discDir; }
 
             /* L'elenco delle cartelle (get-all-vaults) serve al core per le copie e
@@ -122,6 +132,7 @@ const StorageManager = {
                 : null;   // senza il core: si conia, come prima
             this.currentProjectId = (deciso && deciso.id) ? deciso.id : ('proj_' + Date.now());
             this.idInCartella = { percorso: folderPath, id: (deciso && deciso.scrivi) ? this.currentProjectId : null,
+                ...(progetto && { progetto }),
                 posizione: { classDir: classDir, discDir: discDir } };
             return this.currentProjectId;
         } catch (e) {
@@ -292,6 +303,18 @@ const StorageManager = {
            `allineaCartella` e `loadProject` da `filesRootGet`, e resta: finché non è
            nota, se la cartella è quella della riga di prima il valore resta il suo.
            Spento: nessun campo nuovo. */
+        const annuale = this.idInCartella?.percorso === appState.activeVaultPath && this.idInCartella?.progetto;
+        if (annuale) {
+            pMeta.name = annuale.titolo;
+            pMeta.clsId = annuale.tipo === 'classe' ? annuale.destinatario : null;
+            pMeta.cls = annuale.classe || null;
+            const profilo = window.MappAIClasses?.profiloProgetto?.(annuale);
+            pMeta.studentDir = annuale.tipo === 'allievo' ? profilo?.nickname || annuale.destinatario : null;
+            if (annuale.tipo === 'allievo' && (annuale.profiloId || profilo))
+                pMeta.profiloId = annuale.profiloId || profilo.profiloId;
+            if (annuale.profiloIncerto) pMeta.profiloIncerto = true;
+            pMeta.disc = annuale.materia || null;
+        }
         const VCs = window.MappAIVistaCore;
         const soloIndice = !!(VCs && VCs.cassettoSoloIndice && VCs.cassettoSoloIndice());
         if (soloIndice) {
@@ -984,12 +1007,25 @@ const StorageManager = {
     },
 
     loadProject: async function (id) {
+        if (window.MappAIClasses?.pronto) await window.MappAIClasses.pronto;
+        if (window.MappAIFineAnnoCore?.progettiArchiviati(window.MappAIClasses?.data).has(id)) return false;
     /* ⚠️ Non si cambia mappa mentre la pipeline lavora (13/8): i suoi passi
        leggono `appState` mentre scrivono in una cartella fissata all'inizio —
        caricarne un'altra farebbe finire i materiali della mappa nuova nel vault
        della vecchia, in silenzio. Il velo copre la sola area di CREA apposta,
        per lasciar GIRARE per l'app: guardare sì, sostituire no. */
     if ((window.mappaiOccupato && window.mappaiOccupato()) || appState._reviewRestoring || this._apreDallaCartella) return false;
+        if (this.annuale || window.electronAPI?.filesRootGet) {
+            if (this.aperturaInCorso) return false;
+            this.aperturaInCorso = true;
+            try {
+                if (this.annuale || (await window.electronAPI.filesRootGet())?.projectsBaseDir) {
+                    const matches = (await window.electronAPI.getAllVaults()).filter(v => v.projectId === id && v.progetto);
+                    if (matches.length !== 1 || !matches[0].fullPath) return false;
+                    return await window.directLoadVault(matches[0].fullPath, id);
+                }
+            } finally { delete this.aperturaInCorso; }
+        }
         /* 0076: lo stato di prima, finché una riapertura dalla cartella (residuo o
            copia «superata») non è riuscita — per rimetterlo se qualcosa si ferma */
         let prima = null;
@@ -1041,6 +1077,7 @@ const StorageManager = {
                 if (!disk || !disk.success || disk.data.extractionMode !== 'lettura' || disk.data.projectId !== id || !ptr || ptr.projectId !== id ||
                     ptr.percorsoId !== readingMeta.reading.percorsoId || ptr.sourceId !== readingMeta.reading.sourceId || ptr.sourcePath !== readingMeta.reading.sourcePath) fail();
                 await window.MappAIPercorsoLettura.openVault({ folderPath: percorsoLettura, data: disk.data });
+                window.MappAIClasses?.attivaProfiloProgetto?.(disk.data.progetto);
                 return true;
             }
             const data = localStorage.getItem(id);
@@ -1526,11 +1563,41 @@ const StorageManager = {
     syncValidVaults: async function () {
         try {
             if (!window.electronAPI || !window.electronAPI.getValidVaultFolders) return;
-            this.validVaultFolders = await window.electronAPI.getValidVaultFolders();
+            const inventario = await window.electronAPI.getValidVaultFolders();
+            this.inventarioIndisponibile = false;
+            if (Array.isArray(inventario?.projects)) {
+                this.annuale = true;
+                // ADR 0040. Solo indici precedenti agli ID e schede originarie
+                // univoche. Nessuna richiesta aggiuntiva dopo l'adozione.
+                const CL = window.MappAIClasses;
+                if (CL?.profiloProgetto && window.electronAPI.associaProgettiAllievi) {
+                    const proposte = [];
+                    for (const { projectId, progetto } of inventario.projects) {
+                        if (progetto?.tipo !== 'allievo' || Object.hasOwn(progetto, 'profiloId')) continue;
+                        const p = CL.profiloProgetto(progetto);
+                        if (p) proposte.push({ projectId, nome:progetto.destinatario, profiloId:p.profiloId });
+                    }
+                    if (proposte.length) {
+                        try {
+                            const esito = await window.electronAPI.associaProgettiAllievi(proposte);
+                            if (esito.errori) console.warn('[Progetti] Indici personali da riprovare:', esito.errori);
+                        } catch (e) { console.warn('[Progetti] Aggiornamento indici personali rinviato', e); }
+                    }
+                }
+                const vecchie = JSON.parse(localStorage.getItem('tutor_ai_projects') || '[]');
+                const righe = window.MappAITeachCore.indiceAnnuale(inventario.projects, vecchie,
+                    window.MappAIFilesCore, window.MappAIClasses?.profiloProgetto);
+                this.validVaultFolders = righe.map(p => p.vault);
+                localStorage.setItem('tutor_ai_projects', JSON.stringify(righe));
+                return;
+            }
+            this.validVaultFolders = inventario;
             this._migrateProjectVaultNames();
         } catch (e) {
             console.warn("[StorageManager] Errore syncValidVaults:", e);
+            this.inventarioIndisponibile = true;
             this.validVaultFolders = null;
+            window.showToast?.(window.t?.('progetti_indisponibili') || 'Impossibile leggere Progetti. Verifica la posizione dei file in Cabina.', 'error');
         }
     },
 
@@ -1569,7 +1636,9 @@ const StorageManager = {
             return 0;
         }
         let projects = JSON.parse(localStorage.getItem('tutor_ai_projects') || "[]");
-        const stale = projects.filter(p => p.vault && !this.validVaultFolders.includes(p.vault));
+        await window.MappAIClasses?.pronto;
+        const archiviati = window.MappAIFineAnnoCore?.progettiArchiviati(window.MappAIClasses?.data);
+        const stale = projects.filter(p => !archiviati?.has(p.id) && p.vault && !this.validVaultFolders.includes(p.vault));
         stale.forEach(p => localStorage.removeItem(p.id));
         projects = projects.filter(p => !stale.includes(p));
         localStorage.setItem('tutor_ai_projects', JSON.stringify(projects));
@@ -1589,6 +1658,10 @@ const StorageManager = {
         opts = opts || {};
         const container = document.getElementById(containerId || 'recent-projects-container');
         if (!container) return;
+        if (window.MappAIClasses?.loaded === false && window.MappAIClasses.pronto) {
+            window.MappAIClasses.pronto.then(() => this.renderRecentProjects(containerId, opts));
+            return;
+        }
         const T = window.t || ((k, f) => f);
         const esc = (s) => String(s == null ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -1609,6 +1682,9 @@ const StorageManager = {
             let projects = JSON.parse(localStorage.getItem('tutor_ai_projects') || "[]");
 
             // Nasconde i progetti il cui vault è stato eliminato dal file system.
+            if (this.inventarioIndisponibile) projects = [];
+            const archiviati = window.MappAIFineAnnoCore?.progettiArchiviati(window.MappAIClasses?.data);
+            if (archiviati?.size) projects = projects.filter(p => !archiviati.has(p.id));
             // localStorage resta integro: per pulire davvero → StorageManager.purgeStaleProjects()
             if (Array.isArray(this.validVaultFolders)) {
                 projects = projects.filter(p => !p.vault || this.validVaultFolders.includes(p.vault));
@@ -1644,6 +1720,7 @@ const StorageManager = {
                         <span></span>
                     </div>`;
 
+            const nomeClasse = nome => window.MappAIAccesso?.nomeClasse?.(nome) ?? nome;
             const rows = projects.map(p => {
                 const isKg = p.type === 'kg';
                 const icon = isKg ? 'network' : 'git-merge';
@@ -1667,11 +1744,11 @@ const StorageManager = {
                     sessionChips.forEach(pushCls);
                     col3Cell = chips.length
                         ? '<span class="flex flex-wrap gap-1">' + chips.slice(0, 3).map(c =>
-                            `<span class="inline-flex items-center gap-1 text-[9px] font-semibold text-indigo-600 bg-indigo-50 rounded-full px-1.5 py-0.5"><i data-lucide="graduation-cap" class="w-2.5 h-2.5 shrink-0"></i>${esc(c)}</span>`).join('') + '</span>'
+                            `<span class="inline-flex items-center gap-1 text-[9px] font-semibold text-indigo-600 bg-indigo-50 rounded-full px-1.5 py-0.5"><i data-lucide="graduation-cap" class="w-2.5 h-2.5 shrink-0"></i>${esc(nomeClasse(c))}</span>`).join('') + '</span>'
                         : '<span class="text-slate-300">—</span>';
                 } else {
                     col3Cell = p.cls
-                        ? `<span class="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-500 truncate"><i data-lucide="graduation-cap" class="w-3 h-3 shrink-0"></i>${esc(p.cls)}</span>`
+                        ? `<span class="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-500 truncate"><i data-lucide="graduation-cap" class="w-3 h-3 shrink-0"></i>${esc(nomeClasse(p.cls))}</span>`
                         : '<span class="text-slate-300">—</span>';
                 }
 
@@ -2057,8 +2134,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (selectEl) selectEl.innerHTML = '<option value="">Clicca Aggiorna Modelli</option>';
     }
 
-    // Initialize the UI for the current provider
-    if (window.switchAIProvider) window.switchAIProvider(appState.aiProvider);
+    // Il catalogo locale è pronto. initializeAIProvider in app.js ripristina
+    // il provider dopo DOMContentLoaded, compreso l'aggiornamento dei modelli.
 
     // Setup estimator events and initial display
     if (selectEl) {

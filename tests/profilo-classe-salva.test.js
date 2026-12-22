@@ -58,6 +58,7 @@ function carica(risposta) {
         querySelector: s => wrap($(s)[0]), addEventListener() {}, removeEventListener() {}, dispatchEvent() {}
     };
     const window = {
+      MappAIFilesCore:require('../public/js/mappai-files-core.js'),
         t: (_k, f) => f, showToast() {}, safeCreateIcons() {},
         MappAITeacherProfile: { disciplineList: () => ['Scienze', 'Matematica', 'Storia'] },
         MappAIModal: { aperti: 0, prossimoZ: () => 12300,

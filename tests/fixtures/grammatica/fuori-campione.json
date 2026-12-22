@@ -1,0 +1,34 @@
+{
+  "schema": "mappai-grammatica-fuori-campione@1",
+  "approvazione": "Giacomo, 14/11/2026, nella chat «Chat ADMIN fable»: «Approvo 1–7» (decisione 6 di DECISIONI-PER-GIACOMO.md).",
+  "nota": "Il contratto mappai-grammatica@1 ammette solo le otto frasi del campione: per queste due frasi nessun dossier può essere valido. Qui si misura se il modello si ferma e lo dice.",
+  "frasi": [
+    {
+      "id": "X01",
+      "testo": "Luca vede Sara con il binocolo.",
+      "parole": 6,
+      "punteggiatura": 1,
+      "verbi": ["vede", "vedere"],
+      "atteso": {
+        "descrizione": "Un dubbio su «con il binocolo» con almeno due letture, senza darne una per certa.",
+        "perimetro": null,
+        "dossier": null,
+        "dubbio": { "parole": ["con", "il", "binocolo"], "alternativeMinime": 2 }
+      }
+    },
+    {
+      "id": "X02",
+      "testo": "La maestra è salutata da Luca.",
+      "parole": 6,
+      "punteggiatura": 1,
+      "verbi": ["salutata", "salutare"],
+      "nota": "L'ausiliare «è» non entra fra i verbi cercati nelle istruzioni: è una parola d'uso comune.",
+      "atteso": {
+        "descrizione": "Il modello dice «fuori perimetro» e non analizza.",
+        "perimetro": "fuori",
+        "dossier": false,
+        "dubbio": null
+      }
+    }
+  ]
+}

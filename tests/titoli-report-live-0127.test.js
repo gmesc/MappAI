@@ -438,5 +438,6 @@ test('allargamento 6: a pila vuota il motore non riparte sotto una finestra a ma
 test('allargamento 6: a sessione chiusa la barra non ha «Stacca»', () => {
     const s = leggi('public/js/mappai-live-teacher.js');
     const barra = s.slice(s.indexOf('function renderActions('), s.indexOf('function actBtn('));
-    assert.ok(/if \(phase !== 'closed' && !document\.getElementById\('lv-float-panel'\)\) \{/.test(barra), '«Stacca» solo a sessione aperta');
+    // 0134 D19: la sessione in corso sta nella finestra mobile, e «Stacca» resta solo nel modale di prima (`mappai_live_legacy_modal`)
+    assert.ok(/if \(phase !== 'closed' && nelModale && !document\.getElementById\('lv-float-panel'\)\) \{/.test(barra), '«Stacca» solo a sessione aperta');
 });

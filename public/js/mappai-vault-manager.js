@@ -26,7 +26,7 @@ window.avvisaProgettoFuori = function (errore) {
     return true;
 };
 
-window.directLoadVault = async function (folderPath) {
+window.directLoadVault = async function (folderPath, expectedProjectId) {
     /* ⚠️ Non si cambia mappa mentre la pipeline lavora (13/8): i suoi passi
        leggono `appState` mentre scrivono in una cartella fissata all'inizio —
        caricarne un'altra farebbe finire i materiali della mappa nuova nel vault
@@ -45,10 +45,16 @@ window.directLoadVault = async function (folderPath) {
         const loadRes = await window.electronAPI.loadVault(folderPath);
         window.showLoadingOverlay(false);
         if (loadRes.success) {
+            if (expectedProjectId && loadRes.data?.projectId !== expectedProjectId) return false;
+            if (loadRes.data?.extractionMode === 'materiali-chat') {
+                return await window.MappAIChatMaterialiVault.apriVault(folderPath, loadRes.data);
+            }
             if (loadRes.data && loadRes.data.extractionMode === 'lettura') {
                 const reading = window.MappAIPercorsoLettura;
                 if (!reading || typeof reading.openVault !== 'function') throw new Error(window.t('pl_runtime_missing', 'Il percorso di lettura non è disponibile in questa versione.'));
-                return await reading.openVault({ folderPath: folderPath, data: loadRes.data });
+                const aperto = await reading.openVault({ folderPath: folderPath, data: loadRes.data });
+                if (aperto !== false) window.MappAIClasses?.attivaProfiloProgetto?.(loadRes.data.progetto);
+                return aperto;
             }
             if (window.MappAIStudioView && appState.layoutMode === 'studio') {
                 window.MappAIStudioView.exit();
@@ -72,6 +78,7 @@ window.directLoadVault = async function (folderPath) {
                ricongiungimento per id (D7). `loadRes` c'è già: nessuna attesa in più. */
             if (typeof StorageManager !== 'undefined' && StorageManager.adottaVault) {
                 await StorageManager.adottaVault(folderPath, appState, { gesto: 'apri', idCartella: loadRes.data.projectId,
+                    ...(loadRes.data.progetto && { progetto: loadRes.data.progetto }),
                     vuota: !(loadRes.data.nodes || []).length && !loadRes.data._pipelineManifest });
             }
             appState.extractionMode = loadRes.data.extractionMode || "mindmap";
@@ -173,7 +180,9 @@ window.directLoadVault = async function (folderPath) {
                 window.MappAIJigsaw.applyLocks(appState.db.nodes, loadRes.data.branchLocks);
             }
 
-            if (loadRes.data.userProfile) {
+            // Una fotografia nel vault può precedere la rinomina o la
+            // cancellazione. L'identità individuale viene dalla rubrica locale.
+            if (loadRes.data.progetto?.tipo !== 'allievo' && loadRes.data.userProfile) {
                 appState.userProfile = loadRes.data.userProfile;
             }
 
@@ -237,12 +246,14 @@ window.directLoadVault = async function (folderPath) {
                 }).catch(function () { });
             }
 
+            window.MappAIClasses?.attivaProfiloProgetto?.(loadRes.data.progetto);
             window.switchToMapLayout();
 
             setTimeout(() => { initD3Visualization(); }, 200);
             window.showToast(window.t('tst_vault_loaded', "Vault caricato con successo!"), "success");
             // 011: pipeline materiali incompleta su questo vault → proponi la ripresa.
             if (window.MappAIPipeline && window.MappAIPipeline.checkResume) window.MappAIPipeline.checkResume(folderPath);
+            return true;
         } else {
             if (!window.avvisaProgettoFuori(loadRes.error)) window.showAlert("Errore Caricamento", loadRes.error);
         }

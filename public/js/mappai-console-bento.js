@@ -170,7 +170,6 @@
                     padY: 45
                 },
                 colonna: {
-                    icona: 23,
                     raggio: 10,
                     altezzaVoce: 44,
                     passo: 2
@@ -325,9 +324,6 @@
                 }
             ],
             aspetto: {
-                colonna: {
-                    icona: 23
-                },
                 barra: {
                     opacitaPrec: 35
                 }
@@ -353,7 +349,7 @@
             vista: 'Mappa scelta',
             briciole: [
                 { id: 'sezione', et: 'Insegna' },
-                { id: 'contesto', et: '1ªA' },
+                { id: 'contesto', et: '1A' },
                 { id: 'materia', et: 'Scienze' },
                 { id: 'mappa', et: 'La Fotosintesi' }
             ],
@@ -388,7 +384,7 @@
                         { id: 'a-folder', et: 'Cartella', forma: 'azione', icona: 'folder', aiuto: 'Apre la cartella del vault nel Finder.' }
                     ],
                     stile: { bg: 'transparent', testo: '#404040', bordoPx: 0 },
-                    bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#41e6aa', hoverTesto: '#0b0b0b' },
+                    bottoni: { bg: '#f1f4f8', testo: '#404040', hoverBg: '#6ee7b7', hoverTesto: '#0b0b0b' },
                     layout: { colonneVoci: 4 }
                 },
                 /* riga 2 · i materiali della mappa per genere: tabelle
@@ -410,7 +406,6 @@
             ],
             aspetto: {
                 area: { padX: 70, padY: 45, colonne: 4, tetto: 1000, passo: 14 },
-                colonna: { icona: 23 },
                 barra: { opacitaPrec: 35 }
             }
         }
@@ -477,13 +472,13 @@
             hairline: '#ebebeb'   /* --mnc-hairline: il filetto sotto la barra (= la banda landing) */
         },
         colonna: {
-            larghezza: 272,       /* --mm-console-side */
+            larghezza: 320,       /* --mm-console-side */
             altezzaVoce: 44,
-            corpoVoce: 13,
+            corpoVoce: 18,
             passo: 2,             /* fra una voce e l'altra */
             raggio: 10,
             imballaggio: 14,      /* il margine laterale su cui le voci si allineano */
-            icona: 18
+            icona: 26
         },
         area: {
             padX: 24, padY: 20,
@@ -773,13 +768,20 @@
         var et = function (x) { var v = chiave ? (x && x[chiave]) : x; return String(v == null ? '' : v); };
         return (Array.isArray(arr) ? arr.slice() : []).sort(function (a, b) { return _collatore.compare(et(a), et(b)); });
     }
-    function _chiudiPercorso() {
-        var m = document.querySelector('.mn-bric-menu');
-        if (m) { if (m._trg) m._trg.setAttribute('aria-expanded', 'false'); m.remove(); }
+    var _menuPercorso = null;
+    function _chiudiPercorso(ripristinaFocus) {
+        var m = _menuPercorso;
+        if (!m) return;
+        _menuPercorso = null;
+        m._eventi.abort();
+        m._trg.setAttribute('aria-expanded', 'false');
+        m.remove();
+        if (ripristinaFocus && m._trg.isConnected) m._trg.focus({ preventScroll: true });
     }
     function _voceP(v, fs) {
         var it = document.createElement('button');
         it.type = 'button';
+        it.tabIndex = -1;
         /* un'azione in fondo al menu (`nuovo`) non è una scelta fra tante: niente «spuntata» */
         it.setAttribute('role', v.nuovo ? 'menuitem' : 'menuitemradio');
         if (!v.nuovo) it.setAttribute('aria-checked', v.on ? 'true' : 'false');
@@ -813,20 +815,29 @@
             }
             return it;
         }
-        it.addEventListener('click', function (ev) { ev.stopPropagation(); _chiudiPercorso(); if (v.onPick) v.onPick(); });
+        it.addEventListener('click', function (ev) { ev.stopPropagation(); _chiudiPercorso(true); if (v.onPick) v.onPick(); });
         return it;
     }
-    function _apriPercorsoMenu(node, trigger, menuSpec, fs) {
-        var aperto = document.querySelector('.mn-bric-menu');
-        if (aperto) { var era = aperto._trg; aperto.remove(); if (era) era.setAttribute('aria-expanded', 'false'); if (era === trigger) return; }
+    function _apriPercorsoMenu(node, trigger, menuSpec, fs, bordo) {
+        var aperto = _menuPercorso;
+        if (aperto) {
+            _chiudiPercorso(aperto._trg === trigger);
+            if (aperto._trg === trigger && !bordo) return;
+        }
         var menu = document.createElement('div');
         menu.className = 'mn-bric-menu';
         menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', trigger.getAttribute('aria-label') || trigger.innerText.trim());
+        menu.tabIndex = -1;
         menu._trg = trigger;
+        menu._eventi = new AbortController();
+        _menuPercorso = menu;
         if (menuSpec.tipo === 'colonne') {
             menu.classList.add('mn-bric-menu--cols');
             (menuSpec.colonne || []).forEach(function (col) {
                 var c = document.createElement('div'); c.className = 'mn-bric-col';
+                c.setAttribute('role', 'group');
+                if (col.h) c.setAttribute('aria-label', col.h);
                 if (col.h) { var h = document.createElement('div'); h.className = 'mn-bric-col__h'; h.textContent = col.h; c.appendChild(h); }
                 (col.voci || []).forEach(function (v) { c.appendChild(_voceP(v, fs)); });
                 menu.appendChild(c);
@@ -834,33 +845,68 @@
         } else {
             (menuSpec.voci || []).forEach(function (v) { menu.appendChild(_voceP(v, fs)); });
             (Array.isArray(menuSpec.nuovo) ? menuSpec.nuovo : (menuSpec.nuovo ? [menuSpec.nuovo] : [])).forEach(function (n) {
-                if (n) menu.appendChild(_voceP({ et: n.et, nuovo: true, onPick: n.onPick }, fs));
+                if (n) menu.appendChild(_voceP({ ...n, nuovo: true }, fs));
             });
         }
-        /* appeso al BOX (non alla testata: la ritaglierebbe e il corpo la coprirebbe);
-           posizione = somma degli offset lungo la catena fino al box */
+        /* Il box lascia libero il menu anche quando il trigger vive nella colonna che scorre. */
         var box = trigger.closest('.mm-box--console') || node;
+        trigger.setAttribute('aria-expanded', 'true');
         box.appendChild(menu);
         /* le icone sono `<i data-lucide>`: senza questa chiamata restano tag vuoti */
         try { if (window.safeCreateIcons) window.safeCreateIcons(); } catch (e) { }
-        var top = 0, left = 0, el = trigger;
-        while (el && el !== box) { top += el.offsetTop; left += el.offsetLeft; el = el.offsetParent; }
-        menu.style.top = (top + trigger.offsetHeight + 6) + 'px';
-        /* clamp orizzontale rispetto al VIEWPORT, non alla larghezza del box:
-           sulla landing il box è `#header-utils`, stretto quanto le briciole, e
-           `box.offsetWidth - menu.offsetWidth` andava NEGATIVO → il menu veniva
-           forzato a sinistra (x=8) invece che sotto il trigger. Ora resta sotto
-           «Cosa» come nelle altre viste, e si sposta solo se sborderebbe (Giacomo). */
-        var boxLeft = box.getBoundingClientRect().left;
-        var wantScreen = boxLeft + left;
-        var maxScreen = window.innerWidth - menu.offsetWidth - 8;
-        menu.style.left = (Math.max(8, Math.min(wantScreen, maxScreen)) - boxLeft) + 'px';
-        trigger.setAttribute('aria-expanded', 'true');
-        setTimeout(function () {
-            document.addEventListener('mousedown', function chiudi(e) {
-                if (!menu.contains(e.target) && e.target !== trigger) { menu.remove(); trigger.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', chiudi); }
-            });
-        }, 0);
+        if (!document.documentElement.classList.contains('manifesto') || !CSS.supports('position-area: bottom span-right')) {
+            menu.classList.add('mn-bric-menu--coordinate');
+            var anchor = trigger.getBoundingClientRect();
+            var origin = menu.offsetParent?.getBoundingClientRect() || { left: 0, top: 0 };
+            menu.style.top = (anchor.bottom - origin.top + 5) + 'px';
+            menu.style.left = (Math.max(0, Math.min(anchor.left, window.innerWidth - menu.offsetWidth)) - origin.left) + 'px';
+        }
+        var voci = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+        var scelta = voci.find(function (item) { return item.getAttribute('aria-checked') === 'true'; });
+        var iniziale = bordo === 'ultima' ? voci.at(-1) : (bordo === 'prima' ? voci[0] : scelta || voci[0]);
+        (iniziale || menu).focus();
+
+        /* Esc chiude la scelta prima del gestore della console, in cattura su document. */
+        window.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape' && menu.contains(ev.target)) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                _chiudiPercorso(true);
+            }
+        }, { capture: true, signal: menu._eventi.signal });
+        menu.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Tab') {
+                _chiudiPercorso(true);
+                return;
+            }
+            var i = voci.indexOf(document.activeElement);
+            var prossima;
+            if (ev.key === 'ArrowDown') prossima = voci[(i + 1) % voci.length];
+            else if (ev.key === 'ArrowUp') prossima = i <= 0 ? voci.at(-1) : voci[i - 1];
+            else if (ev.key === 'Home') prossima = voci[0];
+            else if (ev.key === 'End') prossima = voci.at(-1);
+            else return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            prossima?.focus();
+        });
+        document.addEventListener('pointerdown', function (ev) {
+            if (!menu.contains(ev.target) && !trigger.contains(ev.target)) _chiudiPercorso();
+        }, { signal: menu._eventi.signal });
+    }
+    function _legaPercorso(node, trigger, menuSpec, fs) {
+        trigger.setAttribute('aria-haspopup', 'menu');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            _apriPercorsoMenu(node, trigger, menuSpec, fs);
+        });
+        trigger.addEventListener('keydown', function (ev) {
+            if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            _apriPercorsoMenu(node, trigger, menuSpec, fs, ev.key === 'ArrowDown' ? 'prima' : 'ultima');
+        });
     }
     /* dati del contesto (A chi? · Materia) dai VERI store dell'app, con le callback
        del chiamante. Fonte UNICA per console E landing (il banco usa i suoi mock).
@@ -907,6 +953,7 @@
         var cls = (CL.getActive && CL.getActive()) || null;
         var mat = CL.activeDiscipline ? CL.activeDiscipline() : '';
         var stud = CL.activeStudentName ? CL.activeStudentName() : '';
+        const studId = CL.activeStudentId?.();
         var sez = _sezioneAttiva();
         var SEZ = { build: 'Crea', elabora: 'Elabora', teach: 'Insegna' };
         var cosaScelto = !!sez;
@@ -936,11 +983,17 @@
             ] } });
         }
         if (!cosaScelto && !opts.sempre) return livelli;     // finché «Cosa» non è scelto, si vede solo «Cosa»
-        var achiLabel = achiScelto ? (stud || (cls && cls.name) || 'Generico') : 'A chi?';
+        var classi = ordinaElenco(_classi(), 'name');
+        var nome = function (c) { return window.MappAIAccesso?.etichettaClasse?.(c, classi) || c.name; };
+        var achiLabel = achiScelto ? (stud || (cls && nome(cls)) || 'Generico') : 'A chi?';
         livelli.push({ et: achiLabel, menu: { tipo: 'colonne', colonne: [
             { h: '', voci: [{ et: 'Generico', on: achiScelto && !cls && !stud, onPick: function () { _setStickyAchi(); cb.onGenerico(); } }] },
-            { h: '', voci: ordinaElenco(_classi(), 'name').map(function (c) { return { et: c.name, on: !!cls && cls.name === c.name, onPick: function () { _setStickyAchi(); cb.onClasse(c); } }; }) },
-            { h: '', voci: ordinaElenco(_allievi(), 'nickname').map(function (p) { return { et: p.nickname + (p.grade ? ' — ' + p.grade : ''), on: !!stud && stud === p.nickname, onPick: function () { _setStickyAchi(); cb.onAllievo(p); } }; }) }
+            { h: '', voci: classi.map(function (c) { return { et: nome(c), on: !!cls && (cls.id ? cls.id === c.id : cls.name === c.name), onPick: function () { _setStickyAchi(); cb.onClasse(c); } }; }) },
+            { h: '', voci: ordinaElenco(_allievi(), 'nickname').map(function (p) {
+                return { et: p.nickname + (p.grade ? ' — ' + p.grade : ''),
+                    on: CL.activeStudentId ? !!studId && studId === p.profiloId : !!stud && stud === p.nickname,
+                    onPick: function () { _setStickyAchi(); cb.onAllievo(p); } };
+            }) }
         ] } });
         if (!achiScelto && !opts.sempre) return livelli;     // «Materia» solo dopo aver scelto «A chi?»
         var materie = (cls && CL.disciplineChoices) ? (CL.disciplineChoices(cls) || [])
@@ -967,12 +1020,15 @@
         /* via il titolo/sottotitolo del motore: il percorso li sostituisce */
         var t = testi.querySelector('.mm-title'); if (t) t.style.display = 'none';
         var st = testi.querySelector('.mm-subtitle'); if (st) st.style.display = 'none';
-        var vecchio = testi.querySelector('.mn-briciole'); if (vecchio) vecchio.remove();
+        var vecchio = testi.querySelector('.mn-briciole');
+        var livelloAlFuoco = vecchio ? Array.from(vecchio.children).indexOf(document.activeElement) : -1;
+        if (vecchio) vecchio.remove();
         var br = document.createElement('nav');
         br.className = 'mn-briciole';
+        br.setAttribute('aria-label', typeof window !== 'undefined' && typeof window.t === 'function' ? window.t('mn_briciole_aria', 'Percorso') : 'Percorso');
         var livelli = spec.livelli;
         livelli.forEach(function (lv, i) {
-            if (i) { var sep = document.createElement('span'); sep.className = 'mn-briciole__sep'; sep.textContent = '›'; br.appendChild(sep); }
+            if (i) { var sep = document.createElement('span'); sep.className = 'mn-briciole__sep'; sep.setAttribute('aria-hidden', 'true'); sep.textContent = '›'; br.appendChild(sep); }
             /* «Cosa» (i=0) alla dimensione piena; TUTTI gli altri livelli a una
                dimensione FISSA = 60% di «Cosa» (Giacomo), non più decrescente 10%/passo.
                La scala è un token (`--mn-bric-scale`) → l'officina la specifica; l'app,
@@ -994,6 +1050,7 @@
             var qui = (lv.qui === true) || (ultima && !lv.menu);
             function _qui(elem) {
                 elem.classList.add('is-qui');
+                elem.setAttribute('aria-current', 'page');
                 elem.style.fontStyle = 'italic';
                 elem.style.fontWeight = '400';
             }
@@ -1001,24 +1058,25 @@
                 var b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'mn-briciole__l mn-briciole__l--menu';
-                b.setAttribute('aria-haspopup', 'true');
-                b.setAttribute('aria-expanded', 'false');
                 b.innerHTML = '<span>' + _escP(lv.et) + '</span>';   /* niente triangolino ▾ (Giacomo) */
                 b.style.fontSize = fs;
                 if (qui) _qui(b);
-                (function (btn, ms, f) { btn.addEventListener('click', function (ev) { ev.stopPropagation(); _apriPercorsoMenu(node, btn, ms, f); }); })(b, lv.menu, fs);
+                b.title = lv.et || '';
+                _legaPercorso(node, b, lv.menu, fs);
                 br.appendChild(b);
             } else {
                 var el = document.createElement(ultima ? 'span' : 'button');
                 el.className = 'mn-briciole__l';
-                if (el.tagName === 'BUTTON') el.type = 'button';
+                if (!ultima) el.type = 'button';
                 el.textContent = lv.statico || lv.et || '';
+                el.title = el.textContent;
                 el.style.fontSize = fs;
                 if (qui) _qui(el);
                 br.appendChild(el);
             }
         });
         testi.appendChild(br);
+        if (br.children[livelloAlFuoco]?.tagName === 'BUTTON') br.children[livelloAlFuoco].focus({ preventScroll: true });
         testi.classList.add('ha-briciole');
     }
 
@@ -1058,13 +1116,25 @@
         wrap.setAttribute('role', 'group');
         wrap.setAttribute('aria-label', 'Filtri dell\'elenco');
 
-        var NOMI = ['Classe?', 'Materia?'];
+        var tr = (k, fallback) => typeof window !== 'undefined' && typeof window.t === 'function' ? window.t(k, fallback) : fallback;
+        /* La testata resta fuori dall'elenco che scorre e viene nascosto.
+           Riutilizziamo la maniglia della console anche al cambio dei filtri. */
+        var testata = box.querySelector('.mn-progetti');
+        var maniglia = box.querySelector('.mm-console__man');
+        if (!testata && maniglia && document.documentElement.classList.contains('mn-bento-app')) {
+            testata = document.createElement('div');
+            testata.className = 'mn-progetti';
+            side.before(testata);
+            testata.appendChild(maniglia);
+        }
+        var titolo = (testata || wrap).querySelector('h2') || document.createElement('h2');
+        titolo.textContent = tr('ec_g_progetti', 'Progetti');
+        if (!titolo.parentNode) (testata || wrap).appendChild(titolo);
+        var NOMI = [tr('cb_c_classe','Classe'), tr('cls_gen_mat','Materia')];
         utili.forEach(function (lv, i) {
             var r = document.createElement('button');
             r.type = 'button';
             r.className = 'mn-filtro';
-            r.setAttribute('aria-haspopup', 'true');
-            r.setAttribute('aria-expanded', 'false');
             /* Due informazioni per riga: che cosa filtra e su che cosa è
                fermo. Il valore è l'etichetta che `specContesto` già calcola —
                «A chi?» quando non è stato scelto niente, il nome altrimenti. */
@@ -1073,15 +1143,11 @@
                scelta, due nomi, perché rispondono a due domande diverse. */
             var dom = (lv.et === 'A chi?' || lv.et === 'Materia') ? ''
                 : (lv.et === 'Generico' ? 'Tutte' : lv.et);
+            r.dataset.misura = dom || '—';
             r.innerHTML = '<span class="mn-filtro__k">' + _escP(NOMI[i] || lv.et) + '</span>' +
                 '<span class="mn-filtro__v">' + _escP(dom || '—') + '</span>';
             r.title = (NOMI[i] || lv.et) + ' ' + (dom || '');
-            (function (btn, ms) {
-                btn.addEventListener('click', function (ev) {
-                    ev.stopPropagation();
-                    _apriPercorsoMenu(box, btn, ms, '13px');
-                });
-            })(r, lv.menu);
+            _legaPercorso(box, r, lv.menu, 'var(--mm-fs-testo, 13px)');
             wrap.appendChild(r);
         });
 
@@ -1089,6 +1155,7 @@
             var c = document.createElement('div');
             c.className = 'mn-filtri__conto';
             if (info.visibili === info.totale) {
+                c.hidden = true;
                 c.textContent = info.totale + (info.totale === 1 ? ' progetto' : ' progetti');
             } else {
                 c.textContent = info.visibili + ' di ' + info.totale + ' — ';

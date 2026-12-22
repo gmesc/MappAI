@@ -60,6 +60,10 @@
        lo LEGGE da qui: sta su `:root` perché i pezzi fuori da `html.manifesto` (campi dei
        modali, bottoni legacy) devono poterlo risolvere anche a veste spenta. */
     --mm-neutro: #f1f4f8;
+    --mm-toolbar-fondo: var(--mm-neutro);
+    --mm-nav-rientro: 7px;
+    --mm-toolbar-hover-fondo: #4f46e5;
+    --mm-toolbar-hover-testo: #fff;
 
     /* ── Superficie ──────────────────────────────────────────────────────
        DECISIONE 6 — velo unico, chiaro abbastanza da non spegnere il contesto
@@ -88,6 +92,8 @@
     --mm-pad: 22px;
     --mm-gap: 12px;
     --mm-btn-gap: 8px;
+    --mm-toolbar-gap-affini: 7px;
+    --mm-toolbar-gap-gruppi: var(--mm-gap);
     /* RIVISTA (2/8, da Giacomo): i bottoni del motore prendono la geometria dei
        bottoni SENZA CLASSI di «Account classi e studenti» — quelli che l'app usa
        davvero da sempre (mappai-live-classes.js, helper `btn()`): raggio 10,
@@ -130,6 +136,7 @@
     --mm-genere-foglio-soft: #fff7ed;
     --mm-genere-aree: #0f766e;
     --mm-btn-pad-y: 9px;
+    --mm-btn-pad-testo: 10px;
 
     /* DECISA (31/7, verdetti): 20 nei bottoni e nel corpo, 24 in testata.
        Chiude la divergenza 20-vs-22 che il codice si portava dietro. */
@@ -154,17 +161,9 @@
     /* ── Console (30/7) ──────────────────────────────────────────────────
        Il layout che RACCOGLIE: navigazione di dominio a sinistra, schede +
        filtri + tabella a destra.
-       272 e non 240 come il cruscotto. Il numero è misurato, non scelto: le
-       due etichette più lunghe che esistono davvero — «Attività di studio» e
-       «Materiali di studio», entrambe con contatore — chiedevano 9px in più
-       di quanti ne restassero a 260. Una voce di NAVIGAZIONE tagliata a metà
-       è il posto peggiore dove risparmiare 20px.
-       ⚠️ Via `scrollbar-gutter: stable` (2/8): riservava 15px SOLO a destra e
-       il riquadro di contesto risultava scentrato — margine sinistro 12,
-       destro 27. La colonna scende a 272 e i margini tornano pari.
-       Il cruscotto ospita riquadri, non etichette: stessa posizione,
-       contenuto diverso, misura diversa. */
-    --mm-console-side: 272px;
+       La colonna accoglie le voci progetto a 18px con icona da 26px. */
+    --mm-console-side: 320px;
+    --mm-progetti-side: calc(var(--mm-console-side) + 15px);
     --mm-console-h: 88vh;
     /* alta abbastanza da mostrare ~12 righe */
 }
@@ -430,13 +429,16 @@
     box-shadow: 0 0 0 2px var(--mm-focus);
 }
 
-/* CONTROLLI GEMELLI (09/10, packet 0087 lotto 2) — nell'app del docente il
-   campo a una riga è alto e scritto come un bottone. Il padding verticale va
-   a zero perché un <select> non legge l'interlinea (misurato l'8/10: 36,5px
-   invece di 40). Il campo colore tiene il suo padding; le aree che crescono
-   tengono la loro altezza minima di tre righe. */
-html[data-app="docente"] .mm-campo {
-    font-size: var(--mm-ctl-fs);
+/* Regola 12. I valori dei campi hanno il corpo del testo. La preferenza
+   Testo grande continua a governare --mm-fs-testo. Include il pulsante
+   che menuDaSelect monta subito dopo il select nascosto. Il testo del documento
+   in correzione segue invece i comandi Corpo e Zoom del proprio editor. */
+:where(html[data-app="docente"]) :is(
+    input:not([type="button"], [type="submit"], [type="reset"], [type="file"], [type="radio"], [type="checkbox"], [type="image"], [type="range"], [type="color"]),
+    textarea, select, select + .de-ns-menu-btn
+):not(:where(.de-correzione :is(.lettura-source-campo, .elab-fig-tx, input[data-campo], textarea[data-campo]))) {
+    font-size: var(--mm-fs-testo) !important;
+    font-weight: var(--bn-fw-campo, 400) !important;
 }
 
 html[data-app="docente"] .mm-campo:not(textarea):not(.mm-campo--colore) {
@@ -484,7 +486,7 @@ html[data-app="docente"] textarea.mm-campo:not(.mm-campo--cresce) {
     justify-content: center;
     gap: var(--mm-btn-gap);
     border-radius: var(--mm-r-btn);
-    padding: var(--mm-btn-pad-y) 14px;
+    padding: var(--mm-btn-pad-testo);
     font-size: var(--mm-btn-fs);
     /* niente line-height dichiarato: il bottone di riferimento non ce l'ha, e
        imporne uno faceva misurare 34px dove lui ne fa 38 */
@@ -514,16 +516,14 @@ html[data-app="docente"] .mm-btn:not(.mm-cella-az .mm-btn) {
 }
 
 .mm-btn--primario {
-    background: var(--mm-accent);
-    color: #fff;
+    background: var(--man-verde, var(--mm-accent));
+    color: var(--man-su-verde, #fff);
     border: 0;
-    /* stesso padding degli altri: il bottone di riferimento non fa eccezione
-       per il primario, lo distingue il colore */
-    padding: var(--mm-btn-pad-y) 14px;
 }
 
-.mm-btn--primario:hover {
-    background: var(--mm-accent-hover);
+.mm-btn--primario:enabled:hover:not([aria-disabled="true"]) {
+    background: var(--man-verde, var(--mm-accent-hover));
+    box-shadow: none;
 }
 
 .mm-btn--secondario {
@@ -538,12 +538,13 @@ html[data-app="docente"] .mm-btn:not(.mm-cella-az .mm-btn) {
     background: var(--mm-neutro);
 }
 
-/* 11/10 (packet 0087 lotto 10a, banco 10a): LO STANDARD DEI CONTROLLI dell'app del docente — il
-   secondario a riposo ha il fondo di sezione col bordo, al passaggio l'accento tenue col testo
-   d'accento. Supera, per il BOTTONE, l'H4 del 09/10 (per il campo l'H4 resta). Sotto data-app
-   perché il reader iPad copia questo foglio e avrà uno standard suo. */
+/* Anche i pulsanti creati con le classi Tailwind seguono il neutro di
+   Docente. Restano distinti i colori al passaggio e quelli delle sezioni. */
+:where(html[data-app="docente"]) :is(button, [role="button"]):is(.bg-slate-50, .bg-slate-100):where(:not(:hover)) {
+    background-color: var(--mm-neutro);
+}
 html[data-app="docente"] .mm-btn--secondario {
-    background: var(--mm-fondo-sez);
+    background: var(--mm-neutro);
     color: var(--mm-testo-2);
 }
 html[data-app="docente"] .mm-btn--secondario:hover {
@@ -621,13 +622,16 @@ html[data-app="docente"] :is(input, textarea, select):focus-visible {
 }
 
 .mm-btn--distruttivo {
-    background: #fff;
+    background: var(--mm-toolbar-fondo);
     color: var(--mm-danger);
-    border: 1px solid var(--mm-danger-soft);
-}
-
-.mm-btn--distruttivo:hover {
-    background: var(--mm-danger-soft);
+    border: 0;
+    box-shadow: none;
+    & > svg { width: 24px; height: 24px; color: inherit; }
+    &:enabled:hover:not([aria-disabled="true"]) {
+        background: var(--mm-danger);
+        color: white;
+        & > svg { stroke-width: 2.75; }
+    }
 }
 
 /* DECISIONE 5 — il primario sta a destra, a larghezza naturale. Su un modale
@@ -907,7 +911,7 @@ html[data-app="docente"] :is(input, textarea, select):focus-visible {
     border: 1px dashed var(--mm-testo-3);
     border-radius: var(--mm-r-pill);
     color: var(--mm-testo-2);
-    padding: 0 15px;
+    padding: var(--mm-btn-pad-testo);
     min-height: 44px;
     font: inherit;
     font-size: 12.5px;
@@ -1038,10 +1042,6 @@ html[data-app="docente"] :is(input, textarea, select):focus-visible {
     display: flex;
     gap: 6px;
     flex: 0 0 auto;
-}
-
-.mm-voce__az .mm-btn {
-    padding: 0 12px;
 }
 
 /* Bottone di sola icona: quadrato di 44, il bersaglio resta pieno mentre
@@ -1924,6 +1924,11 @@ html .border-slate-200\/60 {
     flex: 0 0 auto;
 }
 
+.mm-nav__dest {
+    display: flex;
+    flex: none;
+}
+
 .mm-nav__t {
     flex: 1;
     min-width: 0;
@@ -2468,6 +2473,14 @@ th[aria-sort="descending"] {
     font-weight: 700;
 }
 
+.mm-cella-icona {
+    display: inline-block;
+    width: var(--mm-icona);
+    height: var(--mm-icona);
+    margin-inline-end: 6px;
+    vertical-align: middle;
+}
+
 /* celle di scelte: ogni voce è una scorciatoia (le discipline di una classe
    attivano quella coppia classe+disciplina) */
 .mm-cella-scelte {
@@ -2540,6 +2553,120 @@ th[aria-sort="descending"] {
     align-items: center;
     margin-left: auto;
     flex: 0 0 auto;
+}
+
+/* Materiali di studio e Documenti salvati condividono il kit anche quando
+   si aprono dalla mappa con la console chiusa. */
+:is(.hub-card, .sd-actions > button) {
+    border: 0;
+    border-radius: var(--mm-r-btn);
+    min-height: var(--mm-ctl-h);
+    padding: var(--mm-btn-pad-testo);
+    background: var(--mm-toolbar-fondo);
+    color: var(--mm-testo);
+    font-size: var(--mm-fs-testo);
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    & > svg { width: var(--mm-icona); height: var(--mm-icona); flex: none; color: inherit; }
+    &:hover:not([aria-disabled="true"]) {
+        background: var(--mm-toolbar-hover-fondo);
+        color: var(--mm-toolbar-hover-testo);
+    }
+    &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 1px; }
+}
+.sd-list {
+    max-height: 52dvh;
+    overflow: auto;
+    padding: 3px;
+    container-type: inline-size;
+    & .sd-grid {
+        display: grid;
+        grid-template-columns: minmax(6em, 1fr) minmax(8em, 2fr) minmax(5em, 1fr) minmax(6em, 1fr) 134px;
+        align-items: center;
+        gap: var(--mm-toolbar-gap-affini);
+        padding-block: 8px;
+        border-bottom: 1px solid var(--mm-neutro);
+        font-size: var(--mm-fs-testo);
+        color: var(--mm-testo);
+        overflow-wrap: anywhere;
+    }
+    & .sd-head { font-weight: 700; }
+    & :is(.sd-kind, .sd-class) {
+        display: flex; align-items: center; gap: 5px;
+        font-size: var(--mm-fs-label); color: var(--mm-accent); font-weight: 700;
+        & svg { width: 16px; height: 16px; flex: none; }
+    }
+    & .sd-date { font-size: var(--mm-fs-label); color: var(--mm-testo-2); }
+    & .sd-actions {
+        display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--mm-toolbar-gap-affini);
+        & > button {
+            display: inline-grid; place-items: center;
+            width: var(--mm-ctl-h); height: var(--mm-ctl-h); padding: 0;
+        }
+        & .sd-del {
+            color: var(--mm-danger);
+            &:hover { background: var(--mm-danger); color: white; }
+            &:hover > svg { width: 24px; height: 24px; stroke-width: 2.75; }
+        }
+    }
+    @container (width < 44rem) {
+        & .sd-head { display: none; }
+        & .sd-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--mm-toolbar-gap-affini); }
+        & .sd-title { grid-row: 1; grid-column: 1 / -1; font-weight: 700; }
+        & .sd-actions { grid-column: 1 / -1; }
+    }
+}
+
+/* Comandi neutri delle superfici che definiscono il proprio CSS, anche negli editor incorporati. */
+@layer mappai-interazioni {
+    @media screen and (any-hover: hover) {
+        :where(
+            #cabina-class-current + .ui-icon-only,
+            :is(.cabina-archive-year, .cabina-archive-record, .cabina-class-section, .de-sez) > summary,
+            :is(.ui-toolbar, .me-toolbar) .ui-control:not([data-kind=action], [data-kind=quick]),
+            :is(.work-head, .aside-top) button.icon, .chp-tools button,
+            .chat-materiali-composer button[data-action="attach"],
+            select[name="tipo-materiale"], .teach-projection button[data-display],
+            .azioni .strumento, #comandi-vista :is(button.icona, #adatta), .azioni-testata .discreto,
+            :is(.de-bar, .de-toolbar-controls) :is(.de-btn:not(.de-primary, .de-btn--rosso), .de-sbtn),
+            .de-zbtn, .de-zlbl, .de-t, .de-ns-fmt:not([data-scanner-field] > *), .de-ns-ai, .de-ns-sel,
+            .lettura-layout .lettura-actions button, .lettura-pdf-set .lettura-pdf-sp,
+            .mm-box:has([data-sez="print-preset"]) :is(.mm-btn:not(.mm-btn--primario), button[data-piega], select),
+            html[data-app="docente"] :is(.mm-head__az, .mm-barra, .mm-filtri, .mm-console__area .mm-sez__azioni)
+                :is(.mm-btn--secondario, .mm-btn--icona):not(.mm-btn--primario, .mm-btn--distruttivo),
+            #modal-a11y-toolbar .tts-button,
+            #mappai-learning-path-dialog :is(.sp-steps, .sp-pagination, .sp-editor-navigation, .sp-results-bar, .sp-footer-actions) button:not(.sp-primary),
+            #mappai-learning-path-dialog button.sp-close,
+            :is(.elab-fig-azioni, .elab-fig-tutte) .elab-btn:not(.elab-primary),
+            .elab-fonte-comandi :is(.elab-bpchip, .elab-seg), select.elab-pdfsel
+        ):hover:not(:disabled, [aria-disabled="true"]) {
+            background: var(--mm-toolbar-hover-fondo) !important;
+            color: var(--mm-toolbar-hover-testo) !important;
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+    }
+}
+
+/* Comandi delle barre del docente. Il ruolo primario e quello distruttivo
+   del motore continuano a governare i propri colori. */
+html[data-app="docente"] :is(.mm-head__az, .mm-barra, .mm-filtri, .mm-console__area .mm-sez__azioni) :is(.mm-btn--secondario, .mm-btn--icona):not(.mm-btn--primario, .mm-btn--distruttivo) {
+    border-width: 0;
+    min-inline-size: var(--mm-ctl-h);
+    justify-content: center;
+    background: var(--mm-toolbar-fondo);
+    color: var(--mm-testo-2);
+}
+html[data-app="docente"] :is(.mm-head__az, .mm-barra, .mm-filtri, .mm-console__area .mm-sez__azioni) :is(.mm-btn--secondario, .mm-btn--icona):not(.mm-btn--primario, .mm-btn--distruttivo):is([aria-pressed="true"], [aria-expanded="true"]) {
+    background: var(--mm-accent-soft);
+    color: var(--mm-accent);
+    border-width: 0;
+    box-shadow: none;
+}
+html[data-app="docente"] :is(.mm-head__az, .mm-barra, .mm-filtri, .mm-console__area .mm-sez__azioni) .mm-btn--icona.mm-btn--quieto:is(:hover:enabled, :focus-visible) {
+    background: var(--mm-danger-soft);
+    color: var(--mm-danger);
 }
 
 /* col chip di contesto presente, è il chip a prendersi il margine automatico */
@@ -2771,6 +2898,12 @@ th[aria-sort="descending"] {
 #pj-overlay .pj-zoombar--compatta .pj-pct { min-width: 52px; text-align: center; }
 @media (max-width: 900px) {
     #pj-overlay .pj-divisore { display: none; }
+    /* In verticale i materiali occupano una riga propria, lasciando accessibili Affianca e Chiudi. */
+    #pj-overlay.pj-v2 .pj-bar { flex-wrap: wrap; }
+    #pj-overlay.pj-v2 .pj-titolo { flex: 1; min-width: 0; }
+    #pj-overlay.pj-v2 .pj-sp { display: none; }
+    #pj-overlay.pj-v2 .pj-materiali { order: 1; flex: 1 1 100%; flex-wrap: wrap; }
+    #pj-overlay.pj-v2 .pj-materiali .pj-sel { flex: 1 1 165px; min-width: 0; max-width: 100%; }
     #pj-overlay .pj-corpo.pj-split > .pj-img-area { flex: 1 1 0; }
 }
 
@@ -2896,67 +3029,74 @@ html[data-app="docente"] #mp-modal span.text-\[13\.5px\] { font-size: 14px; font
 html[data-app="docente"] #mp-modal :is(.text-sm, summary) { font-size: var(--mm-fs-testo); color: var(--mm-testo-2); }
 html[data-app="docente"] #mp-modal :is(.text-\[12\.5px\], .text-\[11px\]) { color: var(--mm-testo-2); }
 
-/* i bottoni: primario, secondario, distruttivo — gli stessi token di .mm-btn */
+/* Anche le finestre in index.html usano i tre ruoli del motore. Tenere
+   insieme i comandi del dossier e quelli creati dinamicamente con .pm-btn. */
+html[data-app="docente"] :is(.pm-btn-cancel, .pm-btn-primary),
 html[data-app="docente"] :is(.btn_salva_action, .btn_annulla_action, .btn_confirm_action,
-    :is(#alert-modal, #confirm-modal, #prompt-modal, #link-family-modal, #dossier-print-modal, #edit-node-modal, #study-player-modal, #config-ai-modal, #validate-link-modal)
-        button:is(.bg-indigo-600, .bg-indigo-500, .bg-slate-100, .bg-red-600, .bg-emerald-500, .bg-emerald-600,
-                  .bg-white, .bg-gradient-to-r):not(.rounded-full):not(.pm-btn-cancel):not(.pm-btn-primary)) {
+    #alert-ok, #confirm-cancel, #confirm-ok, #link-bidir-toggle,
+    :is(#study-player-modal, #config-ai-modal, #validate-link-modal)
+        button:is(.bg-indigo-600, .bg-indigo-500, .bg-slate-100, .bg-emerald-500,
+            .bg-emerald-600, .bg-gradient-to-r):not(.rounded-full),
+    #validate-link-modal button.bg-white:not(.rounded-full)) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--mm-btn-gap);
     min-height: var(--mm-ctl-h);
-    height: var(--mm-ctl-h); /* a una riga: la riga h-11/h-12 che li ospita non li allunga */
-    padding: 0 14px;
+    height: auto;
+    padding: var(--mm-btn-pad-testo);
+    border: 0;
     border-radius: var(--mm-r-btn);
-    font-size: var(--mm-ctl-fs);
-    font-weight: 700;
+    font-size: var(--mm-fs-testo);
+    line-height: 1.25;
+    font-weight: 400;
     letter-spacing: normal;
     text-transform: none;
     box-shadow: none;
     background-image: none;
+    cursor: pointer;
+    &:is([hidden], .hidden) { display: none; }
+    &:disabled, &[aria-disabled="true"] { cursor: not-allowed; }
+    &:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
+    & > svg { color: inherit; }
 }
-/* primario */
-html[data-app="docente"] :is(.btn_salva_action,
-    :is(#alert-modal, #study-player-modal, #validate-link-modal,
-        #config-ai-modal)
+html[data-app="docente"] .pm-btn-primary,
+html[data-app="docente"] :is(.btn_salva_action, #alert-ok,
+    :is(#study-player-modal, #config-ai-modal, #validate-link-modal)
         button:is(.bg-indigo-600, .bg-indigo-500, .bg-emerald-500, .bg-emerald-600, .bg-gradient-to-r):not(.rounded-full)) {
-    background-color: var(--mm-accent);
-    color: #fff;
-    border: var(--mm-bordo-spessore) solid transparent;
+    background: var(--man-verde, #6ee7b7);
+    color: var(--man-su-verde, var(--mm-testo));
+    font-weight: 700;
 }
-html[data-app="docente"] :is(.btn_salva_action,
-    :is(#alert-modal, #study-player-modal, #validate-link-modal,
-        #config-ai-modal)
-        button:is(.bg-indigo-600, .bg-indigo-500, .bg-emerald-500, .bg-emerald-600, .bg-gradient-to-r):not(.rounded-full)):hover {
-    background-color: var(--mm-accent-hover);
-    color: #fff;
+html[data-app="docente"] .pm-btn-cancel,
+html[data-app="docente"] :is(.btn_annulla_action, .btn_confirm_action, #confirm-cancel, #link-bidir-toggle,
+    :is(#study-player-modal, #validate-link-modal) button:is(.bg-slate-100, .bg-white):not(.rounded-full)) {
+    background: var(--mm-toolbar-fondo);
+    color: var(--mm-testo);
+    &.bg-indigo-50 {
+        background: var(--mm-accent-soft);
+        color: var(--mm-accent);
+        font-weight: 700;
+    }
+    &:enabled:hover:not([aria-disabled="true"]) {
+        background: var(--mm-toolbar-hover-fondo);
+        color: var(--mm-toolbar-hover-testo);
+    }
 }
-/* secondario (anche le azioni interne «Aggiungi» del nodo) */
-html[data-app="docente"] :is(.btn_annulla_action, .btn_confirm_action,
-    :is(#confirm-modal, #study-player-modal, #validate-link-modal)
-        button.bg-slate-100:not(.rounded-full)) {
-    background-color: var(--mm-fondo-sez);
-    color: var(--mm-testo-2);
-    border: var(--mm-bordo-spessore) solid var(--mm-bordo);
-}
-html[data-app="docente"] :is(.btn_annulla_action, .btn_confirm_action,
-    :is(#confirm-modal, #study-player-modal, #validate-link-modal)
-        button.bg-slate-100:not(.rounded-full)):hover {
-    background-color: var(--mm-accent-soft);
-    color: var(--mm-accent);
-}
-/* distruttivo: bianco col rosso, come .mm-btn--distruttivo */
-html[data-app="docente"] :is(#confirm-modal button.bg-red-600) {
-    background-color: var(--mm-fondo);
+html[data-app="docente"] #confirm-modal #confirm-ok,
+html[data-app="docente"] #mp-modal #mp-preset-del {
+    background: var(--mm-toolbar-fondo);
     color: var(--mm-danger);
-    border: var(--mm-bordo-spessore) solid var(--mm-danger-soft);
+    &:enabled:hover:not([aria-disabled="true"]) {
+        background: var(--mm-danger);
+        color: white;
+        scale: none;
+    }
 }
-html[data-app="docente"] :is(#confirm-modal button.bg-red-600):hover {
-    background-color: var(--mm-danger-soft);
-    color: var(--mm-danger);
+html[data-app="docente"] #mp-modal :is(#mp-preset-apply, #mp-preset-save, #mp-preset-del, .mp-retry) {
+    padding: var(--mm-btn-pad-testo) !important;
+    font-size: var(--mm-fs-testo) !important;
 }
-
 /* i riquadri grigi dentro le finestre: il riquadro del motore (.mm-sez) */
 html[data-app="docente"] :is(.pm-section,
     :is(#edit-node-modal, #study-player-modal, #config-ai-modal, #link-family-modal,
@@ -3012,7 +3152,7 @@ html[data-app="docente"] #edit-media-section {
     align-items: start;
 }
 html[data-app="docente"] #edit-media-section > div { margin: 0; }
-html[data-app="docente"] #edit-media-section .btn_confirm_action.w-48 { width: auto; padding: 0 14px; }
+html[data-app="docente"] #edit-media-section .btn_confirm_action.w-48 { width: auto; }
 html[data-app="docente"] #edit-media-section .bg-slate-100 > .btn_confirm_action {
     display: flex;
     width: max-content;
@@ -3090,7 +3230,7 @@ html[data-app="docente"] #mp-modal .bg-slate-50.border { border-color: transpare
 html[data-app="docente"] .mm-box--console:has(.mm-nav__v--segnala) .mm-voce { border-color: transparent; }
 html[data-app="docente"] .mm-box--console:has(.mm-nav__v--segnala) .mm-console__area:has(#mmf-nome) :is(.mm-btn--secondario, .mm-elenco__piu) {
     border-color: transparent;
-    background: var(--mm-fondo-sez);
+    background: var(--mm-neutro);
 }
 /* 0122 lotto 4b2 (Giacomo, 23/10: «disegna il frame attorno ai bottoni»): in «Gestione cartelle» i secondari riprendono la
    cornice; il resto del Profilo resta col bordo trasparente dello 0087 */
@@ -3112,3 +3252,170 @@ html[data-app="docente"] .mm-box--console:has(.mm-nav__v--segnala) .mm-console__
    (giro a secco rivisto riga per riga, come il lotto 9). */
 html[data-app="docente"] :is(.text-slate-900, .text-slate-800, .text-slate-700) { color: var(--mm-testo); }
 html[data-app="docente"] .text-slate-400 { color: var(--mm-testo-3); }
+
+/* Menu dei campi, dei documenti e del percorso. */
+[data-menu-pdf] .mm-pdf-chevron {
+    display: inline-block; flex: none; width: 14px; height: 14px; vertical-align: middle;
+}
+[data-menu-pdf][aria-expanded="true"] .mm-pdf-chevron { transform: rotate(180deg); }
+@supports (appearance: base-select) {
+    select:where(:not([multiple], [size]:not([size="1"]), [hidden], #model-select, [id^="modelli-"])),
+    ::picker(select) { appearance: base-select; }
+    /* In Chromium base-select rende il controllo inline-flex. Il valore e
+       ::picker-icon condividono lo stesso asse anche a 40 px di altezza. */
+    select:where(:not([multiple], [size]:not([size="1"]), [hidden], #model-select, [id^="modelli-"])) {
+        align-items: center;
+    }
+    html[data-app="docente"] select.mm-campo:not([multiple], [size]:not([size="1"])) {
+        background-color: var(--mm-toolbar-fondo);
+        /* style.css riserva 2.25rem alla freccia di sfondo dei select nativi. */
+        padding-inline: 10px !important;
+        border: 0;
+        gap: var(--mm-toolbar-gap-affini);
+    }
+    html[data-app="docente"] select.mm-campo:enabled:hover { background-color: var(--mm-fondo); }
+    html[data-app="docente"] select.mm-campo::picker-icon {
+        content: "";
+        color: currentColor;
+        inline-size: 9px;
+        block-size: 9px;
+        flex: none;
+        margin-inline: auto 2px;
+        border-right: 2px solid;
+        border-bottom: 2px solid;
+        transform: translateY(-2px) rotate(45deg);
+    }
+    html[data-app="docente"] select.mm-campo:open::picker-icon {
+        transform: translateY(2px) rotate(225deg);
+    }
+    select:where(:not([multiple], [size]:not([size="1"]), #model-select, [id^="modelli-"])) option::checkmark { display: none; }
+}
+:is(.mn-briciole__l--menu, .mn-filtro)[aria-expanded="true"] { anchor-name: --mm-percorso; }
+html.manifesto .mn-bric-menu[role="menu"] {
+    position-anchor: --mm-percorso;
+    gap: 0; z-index: 20;
+}
+#sv-ctxmenu, .mm-pdf-menu, html.manifesto .mn-bric-menu[role="menu"],
+.chat-materiali .chp-suggestions[role="listbox"],
+select:where(:not([multiple], [size]:not([size="1"]), #model-select, [id^="modelli-"]))::picker(select) {
+    position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+    position-area: bottom span-right; justify-self: start; position-try-fallbacks: flip-block;
+    position-visibility: anchors-visible; margin-block: 5px;
+    inline-size: max-content; min-inline-size: min(9rem, 100%); max-inline-size: min(22rem, 100%);
+    min-block-size: 46px; max-block-size: min(22rem, 100%); overflow: auto; overflow-wrap: anywhere; padding: 4px;
+    color: var(--mm-testo); background: var(--mm-fondo);
+    border: var(--mm-bordo-spessore) solid var(--mm-bordo);
+    border-radius: var(--mm-r-btn);
+    box-shadow: 0 5px 16px rgba(15, 23, 42, .14);
+    font: inherit;
+}
+/* Il menu della vista Studio è posizionato sul nodo, senza ancora CSS. */
+#sv-ctxmenu {
+    z-index: 10000;
+    position-area: none;
+    position-visibility: always;
+    margin: 0;
+    max-inline-size: min(22rem, 100vw - 16px);
+    max-block-size: min(22rem, 100dvh - 16px);
+}
+#sv-ctxmenu > div {
+    font-size: var(--mm-fs-label); font-weight: 700; color: var(--mm-testo-2);
+    padding: 7px 10px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#sv-ctxmenu > button,
+.mm-pdf-menu :is(button[role="menuitem"], button[role="menuitemradio"], .mm-menu-voce),
+html.manifesto .mn-bric-menu button.mn-bric-menu__it,
+.chat-materiali .chp-suggestions button[role="option"],
+select:where(:not([multiple], [size]:not([size="1"]), #model-select, [id^="modelli-"])) option:not([hidden]) {
+    display: block; width: 100%; min-height: 38px; margin: 0; padding: 6px 12px;
+    border: 0; border-radius: calc(var(--mm-r-btn) - 3px);
+    font: inherit; font-size: var(--mm-fs-testo); font-weight: 400; text-align: start;
+    background: transparent; color: var(--mm-testo); cursor: pointer;
+}
+#sv-ctxmenu > button { min-height: var(--mm-ctl-h); padding: var(--mm-btn-pad-testo); }
+#sv-ctxmenu > button:hover { background: var(--mm-toolbar-hover-fondo); color: var(--mm-toolbar-hover-testo); }
+#sv-ctxmenu > button:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: -2px; }
+.mm-pdf-menu :is(button[role="menuitem"], button[role="menuitemradio"], .mm-menu-voce) > small {
+    display: block; color: var(--mm-testo-2); font-size: var(--mm-fs-label, 13px);
+}
+html.manifesto .mn-bric-menu[role="menu"] {
+    min-inline-size: 9rem;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+.mm-pdf-menu :is(button[role="menuitem"], button[role="menuitemradio"], .mm-menu-voce):is(:hover,:focus-visible) { background: var(--mm-fondo-sez); }
+.mm-pdf-menu :is(button[role="menuitem"], button[role="menuitemradio"], .mm-menu-voce):focus-visible { outline: 2px solid var(--mm-focus); outline-offset: -2px; }
+/* Il percorso assegna alla voce lo stesso corpo del livello che la apre. */
+html.manifesto .mn-bric-menu button.mn-bric-menu__it { white-space: normal; }
+html.manifesto .mn-bric-menu button.mn-bric-menu__it:is(:hover,:focus-visible),
+select:where(:not([multiple], [size]:not([size="1"]), #model-select, [id^="modelli-"])) option:is(:hover,:focus-visible) {
+    background: var(--mm-fondo-sez);
+}
+html.manifesto .mn-bric-menu button.mn-bric-menu__it:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: -2px; }
+.mm-pdf-menu button[role="menuitemradio"][aria-checked="true"],
+html.manifesto .mn-bric-menu button.mn-bric-menu__it[aria-checked="true"],
+.chat-materiali .chp-suggestions button[aria-selected="true"],
+select:where(:not([multiple], [size]:not([size="1"]), #model-select, [id^="modelli-"])) option:not([hidden]):checked { font-weight: 700; }
+.chat-materiali [aria-controls="chp-suggestions"] { anchor-name: --mm-prompt; }
+.chat-materiali .chp-suggestions[role="listbox"] { position-anchor: --mm-prompt; position-area: top span-right; }
+.mm-pdf-menu:popover-open { z-index: 1; }
+.mm-pdf-menu label.mm-menu-voce { display: flex; align-items: center; }
+@media print { .mm-pdf-menu { display: none !important; } }
+#class-accounts-modal .cls-detail-section { margin-block: var(--mm-gap); }
+#class-accounts-modal .cls-detail-section > summary,
+#class-accounts-modal .cls-roster-print {
+    display: flex; align-items: center; gap: var(--mm-toolbar-gap-affini);
+    min-height: 40px; padding-inline: 10px; border: 0; border-radius: var(--mm-r-btn);
+    background: var(--mm-toolbar-fondo); color: var(--mm-testo-2); cursor: pointer;
+}
+#class-accounts-modal .cls-detail-section > summary { justify-content: space-between; list-style: none; font-weight: 800; }
+#class-accounts-modal .cls-detail-section > summary::-webkit-details-marker { display: none; }
+#class-accounts-modal .cls-detail-section[open] > summary svg { transform: rotate(180deg); }
+#class-accounts-modal .cls-detail-section :is(summary, .cls-roster-print) svg { flex: none; width: 18px; height: 18px; }
+#class-accounts-modal .cls-detail-section :is(summary, .cls-roster-print:not(:disabled)):hover {
+    color: var(--mm-toolbar-hover-testo); background: var(--mm-toolbar-hover-fondo);
+}
+#class-accounts-modal .cls-detail-section :is(summary, .cls-roster-print):focus-visible {
+    outline: 2px solid var(--mm-focus, #4f46e5); outline-offset: -2px;
+}
+#class-accounts-modal .cls-detail-body { display: grid; gap: 7px; margin-block-start: 8px; }
+#class-accounts-modal .cls-roster-print { justify-self: start; justify-content: center; width: 40px; }
+#class-accounts-modal .cls-roster-print:disabled { opacity: .55; cursor: wait; }
+#class-accounts-modal #cls-adattamento-menu { min-width: min(250px, calc(100% - 40px)); }
+
+@media screen {
+    html[data-app="docente"][data-testo-grande] {
+        --mm-fs-testo: var(--mm-fs-titolo);
+        --mm-ctl-fs: var(--mm-fs-titolo);
+    }
+}
+:is([data-sez="cb-testo-lingue"] .de-ns-menu-btn, [data-sez="cb-mazzo"] .de-ns-menu-btn, .de-ns-menu-btn[id^="cabina-ud-"]) {
+    width: min(250px, 100%); min-height: 40px;
+}
+[data-sez^="cb-mazzo-"] canvas.mm-fig { object-fit: contain; }
+
+[data-sez="tb-classi"] { container: cabina-classi / inline-size; max-width: 60rem; }
+[data-sez="tb-classi"] .mm-tab-wrap { max-height: 260px; }
+[data-sez="tb-classi"] :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
+[data-sez="tb-classi"] .mm-cella-az { opacity: 1; }
+@container cabina-classi (max-width: 35rem) {
+    [data-sez="tb-classi"] :is(table, thead, tbody) { display: block; }
+    [data-sez="tb-classi"] colgroup { display: none; }
+    [data-sez="tb-classi"] thead { position: sticky; top: 0; z-index: 1; background: var(--mm-fondo-sez); }
+    [data-sez="tb-classi"] thead tr { display: flex; flex-wrap: wrap; }
+    [data-sez="tb-classi"] th { position: static; padding: 0; }
+    [data-sez="tb-classi"] th:last-child { display: none; }
+    [data-sez="tb-classi"] .mm-tab__ord { min-height: 32px; padding: 4px 7px; letter-spacing: 0; }
+    [data-sez="tb-classi"] tbody tr {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+        align-items: start; padding: 4px 7px; border-bottom: 1px solid var(--mm-bordo);
+    }
+    [data-sez="tb-classi"] tbody td { border: 0; padding: 4px; }
+    [data-sez="tb-classi"] tbody td:first-child { grid-column: 1 / 3; grid-row: 1; }
+    [data-sez="tb-classi"] tbody td:nth-child(5) { grid-column: 3; grid-row: 1; }
+    [data-sez="tb-classi"] tbody td:nth-child(6) { grid-column: 4; grid-row: 1 / 3; align-self: center; }
+    [data-sez="tb-classi"] tbody td:nth-child(n+2):nth-child(-n+4) { grid-row: 2; }
+    [data-sez="tb-classi"] tbody td:nth-child(n+2):nth-child(-n+4)::before {
+        content: attr(data-etichetta); display: block; color: var(--mm-testo-3); font-size: var(--mm-fs-sez);
+    }
+    [data-sez="tb-classi"] tbody td[colspan] { grid-column: 1 / -1; }
+}

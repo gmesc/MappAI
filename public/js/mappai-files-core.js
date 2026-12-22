@@ -22,6 +22,7 @@
   // Cartella madre unica scelta dall'utente. Le sottocartelle vivono dentro.
   var ROOT_FOLDER = 'MappAI - file';
   var SUB = {
+    projects: 'Progetti',
     maps: 'Mappe',                 // ex "MappAI - Vault" (Obsidian)
     activity: 'Attività di studio', // sessioni live/tutor/lavagna + report
     shared: 'File condivisi',      // ex "MappAI - Materiali docente"
@@ -103,7 +104,11 @@
   // ── Naming cartelle di classe / vault mappa (011) ───────────────────────
   // Nome cartella-classe che contiene i vault-mappa: "<sede>-<classe>" se la
   // classe ha una sede, altrimenti solo la classe (fallback 'Senza classe').
-  function mapClassFolder(sede, className) {
+  function mapClassFolder(sede, className, classDir) {
+    if (classDir) {
+      if (safeName(classDir) !== classDir || classDir.startsWith('.')) throw new Error('Cartella di annualità non valida');
+      return classDir;
+    }
     var s = safeName(sede, '');
     if (s) {
       var hasClass = className != null && String(className).trim() !== '';
@@ -276,7 +281,7 @@
      e quelle che i file vecchi portano ancora: «TestMe Sans» prima della OFL) e due
      funzioni pure — `senzaCarattere` toglie il suffisso, `variantiDaPotare` dice quali
      file di una cartella sono lo STESSO documento in un altro carattere. */
-  var ETICHETTE_CARATTERE = ['Space Mono', 'TM Sans', 'TM Alt', 'Atkinson Hyperlegible', 'TestMe Sans', 'TestMe Alt'];
+  var ETICHETTE_CARATTERE = ['Space Mono', 'TM Sans', 'TM Alt', 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'TestMe Sans', 'TestMe Alt'];
   function _etichette(extra) {
     var out = ETICHETTE_CARATTERE.slice();
     (extra || []).forEach(function (e) { e = String(e || '').trim(); if (e && out.indexOf(e) < 0) out.push(e); });
@@ -522,6 +527,7 @@
       map: safeName(s.name, '') || '',
       scope: s.scope ? safeName(s.scope, '') : '',   // '' = tutta la mappa
       className: s.className || '',
+      projectId: idProgettoValido(s.projectId) ? s.projectId : '',   // 0139: di quale progetto è la sessione
       date: s.closedAt || s.startedAt || s.runningAt || null,
       closed: !!s.closedAt,
       participants: participants,
@@ -719,10 +725,105 @@
     return typeof x === 'string' && /^proj_\d{10,16}$/.test(x);
   }
 
+  // ADR 0039. Il nome leggibile è un risultato, mai una chiave di lettura.
+  function annoProgetto(value) {
+    const m = /^([1-9]\d{3})\s*(?:\/\s*(\d{2}|\d{4})|-\s*(\d{4}))$/.exec(String(value || '').trim());
+    if (m) {
+      const fine = String(Number(m[1]) + 1), indicato = m[2] || m[3];
+      if (fine.length === 4 && fine.endsWith(indicato)) return m[1] + '-' + fine;
+    }
+    throw new Error('anno-non-valido');
+  }
+
+  // Una voce incompleta del vecchio registro deve poter essere corretta.
+  // La validazione in scrittura resta affidata ad annoProgetto.
+  function annoVisibile(value) {
+    const testo = String(value ?? '').trim();
+    if (!testo) return '';
+    try { return annoProgetto(testo); }
+    catch { return testo; }
+  }
+
+  function idProfiloValido(id) {
+    return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+  }
+
+  function datiProgetto({ titolo, materia = '', classe, allievo = '', profiloId, anno }) {
+    const c = allievo ? null : classe;
+    const p = {
+      versione: 1, titolo: String(titolo || '').trim(), anno: annoProgetto(c?.year || anno),
+      materia: String(materia || '').trim(), tipo: allievo ? 'allievo' : c ? 'classe' : 'generico',
+      destinatario: String(allievo || c?.id || '').trim(),
+      classe: String(c?.name || '').trim(), sede: String(c?.sede || '').trim(),
+      classDir: c ? mapClassFolder(c.sede, c.name, c.classDir) : ''
+    };
+    // L'assenza è ammessa per leggere gli indici precedenti. Un ID guasto
+    // non deve mai ricadere nel recupero per nome.
+    if (profiloId !== undefined) {
+      if (p.tipo !== 'allievo' || !idProfiloValido(profiloId)) throw new Error('profilo-id-non-valido');
+      p.profiloId = profiloId;
+    }
+    if (!p.titolo || (c && !p.classe) || (p.tipo !== 'generico' && !p.destinatario))
+      throw new Error('destinazione-incompleta');
+    return p;
+  }
+
+  function verificaProgetto(p, anno) {
+    if (!p || p.versione !== 1 || p.anno !== anno) throw new Error('indice-annuale-non-valido');
+    const atteso = datiProgetto({
+      titolo: p.titolo, materia: p.materia, anno,
+      classe: p.tipo === 'classe' ? { id: p.destinatario, name: p.classe, sede: p.sede, classDir: p.classDir } : null,
+      allievo: p.tipo === 'allievo' ? p.destinatario : '', profiloId: p.profiloId
+    });
+    if (Object.keys(atteso).some(k => atteso[k] !== p[k])) throw new Error('indice-annuale-non-valido');
+    if (p.tipo === 'allievo' && !p.profiloId && p.profiloIncerto === true) atteso.profiloIncerto = true;
+    return atteso;
+  }
+
+  // Un indice annuale si verifica contro la sua cartella. L'apertura manuale
+  // può riguardare anche un formato precedente senza cartella dell'anno.
+  // Una scheda discordante esclude l'adozione automatica per nome.
+  function progettoDaIndice(doc, anno) {
+    const p = anno === undefined ? doc.progetto : verificaProgetto(doc.progetto, anno);
+    const scheda = doc.userProfile;
+    if (p?.tipo === 'allievo' && !p.profiloId && scheda &&
+        (Object.hasOwn(scheda, 'profiloId') || (scheda.nickname && scheda.nickname !== p.destinatario)))
+      return { ...p, profiloIncerto: true };
+    return p;
+  }
+
+  function nomeProgetto(p) {
+    verificaProgetto(p, p.anno);
+    const parti = [safeName(p.materia, 'Senza materia'),
+      p.tipo === 'allievo' ? 'Individuale' : safeName(p.classe, SENZA_CLASSE),
+      safeName(p.sede), safeName(p.titolo, 'Progetto')].filter(Boolean);
+    // Lascia spazio al suffisso e al titolo anche con etichette molto lunghe.
+    function limita(s, max) {
+      let out = '', bytes = 0;
+      for (const ch of s.normalize('NFC')) {
+        const n = ch.codePointAt(0);
+        bytes += n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4;
+        if (bytes > max) break;
+        out += ch;
+      }
+      return safeName(out);
+    }
+    const nome = parti.join(' · ').replace(/^\.+\s*/, '');
+    return limita(nome, 230) === nome ? nome :
+      parti.map((s, i) => limita(s, i === parti.length - 1 ? 98 : 40)).join(' · ').replace(/^\.+\s*/, '');
+  }
+
+  function percorsoProgetto(p, inventario, nomeLibero) {
+    const fratelli = inventario.filter(v => v.progetto?.anno === p.anno).map(v => v.folderName);
+    return [p.anno, nomeLibero(nomeProgetto(p), fratelli).nome];
+  }
+
   var CORE = {
+    annoProgetto, annoVisibile, datiProgetto, verificaProgetto, nomeProgetto, percorsoProgetto,
     serveIstantanea: serveIstantanea,
     istantaneeDaPotare: istantaneeDaPotare,
     idProgettoValido: idProgettoValido,
+    idProfiloValido, progettoDaIndice,
     materialeEstraneo: materialeEstraneo,
     nomeDiceLaMappa: nomeDiceLaMappa,
     ROOT_FOLDER: ROOT_FOLDER,

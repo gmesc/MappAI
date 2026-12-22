@@ -569,18 +569,29 @@ test('setBlockTag: da nota a elenco e ritorno, il round-trip HTML regge', () => 
 });
 
 test('stepZoom: sale e scende sulla scala, senza uscirne', () => {
-    assert.strictEqual(D.stepZoom(1, 1), 1.15);
-    assert.strictEqual(D.stepZoom(1, -1), 0.85);
-    assert.strictEqual(D.stepZoom(0.85, -1), 0.85);      // fondo scala
-    assert.strictEqual(D.stepZoom(1.5, 1), 1.5);         // cima scala
+    assert.deepStrictEqual(D.ZOOM_STEPS.map(v => v * 100).map(Math.round),
+        [50,55,60,65,70,75,80,85,90,95,100,105,110,115,120]);
+    assert.strictEqual(D.stepZoom(1, 1), 1.05);
+    assert.strictEqual(D.stepZoom(1, -1), 0.95);
+    assert.strictEqual(D.stepZoom(0.5, -1), 0.5);
+    assert.strictEqual(D.stepZoom(1.2, 1), 1.2);
 });
 
 test('nearestZoom: valori sporchi o vecchi → il gradino più vicino', () => {
-    assert.strictEqual(D.nearestZoom('1.2'), 1.15);
-    assert.strictEqual(D.nearestZoom(3), 1.5);
-    assert.strictEqual(D.nearestZoom(0.1), 0.85);
+    assert.strictEqual(D.nearestZoom('1.2'), 1.2);
+    assert.strictEqual(D.nearestZoom(3), 1.2);
+    assert.strictEqual(D.nearestZoom(0.1), 0.5);
     assert.strictEqual(D.nearestZoom('boh'), 1);
     assert.strictEqual(D.nearestZoom(null), 1);
+});
+
+test('zoom: ripristina con doppio clic, tastiera e attivazioni assistive', () => {
+    assert.equal(D.zoomActivation({type:'click', detail:1}, 0), false);
+    assert.equal(D.zoomActivation({type:'click', detail:2}, 0), false);
+    assert.equal(D.zoomActivation({type:'dblclick', detail:2}, 0), true);
+    assert.equal(D.zoomActivation({type:'click', detail:0}, 0), true);
+    assert.equal(D.zoomActivation({type:'click', detail:2}, 1), true);
+    assert.equal(D.zoomActivation({type:'dblclick', detail:2}, 1), false);
 });
 
 /* ═══ DOMANDE APERTE (11/8/26) ════════════════════════════════════════════════
@@ -807,4 +818,40 @@ test('0050: una domanda aggiunta nell\'editor nasce con «<id del foglio>-a<k>»
     assert.deepStrictEqual(D.blankItemFor({ kind: 'quiz', items: [] }), D.blankItem('quiz'), 'quiz invariato');
     assert.deepStrictEqual(D.blankItemFor({ kind: 'flashcards', items: [] }), D.blankItem('flashcards'), 'flashcard invariato');
     assert.ok(!('id' in D.blankOpenItem()), 'blankOpenItem resta senza id (lo usa la pipeline)');
+});
+
+test('chat: un esercizio mantiene identità e angolo a disco, dopo correzione e riordino; la copia ha una storia propria', () => {
+    const originals = D.withChatItemIds([
+        { question: 'Prima?', options: ['Sì', 'No'], correctIndex: 0, angle: 'causa' },
+        { question: 'Seconda?', options: ['No', 'Sì'], correctIndex: 1 }
+    ]);
+    const [a, b] = originals;
+    const moved = D.moveItem(D.setField(originals, 0, 'question', 'Prima corretta?'), 0, 1);
+    const restored = D.normItems(moved.map(item => D.denormItem(item, 'quiz', 'options')));
+    assert.deepEqual(restored.map(x => x.chatItemId), [b.chatItemId, a.chatItemId]);
+    assert.equal(restored[1].angle, 'causa');
+    // Anche se la copia si inserisce PRIMA del suo originale.
+    const withCopy = D.insertAt(restored, 0, { ...restored[1] });
+    assert.notEqual(withCopy[0].chatItemId, a.chatItemId);
+    assert.deepEqual(withCopy.slice(1), restored);
+    const [left, right] = D.withChatItemIds([a, { ...a }]);
+    assert.equal(new Set([left.chatItemId, right.chatItemId, a.chatItemId]).size, 3);
+    assert.equal(D.normOpenItem(a).chatItemId, a.chatItemId);
+    assert.equal(D.denormItem(a, 'flashcards', 'options').chatItemId, a.chatItemId);
+});
+
+test('chat: la sintesi ritrova gli ID dei blocchi dopo inserimento, cambio di tag, riordino e riapertura HTML', () => {
+    const blocks = D.withChatItemIds([{ tag: 'p', html: 'Gocce' }, { tag: 'li', html: 'Vapore' }]);
+    let edited = D.setBlockTag(blocks, 0, 'h3');
+    edited = D.insertBlock(edited, 1, 'li');
+    edited[1].html = 'Nuovo';
+    edited = D.moveBlock(edited, 2, 0);
+    assert.equal(edited[0].chatItemId, blocks[1].chatItemId);
+    assert.equal(edited[1].chatItemId, blocks[0].chatItemId);
+    assert.equal(new Set(edited.map(b => b.chatItemId)).size, 3);
+    assert.deepEqual(D.blocksFromHtml(D.blocksToHtml(edited)), edited);
+    const injected = [{ tag: 'p', html: 'testo', chatItemId: 'a" onclick="x' }];
+    assert.equal(D.blocksToHtml(injected), '<p>testo</p>');
+    assert.deepEqual(D.blocksFromHtml('<p data-chat-item-id="../x">testo</p>'), [{ tag: 'p', html: 'testo' }]);
+    assert.equal(D.plainText(D.escHtml('Scrivi &lt; oppure <x>.')), 'Scrivi &lt; oppure <x>.');
 });

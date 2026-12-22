@@ -70,7 +70,7 @@ function casa() {
         ctx, window, document, body, nuovo,
         carica() { vm.runInContext(leggi('public/js/mappai-velo.js'), ctx); return window.MappAIVelo; },
         muta() { osservatori.filter(o => o.vivo).forEach(o => o.cb([])); },
-        esc() { let fermato = false; const e = { key: 'Escape', preventDefault() { }, stopPropagation() { fermato = true; }, stopImmediatePropagation() { fermato = true; } }; ascolti.forEach(fn => fn(e)); return fermato; },
+        esc(target) { let fermato = false; const e = { key: 'Escape', target, preventDefault() { }, stopPropagation() { fermato = true; }, stopImmediatePropagation() { fermato = true; } }; ascolti.forEach(fn => fn(e)); return fermato; },
     };
 }
 
@@ -102,6 +102,8 @@ test('Esc chiude solo il velino più in alto, e niente se sopra c\'è una finest
     const chiusi = [];
     const a = c.nuovo('a'); V.monta(a, () => { chiusi.push('a'); a.remove(); c.muta(); });
     const b = c.nuovo('b'); V.monta(b, () => { chiusi.push('b'); b.remove(); c.muta(); });
+    assert.equal(c.esc({ closest: selector => selector === '.mm-pdf-menu' ? {} : null }), false);
+    assert.deepEqual(chiusi, [], 'Esc va al menu aperto prima del velino');
     assert.ok(c.esc(), 'Esc fermato: la tabella di app.js non lo vede');
     assert.deepEqual(chiusi, ['b']);
     c.esc(); assert.deepEqual(chiusi, ['b', 'a']);
@@ -150,7 +152,7 @@ test('gli statici si guardano da sé: si montano quando appaiono, Esc li chiude 
 test('il caricamento e l\'elenco degli statici', () => {
     const html = leggi('public/index.html');
     const i = html.indexOf('<script src="js/mappai-modal.js?');
-    const j = html.indexOf('<script src="js/mappai-velo.js?v=0122-20261023-4b2-3"></script>');
+    const j = html.indexOf('<script src="js/mappai-velo.js?v=');
     assert.ok(i > 0 && j > i && html.slice(i, j).split('\n').length <= 3, 'subito dopo il motore');
     const v = leggi('public/js/mappai-velo.js');
     for (const id of ['alert-modal', 'prompt-modal', 'link-family-modal', 'confirm-modal', 'edit-node-modal', 'dossier-print-modal',
@@ -273,5 +275,6 @@ test('i bottoni che aprono una cartella dicono «Apri nel Finder» / «Apri in E
         ['public/js/mappai-timeline-teacher.js', "_t('tl_openfolder', 'Apri cartella')"]]) {
         assert.ok(leggi(f).includes('window.tApriCartella ? window.tApriCartella() : ' + vecchia), f);
     }
-    assert.ok(leggi('public/js/mappai-files-settings.js').includes("btnPrimary + ';display:inline-flex;align-items:center;gap:6px\"><i data-lucide=\"folder-open\""), 'icona ed etichetta su una riga');
+    assert.match(leggi('public/js/mappai-files-settings.js'), /<button type="button" class="fx-open"><i data-lucide="folder-open"/);
+    assert.match(leggi('public/css/mappai-ui.css'), /\.fx-dialog :is\(\.fx-close,\.fx-actions button\) \{\s*display:inline-flex; align-items:center/, 'icona ed etichetta su una riga');
 });

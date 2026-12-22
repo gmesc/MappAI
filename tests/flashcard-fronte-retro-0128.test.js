@@ -448,7 +448,7 @@ test('editor del docente: il corpo del testo si cambia dal foglio (flashcard; de
     assert.ok(/'MappAIDocEditor\.corpoFlash\(#\)'/.test(src), 'il comando nel foglio delle flashcard');
     /* dall'allargamento 7 le schede hanno un passo solo, che segue il tipo di card (prova più sotto) */
     assert.ok(/MappAIDocEditor\.corpoNodi\(\\'' \+ campo \+ '\\', #\)/.test(src), 'e nel foglio dei nodi');
-    assert.ok(/de_ns_over_confirm2/.test(src) && /de_ns_lim_oltre2/.test(src), 'senza tagli le frasi non dicono più «tagliate»');
+    assert.match(src, /_testoLimitiNodi\(await _analisiNodi\(opts\)\)/, 'la stampa usa l’analisi del PDF prima di chiedere conferma');
 });
 
 /* ── allargamento 5 (Giacomo, 27/10, al gate: «vedo i controlli per le impostazioni del carattere di keyword e
@@ -492,28 +492,29 @@ test('foglio dei nodi PDF: quadretti ciano al 20% e righe guida #c7d5e5 (saturaz
     assert.ok(src.includes('doc.setDrawColor(204, 255, 255)'), 'senza GState: il ciano al 20% già miscelato col bianco');
 });
 
-test('editor del foglio dei nodi: 3 × 4 senza «solo titolo»; «Tipo di card» TITOLO + un menu; le righe dell\'anteprima derivate dal bordo', () => {
+test('editor del foglio dei nodi: menu per formato e tipo di card, righe dell\'anteprima derivate dal bordo', () => {
     const src = fs.readFileSync(path.join(ROOT, 'public/js/mappai-doc-editor.js'), 'utf8');
-    assert.ok(src.includes("fmtBtn('3x4', '3 × 4', t('de_ns_fmt_12', '12 per foglio'))"), '3 × 4: «12 per foglio»');
+    assert.ok(src.includes("['3x4', '3 × 4', false, t('de_ns_fmt_12', '12 etichette per foglio')]"), '3 × 4: «12 etichette per foglio»');
     assert.ok(!/de_ns_apply_all|allBtn\(|\.de-ns-all/.test(src), 'i quattro bottoni di «A tutte le card» non ci sono più');
-    assert.ok(src.includes("t('de_ns_tipo', 'Tipo di card')") && src.includes("t('de_ns_tipo_titolo', 'TITOLO +')"), 'l\'etichetta e TITOLO +');
-    const ordine = ["'de_ns_o_title', 'NIENTE'", "'de_ns_o_summary', 'SPAZIO VUOTO'", "'de_ns_o_keywords', 'PAROLE CHIAVE'", "'de_ns_o_card', 'DESCRIZIONI'"].map((k) => src.indexOf(k));
+    assert.ok(!src.includes('de_ns_tipo_titolo'), 'il titolo è parte delle voci');
+    const ordine = ["'de_ns_o_title', 'Titolo'", "'de_ns_o_summary', 'Spazio e linee'", "'de_ns_o_keywords', 'Parole chiave'", "'de_ns_o_card', 'Descrizioni'"].map((k) => src.indexOf(k));
     assert.ok(ordine.every((i, n) => i > 0 && (n === 0 || i > ordine[n - 1])), 'le quattro voci, in quest\'ordine: ' + ordine);
-    assert.ok(/onchange="MappAIDocEditor\.nsSetAll\(this\.value\)"/.test(src), 'il menu applica il tipo a tutte le card');
+    assert.ok(src.includes("_menuScelta('de-ns-scelta-tipo', t('de_ns_tipo', 'Tipo di card')"), 'il pulsante conserva il nome accessibile');
+    assert.match(src, /canContent && tipoComune === 'keywords'[\s\S]*?onclick="MappAIDocEditor\.nsKeywordsAI\(\)"/, 'la generazione riusa il comando esistente nelle card Parole chiave');
     assert.ok(src.includes("const riga = 'hsl(from var(--mm-bordo, #cbd5e1) h calc(s + 10) l)';"), 'anteprima: il bordo +10 di saturazione');
     const en = fs.readFileSync(path.join(ROOT, 'public/traduzioni/en_translations.js'), 'utf8');
-    ['de_ns_tipo', 'de_ns_tipo_titolo', 'de_ns_o_title', 'de_ns_o_summary', 'de_ns_o_keywords', 'de_ns_o_card', 'de_ns_o_misto'].forEach((k) => assert.ok(new RegExp('\\b' + k + ':').test(en), k + ' in inglese'));
-    assert.ok(/de_ns_fmt_12: "12 per sheet",/.test(en));
+    ['de_ns_tipo', 'de_ns_o_title', 'de_ns_o_summary', 'de_ns_o_keywords', 'de_ns_o_card', 'de_ns_o_misto'].forEach((k) => assert.ok(new RegExp('\\b' + k + ':').test(en), k + ' in inglese'));
+    assert.ok(/de_ns_fmt_12: "12 labels per sheet",/.test(en));
 });
 
 /* ── allargamento 7 (Giacomo, 27/10, al gate): «Riorganizza le opzioni per la dimensione dei caratteri e dell'interlinea in modo
    da farle stare nel riquadro principale. Ingrandisci la dimensione dei bottoni […] Al posto del titolo dell'opzione usa due icone
    del set lucide»; «Accorcia il testo della descrizione dei limiti tipografici»; «Fondi l'opzione per la dimensione delle desc e
    delle keyword in modo che sia unica voce e che sia attiva sulla modalità applicata alla selezione fatta nel menu a tendina» ── */
-test('foglio dei nodi: dimensione e interlinea nel riquadro, con due icone; un passo solo che segue il tipo di card; la regola corta', () => {
+test('foglio dei nodi: passi tipografici nella barra e avvisi basati sulla stampa', () => {
     const src = fs.readFileSync(path.join(ROOT, 'public/js/mappai-doc-editor.js'), 'utf8');
-    /* dall'allargamento 9: i passi nella riga del testo del blocco delle impostazioni, sotto la riga del tipo di card */
-    assert.ok(src.includes("_impostazioni({ righe: ctrl, testo: passi, vincoli: limNote,"), 'i passi stanno nel riquadro, nella riga del testo');
+    assert.match(src, /tipografiaInBarra = .*\|\| isNs;/, 'la tipografia del Foglio dei nodi è nella barra');
+    assert.match(src, /tipografiaInBarra \? \(isNs \? _passiNodi\(\)/, 'la barra monta i passi del Foglio dei nodi');
     assert.ok(!/class="de-limit/.test(src), 'il riquadro giallo non c\'è più');
     assert.ok(/_passoIcona\('a-large-small'/.test(src) && /_passoIcona\('list-chevrons-up-down'/.test(src), 'le due icone lucide');
     const lucide = fs.readFileSync(path.join(ROOT, 'public/js/lucide.min.js'), 'utf8');
@@ -522,11 +523,12 @@ test('foglio dei nodi: dimensione e interlinea nel riquadro, con due icone; un p
     assert.ok(/tipoComune === 'card' \? 'desc' : tipoComune === 'keywords' \? 'kw'/.test(src), 'segue il menu del tipo di card');
     assert.ok(/campo === 'desc' \? 'MappAIDocEditor\.interlineaNodi\(#\)' : ''/.test(src), 'l\'interlinea, solo con le descrizioni');
     assert.ok(/\.de-passo \{[^}]*height:calc\(var\(--mm-ctl-h, 40px\) \/ var\(--de-k\)\)/.test(src), 'alto come gli altri comandi (40, a ogni ingrandimento)');
-    assert.ok(src.includes("t('de_ns_lim_card', 'Per card: titolo ~{t} caratteri, descrizione ~{d}.')"), 'la regola corta');
+    assert.match(src, /window\.printAllNodeLabels\(\{\.\.\.opts, soloAnalisi: true\}\)/, 'l’avviso usa le misure del motore PDF');
+    assert.ok(!src.includes('de_ns_lim_card'), 'nessuna regola permanente sopra le card');
     assert.ok(!/de_ns_limit2|'de_ns_limit'|_passo\(t\('de_corpo_desc'|_passo\(t\('de_corpo_kw'/.test(src), 'via le frasi lunghe e i due passi separati');
     const en = fs.readFileSync(path.join(ROOT, 'public/traduzioni/en_translations.js'), 'utf8');
     ['de_passo_corpo_desc', 'de_passo_corpo_kw', 'de_passo_niente', 'de_interlinea_desc', 'de_passo_solo_desc', 'de_passo_serie',
-        'de_ns_lim_card', 'de_ns_lim_kw', 'de_ns_lim_title', 'de_ns_lim_oltre2', 'de_ns_lim_oltre', 'de_set_over']
+        'de_ns_avv_desc_ridotta', 'de_ns_avv_desc_taglio', 'de_ns_avv_kw_omesse', 'de_ns_avv_titolo_righe']
         .forEach((k) => assert.ok(new RegExp('\\b' + k + ':').test(en), k + ' in inglese'));
 });
 
@@ -541,7 +543,7 @@ test('editor: i testi dell\'interfaccia per ruolo sulla famiglia C, fermi all\'i
         .forEach(([r, tk]) => assert.ok(new RegExp(r + ':calc\\(var\\(' + tk + '[^)]*\\) / var\\(--de-k\\)\\)').test(foglio), r + ' = ' + tk + ' ÷ --de-k'));
     const ruoli = {
         '--de-fs-titolo': ['.de-sheet-title', '.de-list-h'],
-        '--de-fs-label': ['.de-sheet-sub', '.de-ns-mix', '.de-note', '.de-set-info', '.de-count', '.de-ns-n', '.de-oq-noaree', '.de-cc-trunc', '.de-list-p', '.de-row-m'],
+        '--de-fs-label': ['.de-sheet-sub', '.de-note', '.de-set-info', '.de-count', '.de-ns-n', '.de-oq-noaree', '.de-cc-trunc', '.de-list-p', '.de-row-m'],
         '--de-fs-sez': ['.de-ns-lbl', '.de-lbl', '.de-modal-lbl', '.de-tts-lbl', '.de-qn', '.de-liv-b', '.de-cc-sec-tag', '.de-cc-badge'],
         '--de-fs-ctl': ['.de-ns-check', '.de-row-t', '.de-bar-t'],
         '--de-fs-parte': ['.de-sec-title', '.de-cc-sec-title']
@@ -550,7 +552,9 @@ test('editor: i testi dell\'interfaccia per ruolo sulla famiglia C, fermi all\'i
     ['.de-ns-lbl', '.de-lbl', '.de-modal-lbl', '.de-tts-lbl'].forEach((sel) =>
         assert.ok(regola(sel).includes('font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--mm-testo-3, #64748b);'), sel + ': lo stile dei titoli di sezione del motore'));
     assert.ok(/\.de-ns-check input \{[^}]*width:calc\(16px \/ var\(--de-k, 1\)\)/.test(src), 'la casella dei quadretti come quelle del motore');
-    assert.ok(src.includes("esc(t('de_ns_fmt', 'Formato'))"), '«Formato»');
+    assert.ok(src.includes("esc(t('de_ns_fmt', 'Formato'))") &&
+        src.includes("_menuScelta('de-ns-scelta-formato', t('de_ns_fmt', 'Formato')"), '«Formato» è visibile e identifica il menu');
+    assert.ok(!src.includes('de-ns-mix'), 'il riepilogo per tipo è stato rimosso');
     const en = fs.readFileSync(path.join(ROOT, 'public/traduzioni/en_translations.js'), 'utf8');
     assert.ok(/de_ns_fmt: "Format",/.test(en));
 });
@@ -558,24 +562,27 @@ test('editor: i testi dell\'interfaccia per ruolo sulla famiglia C, fermi all\'i
 /* ── allargamento 9 (Giacomo, 27/10): «organizza meglio gli elementi per la gestione delle impostazioni di dimensione e interlinea
    affinche il loro blocco sia simile in tutti gli editor, e […] fai in modo che le descrizioni dei vincoli e gli avvisi degli
    eventuali errori siano riportati in maniera chiara e sintetica sotto i bottoni dei setting di layout» ── */
-test('editor: lo stesso blocco delle impostazioni in tutti e sei gli editor, coi vincoli e gli avvisi in una riga sotto i passi', () => {
+test('editor: i controlli comuni del testo e le impostazioni in testata', () => {
     const src = fs.readFileSync(path.join(ROOT, 'public/js/mappai-doc-editor.js'), 'utf8');
     const corpo = (nome) => { const i = src.indexOf('    function ' + nome + '('); assert.ok(i > 0, nome); return src.slice(i, src.indexOf('\n    function ', i + 10)); };
-    ['_nodeSheet', '_quizSheet', '_openqSheet', '_causalSheet', '_synthSheet'].forEach((f) =>
-        assert.ok(/_impostazioni\(\{/.test(corpo(f)), f + ' usa il blocco'));
-    ['_quizSheet', '_openqSheet', '_causalSheet', '_synthSheet'].forEach((f) =>
-        assert.ok(/testo: _bloccoTesto\(\)/.test(corpo(f)), f + ': la riga del testo comune'));
+    ['_quizSheet', '_synthSheet'].forEach((f) => {
+        assert.ok(/_impostazioni\(\{/.test(corpo(f)), f + ' usa il blocco');
+        assert.ok(/testo: _bloccoTesto\(\)/.test(corpo(f)), f + ': la riga del testo comune');
+    });
+    assert.match(corpo('_docBar'), /tipografiaInBarra = .*isCc/);
+    assert.ok(corpo('_nodeSheet').includes('de-sheet-settings') && corpo('_quizSheet').includes('de-sheet-settings'));
+    assert.ok(!corpo('_causalSheet').includes('de_set_cc'));
+    assert.ok(!corpo('_openqSheet').includes('de_set_oq') && corpo('_openqSheet').includes('_aggiungiDomanda(false)'));
     const imp = corpo('_impostazioni');
     assert.ok(imp.indexOf('de-set-testo') < imp.indexOf('de-set-info'), 'la riga corta sta sotto i passi');
     assert.ok(/'<b>' \+ esc\(o\.avviso\)/.test(imp), 'l\'avviso in grassetto');
     const blocco = corpo('_bloccoTesto');
     assert.ok(blocco.indexOf("'a-large-small'") < blocco.indexOf("'list-chevrons-up-down'"), 'dimensione poi interlinea, sempre');
-    assert.ok(/MappAIDocEditor\.tipoDoc\(\\'corpo\\', #\)/.test(blocco) && /PL\.tipografia\(_kind\)/.test(blocco), 'quiz, aperte, sintesi e catena dalla scelta per materiale');
+    assert.ok(/MappAIDocEditor\.tipoDoc\(\\'corpo\\', #\)/.test(blocco) && /_tipografiaEditor\(\)/.test(blocco), 'quiz, aperte, sintesi e catena dalla scelta per materiale');
     assert.ok(/function tipoDoc\(campo, d\)/.test(src) && /tipoDoc: tipoDoc/.test(src));
     assert.ok(!/function _passo\(/.test(src) && !/\.de-corpo \{/.test(src) && !/\.de-limit \{/.test(src), 'il passo vecchio e il riquadro giallo via');
-    ["'de_set_flash2'", "'de_set_oq'", "'de_set_cc'", "'de_set_voce'", "'de_set_stampa'", "'de_set_over'"].forEach((k) => assert.ok(src.includes(k), k));
     const en = fs.readFileSync(path.join(ROOT, 'public/traduzioni/en_translations.js'), 'utf8');
-    ['de_passo_corpo', 'de_set_over', 'de_set_stampa', 'de_set_flash2', 'de_set_flash', 'de_set_oq', 'de_set_cc', 'de_set_voce']
+    ['de_passo_corpo', 'de_set_stampa', 'de_set_voce', 'de_fc_ridotta', 'de_fc_domanda_tagliata', 'de_fc_spiegazione_omessa']
         .forEach((k) => assert.ok(new RegExp('\\b' + k + ':').test(en), k + ' in inglese'));
     ['de_limit_note', 'de_oq_note', 'de_cc_note', 'de_audio_stale', 'de_corpo_flash'].forEach((k) =>
         assert.ok(!new RegExp('\\b' + k + ':').test(en), k + ' tolta: non la legge più nessuno'));
@@ -591,14 +598,14 @@ test('editor delle flashcard: anteprima dalla geometria e dai corpi del foglio, 
     /* dall'allargamento 19 il calcolo del foglio sta in `_flashFit`, subito prima dell'anteprima, che lo legge con il rosso */
     const i = src.indexOf('    function _flashFit('); assert.ok(i > 0 && i < src.indexOf('    function _flashPreview('));
     const f = src.slice(i, src.indexOf('\n    function setFacce(', i));
-    assert.ok(/PL\.fitFlash\(carte, G, \{ lines: righeTesta \},\s*\{ policy: 'uniform', withExpl: true, duplex: due, retro: \(due && rifinito\) \? \{ safe: SAFE \} : null, senzaTagli: senzaTagli \}\)/.test(f),
+    assert.ok(/PL\.fitFlash\(carte, G, \{ lines: righeTesta \},\s*\{ policy: 'uniform', withExpl: true, duplex: due, retro: \(due && rifinito\) \? \{ safe: SAFE, allineaTestata: true \} : null, senzaTagli: senzaTagli \}\)/.test(f),
         'gli stessi corpi del PDF: PL.fitFlash con le opzioni di printFlashcardSheet');
     assert.ok(f.includes("(mm / W * 100).toFixed(3) + 'cqw'") && f.includes("aspect-ratio:' + W + ' / ' + G.cardH + '"), 'misure in frazioni della carta, la carta nelle sue proporzioni');
     assert.ok(f.includes("flex:0 0 auto;min-height:' + c(G.cardH * split / 100)") && f.includes('G.fold.color'), '1 faccia: la piega dove la mette il foglio');
     assert.ok(/'<div class="de-fc-riga">' \+ testaCarta\(it, i\) \+\s*'<div class="de-fc-coppia">'/.test(f), '2 facce: una carta per riga, fronte e retro affiancati');
     assert.ok(/data-f="' \+ f \+ '"/.test(f) && /campo\(i, 'question'/.test(f) && /campo\(i, 'answer'/.test(f) && /campo\(i, 'explanation'/.test(f), 'i campi restano scrivibili');
     assert.ok(/\(isFlash \? '<div class="de-fc ' \+ \(_flashBack \? 'due' : 'una'\) \+ '">'/.test(src), 'le flashcard nell\'anteprima, gli altri nella lista');
-    assert.ok(/onclick="MappAIDocEditor\.setFacce\(1\)"/.test(src) && /onclick="MappAIDocEditor\.setFacce\(2\)"/.test(src) && /setFacce: setFacce/.test(src), 'la scelta delle facce nel blocco delle impostazioni');
+    assert.match(src, /_menuScelta\('de-fc-facce'[\s\S]*?\['1',[\s\S]*?\['2',[\s\S]*?\['a6',/);
     /* tre: la scelta, la finestra «Foglio flashcard» e, dall'allargamento 18, l'apertura di un mazzo che ha le sue facce */
     assert.ok((src.match(/localStorage\.setItem\('mappai_flash_facce'/g) || []).length === 3, 'ricordata, dalla scelta, dalla finestra «Foglio flashcard» e dal mazzo');
     assert.ok(/host\.addEventListener\('focusout'/.test(src) && /_fcSporco = true/.test(src), 'lasciando un campo cambiato i corpi si ricalcolano');
@@ -617,16 +624,16 @@ test('quiz e domande aperte: una colonna; i campi seguono il corpo e l\'interlin
     assert.ok(/\.de-q \{[^}]*font-weight:bold; color:var\(--mm-testo, #404040\);/.test(src) && /\.de-a \{[^}]*color:#065f46; background:#f0fdf4;/.test(src) && /\.de-expl \{[^}]*color:#475569; font-style:italic;/.test(src), 'gli stili non cambiano');
 });
 
-test('allargamento 11: il bottone che conclude il «Foglio flashcard» è stampante + «PDF»; quiz e domande aperte restano «Continua»', () => {
+test('la conferma di stampa è una stampante con nome accessibile per carte, quiz e domande aperte', () => {
     const src = fs.readFileSync(path.join(ROOT, 'public/js/mappai-doc-editor.js'), 'utf8');
-    assert.ok(src.includes('function _modal(title, sub, bodyHtml, onOk, okTesto) {'), 'il nome del bottone si passa');
-    assert.ok(src.includes(`<i data-lucide="printer" class="w-4 h-4"></i>' + esc(okTesto || t('de_ok', 'Continua')) + '</button>`), 'la stampante resta; senza nome, «Continua»');
-    const i = src.indexOf('function openFlashModal(');
-    const fn = src.slice(i, src.indexOf('\n    function ', i + 10));
-    assert.ok(fn.includes("}, t('de_pdf', 'PDF'));"), 'il foglio flashcard dice «PDF»');
+    const i = src.indexOf('id="de-modal-ok"');
+    const bottone = src.slice(i, src.indexOf('</button>', i));
+    assert.match(bottone, /aria-label=.*de_print/);
+    assert.match(bottone, /data-lucide="printer"[^>]*aria-hidden="true"><\/i>$/);
+    assert.match(src, /_flashOpzioni\(nome, destinazione = \{ stampa: true \}\)/, 'la conferma invia i fogli alla stampante');
     ['function openAnswersModal(', 'function openOpenqModal('].forEach((f) => {
         const j = src.indexOf(f); const g = src.slice(j, src.indexOf('\n    function ', j + 10));
-        assert.ok(g.includes('_openPrintable(') && !g.includes("t('de_pdf'"), f + ' apre il foglio da stampare: «Continua»');
+        assert.ok(g.includes('_openPrintable('), f + ' apre il foglio da stampare');
     });
 });
 
@@ -657,18 +664,18 @@ test('allargamento 12: «PDF» chiede sempre il nome (già scritto), il PDF dell
     const src = fs.readFileSync(path.join(ROOT, 'public/js/mappai-doc-editor.js'), 'utf8');
     const fnDi = (nome) => { const i = src.indexOf('function ' + nome + '('); return src.slice(i, src.indexOf('\n    function ', i + 10)); };
     /* il modale del nome: sempre da «PDF», col nome che il documento ha già; il bottone dice «Salva» */
-    assert.ok(fnDi('creaPdf').includes('await _salvaConNome({ chiedi: true });'), '«PDF» chiede il nome');
+    assert.ok(fnDi('creaPdf').includes('await _salvaConNome({ chiedi: true, pdf: true });'), '«Salva PDF» chiede il nome e richiede un PDF');
     const sv = fnDi('_salvaConNome');
-    assert.ok(sv.includes('const chiedi = !!(o && o.chiedi) || !prima;') && sv.includes('await _chiediNomeFile(esistenti, prima)'), 'il campo già scritto');
+    assert.ok(sv.includes('const chiedi = !!(o && o.chiedi) || !prima;') && sv.includes('await _chiediNomeFile(esistenti, prima, pdf)'), 'il campo già scritto');
     assert.ok(sv.includes('const suo = !!prima && chiedi && scelto === prima;') && sv.includes('if (!suo && _collide(nomeVero, esistenti)) {'), 'lasciato com\'è riscrive il file del materiale, senza il secondo modale');
-    assert.ok(sv.includes('_componiNome(scelto, chiedi)') && sv.includes('_ultimoScritto = payload.relPath;'));
+    assert.ok(sv.includes('_nomeUscita(scelto, chiedi, pdf)') && sv.includes('_ultimoScritto = sorgenteSintesi ? sorgenteSintesi.relPath : payload.relPath;'));
     const cn = fnDi('_chiediNomeFile');
     assert.ok(cn.includes("valore: proprio }") && cn.includes("t('de_nome_ok', 'Salva')") && !src.includes('Salva e stampa'), 'campo e bottone');
     assert.ok(cn.includes("t('de_nome_stesso', 'sostituisce il PDF di questo materiale')"));
     assert.ok(fnDi('_pezziNome').includes("nome: senzaCopia ? '' : _cloneCorrente()"), 'il nome della copia non si scrive due volte');
     /* il PDF delle flashcard nella cartella = il foglio della stampante, con facce e lato */
     const pf = fnDi('_payloadFile');
-    assert.ok(pf.includes("_kind === 'flashcards' && typeof window.printFlashcardSheet === 'function'") && pf.includes('Object.assign(_flashOpzioni(fileName), { toDisk: { vaultPath: vaultPath } })'));
+    assert.ok(pf.includes("_kind === 'flashcards' && typeof window.printFlashcardSheet === 'function'") && pf.includes('_flashOpzioni(fileName, { toDisk: { vaultPath } })'));
     assert.ok(pf.indexOf('printFlashcardSheet') < pf.indexOf('_quizHtml(true, false)'), 'prima del foglio HTML, che resta al quiz');
     const fo = fnDi('_flashOpzioni');
     assert.ok(fo.includes('backside: _flashBack,') && fo.includes('lato: _flashLato,') && fnDi('openFlashModal').includes('printFlashcardSheet(_flashOpzioni(nome))'), 'stampante e «PDF» con le stesse opzioni');
@@ -682,7 +689,8 @@ test('allargamento 12: «PDF» chiede sempre il nome (già scritto), il PDF dell
     const k = ec.indexOf("if (scritto && _doc.natura === 'disk')"), h = ec.indexOf('if (!_haAnteprima())', k - 400);
     assert.ok(k > 0 && h > k, 'il file scritto prima di decidere se c\'è un\'anteprima');
     /* la stampa delle anteprime: l'icona, il nome nel title e nell'aria-label */
-    assert.ok(ec.includes("icoStampa.setAttribute('data-lucide', 'printer');") && ec.includes("bStampa.textContent = '';") && ec.includes("bStampa.setAttribute('aria-label', t('de_print', 'Stampa'));"));
+    assert.ok(ec.includes("icoStampa.setAttribute('data-lucide', 'printer');") &&
+        ec.includes("bStampa.setAttribute('aria-label', bStampa.title);") && ec.includes("MappAINomePdf?.collega(pdf"));
     assert.ok(ec.includes('host.appendChild(barra);\n            if (window.safeCreateIcons) window.safeCreateIcons();'));
     const en = fs.readFileSync(path.join(ROOT, 'public/traduzioni/en_translations.js'), 'utf8');
     assert.ok(en.includes('de_nome_ok: "Save",') && en.includes('de_nome_stesso:') && en.includes('de_fc_pdf_ko:'));
@@ -861,11 +869,7 @@ test('allargamento 18: corpo, interlinea e facce stanno nel mazzo; aprirlo li me
     assert.deepStrictEqual(tutti[0].tipografia, { corpo: 12, interlinea: 1.8, facce: 2 }, 'il mazzo di partenza resta com\'era salvato');
 });
 
-test('allargamento 19: il rosso e «Fuori soglia» seguono il foglio — una carta è segnata solo se farebbe uscire il mazzo sotto il corpo scelto', () => {
-    const src = fs.readFileSync(path.join(ROOT, 'public/js/mappai-doc-editor.js'), 'utf8');
-    assert.ok(src.includes('if (pc.q < F.G.q - 0.001) out.push(i);'), 'colpevole = da sola, con la piega del mazzo, sotto il corpo scelto');
-    assert.ok(src.includes("return _colpevoli(_flashFit()).map(function (i) { return { i: i }; });"), '«Fuori soglia» e il badge dell\'archivio');
-    assert.ok(src.includes('const over = LIM && colpa.indexOf(i) >= 0;'), 'il contatore dell\'anteprima');
+test('Flashcard: il conteggio è indicativo e gli avvisi coincidono con il testo disegnato nel PDF', async () => {
     const vm = require('vm');
     const fuori = { innerHTML: '', _deChi: null, querySelector: () => null, querySelectorAll: () => [], addEventListener() { }, setAttribute() { }, classList: { add() { }, remove() { }, toggle() { } }, style: {} };
     const el = () => ({ style: {}, setAttribute() { }, appendChild() { }, addEventListener() { }, classList: { add() { }, remove() { } }, querySelector: () => null, querySelectorAll: () => [] });
@@ -890,14 +894,30 @@ test('allargamento 19: il rosso e «Fuori soglia» seguono il foglio — una car
     assert.ok(contatore(0) && /209\/200$/.test(contatore(0).testo), 'la carta 9: 209 su una soglia di 200 — ' + JSON.stringify(contatore(0)));
     assert.strictEqual(contatore(0).rosso, false, 'ma non è rossa: il foglio la stampa a 16 pt');
     assert.strictEqual(contatore(1).rosso, false);
-    assert.strictEqual(contatore(2).rosso, true, 'la carta lunga farebbe uscire il mazzo più piccolo');
-    assert.ok(html.includes('Fuori soglia: #3.'), '«Fuori soglia» nomina solo lei');
+    assert.ok(html.includes('data-flash-avviso'), 'gli avvisi hanno una regione distinta dal contatore indicativo');
     /* la stessa misura col foglio: il mazzo senza la carta lunga esce a 16, con lei sotto */
     const PL = ctx.MappAIPrintLayout, G = PL.flashGeom(), h = { lines: ['LA RESPIRAZIONE', ''] };
     const opz = { policy: 'uniform', withExpl: true, duplex: true, retro: { safe: G.safe }, senzaTagli: true };
     const carta = (c) => ({ question: c.front, answer: c.back, explanation: '' });
     assert.strictEqual(PL.fitFlash([carta(nove)], G, h, opz).q, 16);
     assert.ok(PL.fitFlash([carta(nove), carta(lunga)], G, h, opz).q < 16);
+
+    const pdf = contesto();
+    for (const [n, esito] of [[1, null], [48, 'riduzione'], [240, 'taglio']]) {
+        const opts = { items: [{question: 'INIZIO ' + 'La goccia cade. '.repeat(n) + 'FINE', answer: 'Risposta'}],
+            mapName: 'Il ciclo dell’acqua', forma: pdf.MappAIPrintLayout.FORMA_A6 };
+        const report = await pdf.printFlashcardSheet({...opts, soloAnalisi: true});
+        const render = await pdf.printFlashcardSheet({...opts, toDisk: {}});
+        assert.deepStrictEqual(report.limiti, render.limiti);
+        assert.strictEqual(report.limiti[0]?.esito ?? null, esito);
+        const testi = registro(render).filter(o => o[0] === 'text');
+        assert.strictEqual(testi.some(o => o[1].includes('FINE')), esito !== 'taglio');
+        if (esito) assert.strictEqual(testi.find(o => o[1].includes('INIZIO'))[5][2], report.limiti[0].corpo);
+    }
+    const conTagli = contesto({mappai_stampa_senza_tagli: '0'});
+    const spiegazione = await conTagli.printFlashcardSheet({soloAnalisi: true,
+        items: [{question: 'Domanda', answer: 'Risposta', explanation: 'Spiegazione. '.repeat(500)}]});
+    assert.ok(spiegazione.limiti.some(l => l.campo === 'explanation' && ['taglio', 'omessa'].includes(l.esito)));
 });
 
 /* allargamento 23 (Giacomo, 27/10, nella chat ADMIN: «Lo corregga lo 0128 come allargamento: allarga il perimetro dello 0128 al titolo dei

@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
+<link rel="stylesheet" href="/public/css/mappai-modal-tokens.css">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>MappAI · Domande a scelta</title>
 <!-- SPACE MONO È LOCALE (15/9/2026), come in index.html dal 18/8: lo serve il
@@ -37,25 +38,75 @@
   #login.on { display:block; }
   #app { display:none; height:100%; }
   #app.on { display:block; }
+
+  /* Domande aperte su telefono. La vista condivisa conserva i corpi didattici
+     delle domande, delle risposte e dei criteri, oltre allo stato di selezione. */
+  #app .sc-wrap { background:var(--mm-neutro); overflow-wrap:anywhere; }
+  #app { --qmc-voce:var(--mm-fondo); }
+  #app .sc-fine__top { flex-wrap:wrap; max-width:100%; }
+  #app .sc-fine__salva { white-space:normal; gap:var(--mm-toolbar-gap-affini); }
+  #app :is(.sc-cmd,.sc-go,.sc-fine__salva,.sc-prendi,.sc-nav__b) {
+    padding:var(--mm-btn-pad-testo); border:0; border-radius:var(--mm-r-btn);
+    background:var(--mm-toolbar-fondo); color:var(--mm-testo); max-width:100%;
+  }
+  #app :is(.sc-cmd,.sc-go,.sc-fine__salva,.sc-prendi) { font-size:var(--mm-fs-testo); }
+  #app :is(.sc-cmd,.sc-fine__salva) { font-weight:400; min-height:44px; }
+  #app .sc-go:not(.sc-go--quieto) { background:var(--man-verde,#6ee7b7); }
+  #app .sc-prendi.on { background:var(--mm-accent); color:var(--mm-fondo); }
+  #app :is(.sc-chip,.sc-take,.sc-opt) { padding:var(--mm-btn-pad-testo); }
+  #app :is(.sc-oss,.sc-nota) { font-weight:400; font-size:var(--mm-fs-testo); }
+  #app button:disabled { opacity:.6; cursor:default; }
+  #app :is(button,textarea,input):focus-visible { outline:2px solid var(--mm-focus); outline-offset:2px; }
+  #app .sc-take:focus-visible { outline-offset:-3px; }
+  @media (hover:hover) {
+    #app :is(.sc-go--quieto,.sc-cmd,.sc-fine__salva,.sc-nav__b,.sc-prendi:not(.on),.sc-chip:not([aria-pressed="true"]),.sc-opt:not([aria-checked="true"])):enabled:hover {
+      background:var(--mm-toolbar-hover-fondo); color:var(--mm-toolbar-hover-testo);
+    }
+    #app :is(.sc-prendi.on,.sc-take):enabled:hover { box-shadow:inset 0 0 0 2px currentColor; }
+  }
   h1 { font-size:19px; margin:6px 0 2px; }
   label { display:block; font-size:11px; font-weight:700; color:var(--slate); margin:10px 0 4px; }
   input { width:100%; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; font:inherit; font-size:16px; }
+  /* 0134 B3 (Giacomo, 1/11: «la text input area usa un font di sistema e non il font dell'app»): il campo della risposta e i
+     bottoni della vista prendono il carattere della pagina (quello del docente, o Space Mono); la grandezza resta della vista */
+  textarea, button { font: inherit; }   /* le regole per classe della vista (corpo, peso) vincono comunque */
+  /* 0134 B4: l'attesa prima di «Avvia domande», come la sala del quiz (live/student.html, #lobby) */
+  #attesa { display:none; min-height:100%; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:24px; text-align:center;
+    background-image:radial-gradient(#ddd6fe 1px,transparent 1px); background-size:24px 24px; }
+  #attesa.on { display:flex; }
+  #attesa .grande { font-size:64px; font-family:var(--emoji); }
+  #attesa h2 { font-size:20px; margin:0; }
+  #attesa p { color:var(--slate); font-size:14px; margin:0; }
 </style>
 <!-- 0099: prova il font emoji locale su questo dispositivo; dove non si legge, --emoji ripiega sulle emoji di sistema -->
 <script src="/public/js/mappai-emoji-prova.js?v=0108" defer></script>
 </head>
-<body>
+<body class="qmc-live">
   <!-- l'accesso: progetto, classe, nome dell'attività, emoji e numero (o nome del gruppo), Entra — mappai-accesso-allievi.js -->
   <section id="login" class="on"></section>
+
+  <!-- 0134 B4: finché il docente non avvia, l'allievo aspetta qui -->
+  <section id="attesa">
+    <div class="grande" id="attesa-chi">✅</div>
+    <h2>Sei dentro!</h2>
+    <p>Aspetta che l'insegnante avvii le domande…</p>
+  </section>
 
   <div id="app"></div>
 
 <script src="/public/js/mappai-font-core.js?v=0112"></script>
 <script src="/public/js/mappai-live-font.js?v=0112"></script>
 <script src="/public/js/mappai-live-core.js"></script>
-<script src="/public/js/mappai-accesso-allievi.js?v=0134"></script>
+<script src="/public/js/mappai-accesso-allievi.js?v=0134-anno4"></script>
 <script src="/public/js/mappai-scelta-core.js"></script>
-<script src="/public/js/mappai-quiz-mc-view.js?v=0112"></script>
+<script src="/public/js/mappai-doc-bar.js"></script>
+<script src="/public/js/lucide.min.js"></script>
+<script src="/public/js/mappai-files-core.js"></script>
+<script src="/public/js/mappai-modal-core.js"></script>
+<script src="/public/js/mappai-modal.js"></script>
+<script src="/public/js/mappai-nome-pdf.js"></script>
+<script src="/public/live/salva-pdf.js"></script>
+<script src="/public/js/mappai-quiz-mc-view.js?v=0112-regia-1215"></script>
 <script src="/public/js/mappai-scelta-view.js"></script>
 <script>
   var LC = window.MappAILiveCore, SC = window.MappAIScelta, SV = window.MappAISceltaView;
@@ -78,13 +129,13 @@
       SESS = r.body;
       MappAILiveFont.daSessione(SESS);   // il carattere scelto dal docente (mappai-live-font.js)
       // 0134: le sei righe; la riga 3 è il nome dell'attività del report («Domande aperte · Causa»), non più un titolo fisso
-      A.monta($('login'), { progetto: SESS.name, classe: SESS.className, attivita: SESS.attivita || SESS.activity,
+      A.monta($('login'), { progetto: SESS.name, richiedeCodiceAnno: SESS.richiedeCodiceAnno, classe: SESS.className, attivita: SESS.attivita || SESS.activity,
         modo: SESS.loginMode === 'group' ? 'gruppo-nome' : 'singolo', emoji: SESS.emojiSet || (LC ? LC.EMOJI_SET : []), entra: entra });
     }).catch(function () { A.monta($('login'), { errore: 'Connessione assente. Sei sulla rete della classe?' }); });
   }
 
   function entra(scelta) {
-    var payload = { token: TOKEN, deviceId: deviceId };
+    var payload = { token: TOKEN, deviceId: deviceId, codiceAnno: scelta.codiceAnno };
     if (scelta.nick) payload.nick = scelta.nick;
     else { payload.emojiKey = scelta.emojiKey; payload.num = String(scelta.num).padStart(2, '0'); }
     post('/api/join', payload).then(function (r) {
@@ -102,10 +153,30 @@
       /* i verdetti li tiene il SERVER: al rientro tornano di qui, e le domande
          già corrette restano chiuse */
       VERDETTI = r.body.verdetti || {};
-      $('login').classList.remove('on'); $('app').classList.add('on');
+      $('login').classList.remove('on');
+      /* 0134 B4 (Giacomo, 1/11: «quando un'allieva fa il login vede la domanda prima che il docente clicca su 'avvia
+         sessione'»): le domande si aprono solo a sessione avviata; prima, l'attesa del quiz */
+      if (r.body.phase !== 'running' && r.body.phase !== 'closed') { aspettaAvvio(); return; }
+      $('app').classList.add('on');
       monta();
     });
   };
+
+  /* 0134 B4: l'attesa. Chiede la fase ogni 2,5 s (come `pollPhase` del quiz); avviata, apre le domande */
+  function aspettaAvvio() {
+    var e = IDENT && IDENT.emojiKey && LC ? (LC.emojiByKey(IDENT.emojiKey) || {}).emoji : '';
+    $('attesa-chi').textContent = e || '✅';
+    $('attesa').classList.add('on');
+    var giro = setInterval(function () {
+      api('/api/session?s=' + encodeURIComponent(TOKEN)).then(function (r) {
+        var f = r.body && r.body.phase;
+        if (f !== 'running' && f !== 'closed') return;
+        clearInterval(giro);
+        $('attesa').classList.remove('on'); $('app').classList.add('on');
+        monta();
+      }).catch(function () { /* la rete va e viene: si riprova al giro dopo */ });
+    }, 2500);
+  }
 
   // ── il trasporto: lo stato INTERO a ogni salvataggio ──────────────────────
   // La view accumula e chiama dopo una pausa (600ms): qui si spedisce quello
@@ -134,17 +205,8 @@
     attesaPn = setTimeout(function () { attesaPn = null; salva(STATO, true); }, 600);
   }
 
-  /* 0116, gate del 21/10: la scheda da salvare è una pagina del server (/api/my-sheet), la stessa
-     del quiz LIVE: tutte le domande e le risposte, e la stampa si apre da sola (il nome del file
-     è il titolo della pagina). La finestra si apre SUBITO, nel gesto del tocco; se il telefono
-     la nega, si va lì in questa stessa pagina. */
-  function apriScheda() {
-    var chi = IDENT && IDENT.nick ? ('&nick=' + encodeURIComponent(IDENT.nick))
-      : ('&emojiKey=' + encodeURIComponent((IDENT && IDENT.emojiKey) || '') + '&num=' + encodeURIComponent((IDENT && IDENT.num) || ''));
-    var url = '/api/my-sheet?s=' + encodeURIComponent(TOKEN) + chi + '&deviceId=' + encodeURIComponent(deviceId);
-    var finestra = null;
-    try { finestra = window.open(url, '_blank'); } catch (e) { finestra = null; }
-    if (!finestra) location.href = url;
+  function apriScheda(modo) {
+    return window.MappAILivePdf.scheda(modo, {token:TOKEN, identita:IDENT, deviceId, font:SESS?.font});
   }
 
   function monta() {
@@ -181,6 +243,27 @@
   }
 
   boot();
+
+  /* 0134 B1 (Giacomo, 1/11: «quando appare la tastiera la barra con i bottoni … deve alzarsi e apparire sopra la
+     tastiera»): su iPad e telefono la tastiera accorcia la parte visibile (`visualViewport`) ma non la pagina, e la
+     barra in fondo finiva sotto i tasti. La pagina segue la parte visibile, come il velo dei modali (mappai-modal.js,
+     `adatta`); il campo dove si scrive resta in vista. Sul computer la parte visibile è la finestra: non cambia niente. */
+  (function () {
+    var vv = window.visualViewport; if (!vv) return;
+    function adatta() {
+      var b = document.body, alta = window.innerHeight || vv.height;
+      if (vv.height < alta - 1 || vv.offsetTop > 0) {
+        b.style.position = 'fixed'; b.style.left = '0'; b.style.right = '0';
+        b.style.top = Math.round(vv.offsetTop) + 'px'; b.style.height = Math.round(vv.height) + 'px';
+        var a = document.activeElement;
+        if (a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
+      } else {
+        b.style.position = b.style.left = b.style.right = b.style.top = b.style.height = '';
+      }
+    }
+    vv.addEventListener('resize', adatta); vv.addEventListener('scroll', adatta);
+  })();
+
 </script>
 </body>
 </html>

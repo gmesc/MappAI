@@ -16,6 +16,12 @@
   cursor: pointer; min-height: 44px; padding: 6px 12px; border-radius: 6px;
   border: 1px solid var(--border-color, #64748b); background: var(--bg-secondary, #f1f5f9);
 }
+.lettura-layout .lettura-actions button {
+  min-width:44px; padding-inline:0; border:0; background:#f1f4f8; color:#475569;
+}
+.lettura-layout .lettura-actions button:is(:hover:enabled,[aria-pressed="true"]) {
+  background:var(--mm-accent-soft, #eef2ff); color:var(--mm-accent, #4f46e5);
+}
 .lettura-layout :focus-visible { outline: 3px solid var(--accent-color, #2563eb); outline-offset: 3px; }
 .lettura-split { display: grid; grid-template-columns: minmax(0, var(--lettura-split)) 16px minmax(0, 1fr); flex: 1; min-height: 0; }
 .lettura-source-pane, .lettura-questions { overflow: auto; min-width: 0; min-height: 0; padding: 16px; overscroll-behavior: contain; }
@@ -57,6 +63,8 @@
 .lettura-plan-modes button[aria-pressed="true"] { background: var(--ui-pannello-attivo); color: var(--ui-testo); }
 .lettura-plan-presets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--ui-gap); margin-bottom: calc(var(--ui-gap) * 2); }
 .lettura-plan-presets > :is(.ui-pannello,.mn-lettura-preset) { margin: 0; padding: var(--ui-pad); min-width: 0; }
+/* 0137 B (gate di Giacomo, 1/11): il percorso pronto scelto resta verde, come al passaggio del mouse (.manifesto .mn-btn:hover) */
+.lettura-plan-presets [data-preset][aria-pressed="true"] { background: var(--man-verde, var(--mm-ok)); color: var(--man-su-verde, var(--mm-fondo)); border-color: var(--man-verde, var(--mm-ok)); }
 .lettura-plan-presets p { color: var(--ui-testo-2); }
 .lettura-plan-presets > p { grid-column: 1 / -1; margin: 0; }
 .lettura-plan-groups details { border: 1px solid var(--ui-bordo); border-radius: var(--ui-r-riquadro); margin: var(--ui-gap) 0; background: var(--ui-pannello); }
@@ -228,9 +236,10 @@ html.manifesto #mn-bento #lettura-crea-host :is(.mn-sel,.mn-num) { border-radius
 
 /* Il foglio ha la propria superficie e tipografia; l'iframe non eredita la
    larghezza fit-content assegnata dalla tela legacy a qualsiasi figlio. */
+.mm-tela[data-tela="lettura-anteprima"] { flex-wrap:nowrap; align-items:stretch; }
 [data-tela="lettura-anteprima"] > .lettura-print-preview {
   display: block; box-sizing: border-box; flex: 1 1 100%;
-  width: 100% !important; max-width: 100%; min-height: 70vh;
+  width: 100% !important; max-width: 100%; min-height: 0;
   padding: 0 !important; border: 1px solid var(--mm-bordo);
   background: var(--mm-fondo);
 }
@@ -282,7 +291,7 @@ html[data-app="docente"] .lettura-inline-fields textarea.mm-campo { field-sizing
 .lettura-editor-title { width: 100%; border: 0; background: transparent; text-align: center; }
 .lettura-editor-bar { flex-wrap: wrap; }
 /* 09/10/26, Giacomo: comandi della toolbar 40 px / 12 px, token comuni. */
-.lettura-editor-bar :is(button,select,input[type="color"]) {
+.lettura-editor-bar > :is(button,select), .lettura-editor-bar .de-style :is(button,input[type="color"]) {
   box-sizing: border-box; height: var(--mm-ctl-h); min-height: var(--mm-ctl-h); font-size: var(--mm-ctl-fs);
 }
 .lettura-editor-bar :is(.de-sbtn,.de-color) { width: var(--mm-ctl-h); }
@@ -291,10 +300,7 @@ html[data-app="docente"] .lettura-inline-fields textarea.mm-campo { field-sizing
   width: var(--mm-icona); border: 0; background-clip: content-box;
   padding: calc((var(--mm-ctl-h) - var(--mm-icona)) / 2) 0;
 }
-.lettura-editor-bar .de-zoom {
-  border: 0; background: transparent; padding: 0; margin: 0; gap: var(--mm-btn-gap);
-}
-.lettura-editor-bar :is(i,svg) { width: var(--mm-icona); height: var(--mm-icona); flex: none; }
+.lettura-editor-bar :is(.de-style, .de-btn) > :is(i,svg) { width: var(--mm-icona); height: var(--mm-icona); flex: none; }
 .lettura-toolbar-check { display: inline-flex; align-items: center; gap: calc(var(--mm-gap) / 2); font-size: var(--mm-btn-fs); white-space: nowrap; }
 .lettura-toolbar-status { flex-basis: 100%; margin: 0; font-size: var(--mm-btn-fs); color: var(--mm-testo-2); }
 .lettura-toolbar-status:empty { display: none; }
@@ -344,8 +350,17 @@ html.manifesto #lettura-crea-host .lettura-plan-groups {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mn-gap); align-items: start;
 }
 html.manifesto #lettura-crea-host .lettura-plan-groups details { margin: 0; min-width: 0; }
+/* 0137 C1 (a interruttore acceso): una famiglia aperta occupa le due colonne e mette le sue righe su due colonne; prima era alta
+   1054 px e lasciava vuota l'altra colonna. Le famiglie chiuse restano due per riga col loro conteggio.
+   La griglia delle righe sta su ::details-content: il browser avvolge le righe in quel contenitore, e una griglia sul <details>
+   le metteva tutte nella prima colonna (misurato al gate del 1/11: 1054 px e metà vuota; ora 722 a 1280, 698 a 1920). */
+html.manifesto #lettura-crea-host .lettura-planner--pronto .lettura-plan-groups > details[open] { grid-column: 1 / -1; }
+html.manifesto #lettura-crea-host .lettura-planner--pronto .lettura-plan-groups > details[open]::details-content {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--mn-gap); align-items: start;
+}
 @media (max-width: 760px) {
   html.manifesto #lettura-crea-host .lettura-plan-groups { grid-template-columns: minmax(0, 1fr); }
+  html.manifesto #lettura-crea-host .lettura-planner--pronto .lettura-plan-groups > details[open]::details-content { grid-template-columns: minmax(0, 1fr); }
 }
 
 html.manifesto #mn-bento #lettura-crea-host .lettura-planner [hidden] { display: none !important; }
@@ -386,6 +401,81 @@ html.manifesto #mn-bento #lettura-crea-host .lettura-planner [hidden] { display:
 .lettura-source-console .lettura-source-block .mm-campo { background: var(--mm-fondo); }
 .lettura-source-console .mm-console__area > .mm-sez { padding-left: calc(var(--mm-pad) + var(--mnc-man-size, 34px)); }
 
+/* 0137 (B2): «Controlla il testo» come documento, nella veste degli editor (come il pannello di A3): niente colonna né
+   piede, la barra da bordo a bordo; il blocco col cursore ha il filo a sinistra e gli strumenti in testa, dentro la sua
+   cornice: se vanno a capo il blocco cresce e non copre niente (revisione del 1/11); l'originale in una colonna a sinistra.
+   Il numero del blocco è il bottone per entrarci da tastiera. Solo token del motore. */
+.lettura-source-console--doc .mm-console__side, .lettura-source-console--doc .mm-console__man { display: none; }
+.lettura-source-console--doc .mm-tela[data-tela="lettura-fonte"] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+html.manifesto .lettura-source-console--doc .mm-console__area > .mm-tela[data-tela="lettura-fonte"] { max-width: none; border-top-width: 0; }
+.lettura-source-doc .de-btn:disabled { opacity: .5; cursor: not-allowed; }
+.lettura-source-corpo { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.lettura-source-corpo[data-orig="1"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+/* la testata dell'originale resta ferma; scorrono solo le pagine, anche in orizzontale quando lo zoom le fa più larghe (gate del 1/11) */
+.lettura-source-orig { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--mm-bordo); background: var(--mm-fondo-sez); }
+.lettura-source-orig[hidden] { display: none; }
+.lettura-source-orig-testa { flex: none; display: flex; flex-wrap:wrap; align-items: center; gap: var(--mm-gap); padding: var(--mm-gap) var(--mm-pad);
+  background: var(--mm-fondo-sez); font-size: var(--mm-fs-label); font-weight: 700; color: var(--mm-testo-2); }
+.lettura-source-orig-pagine { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--mm-pad) var(--mm-pad); }
+.lettura-source-orig pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mm-testo); }
+.lettura-source-pagina { margin: 0 0 var(--mm-gap); }
+.lettura-source-pagina figcaption { margin: 0 0 4px; font-size: var(--mm-fs-sez); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mm-testo-3); }
+.lettura-source-pagina canvas { display: block; max-width: none; height: auto; border: 1px solid var(--mm-bordo); background: var(--mm-fondo); }
+.lettura-source-orig pre { font-size: calc(var(--mm-fs-testo) * var(--lettura-orig-zoom, 1)); }
+.lettura-source-orig-zoom { margin-left: auto; }
+/* la maniglia fra l'originale e il testo (gate del 1/11): quella di ELABORA (MappAIManiglia), stessa forma e stessi gesti; le
+   classi e la variabile le mette il modulo. Chiusa, resta la linguetta verde sul bordo sinistro per riaprire. */
+.lettura-source-corpo:not(.con-maniglia) > .lettura-source-maniglia { display: none; }
+.lettura-source-corpo.con-maniglia { position: relative; grid-template-columns: var(--lettura-orig-w, 50%) minmax(0, 1fr); transition: grid-template-columns .28s ease; }
+.lettura-source-maniglia { position: absolute; top: 0; bottom: 0; left: var(--lettura-orig-w, 50%); z-index: 4; width: 12px; margin-left: -6px;
+  cursor: col-resize; touch-action: none; }
+.lettura-source-maniglia::before { content: ''; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; background: var(--mm-bordo); transition: background .15s; }
+.lettura-source-maniglia::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px;
+  border-radius: 4px; background: var(--mm-testo-3); pointer-events: none; }
+.lettura-source-maniglia:hover::before, .is-trascinando > .lettura-source-maniglia::before { background: var(--mm-accent); }
+.lettura-source-maniglia:focus-visible { outline: 3px solid var(--mm-accent); outline-offset: -3px; }
+.lettura-source-corpo.is-trascinando, .lettura-source-corpo.is-trascinando > .lettura-source-maniglia { transition: none; user-select: none; cursor: col-resize; }
+.lettura-source-corpo.is-montando, .lettura-source-corpo.is-montando > .lettura-source-maniglia { transition: none; }
+.lettura-source-corpo.sta-chiudendo > .lettura-source-orig { opacity: .35; }
+.lettura-source-corpo.con-maniglia.is-pannello-chiuso > .lettura-source-orig { visibility: hidden; padding: 0; border: 0; }
+.lettura-source-corpo.is-pannello-chiuso > .lettura-source-maniglia { top: 50%; bottom: auto; width: 14px; height: 72px; margin: -36px 0 0;
+  border-radius: 0 var(--mm-r-campo) var(--mm-r-campo) 0; background: var(--mm-ok); cursor: pointer; }
+.lettura-source-corpo.is-pannello-chiuso > .lettura-source-maniglia::before { left: 4px; width: 6px; top: 26px; bottom: 26px;
+  background: repeating-linear-gradient(to bottom, var(--mm-fondo) 0 2px, transparent 2px 5px); }
+.lettura-source-corpo.is-pannello-chiuso > .lettura-source-maniglia::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .lettura-source-corpo.con-maniglia, .lettura-source-maniglia { transition: none; } }
+.lettura-source-scorre { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--mm-pad) var(--mm-pad) calc(var(--mm-pad) * 3); background: var(--mm-fondo); }
+.lettura-source-foglio { --lettura-src-zoom: 1; max-width: var(--mm-l); margin: 0 auto; }
+.lettura-source-testa { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--mm-gap); margin: 0 0 4px; font-size: var(--mm-fs-label); color: var(--mm-testo-2); }
+.lettura-source-testa b { color: var(--mm-testo); }
+.lettura-source-avviso { margin: 0 0 var(--mm-pad); font-size: var(--mm-fs-label); color: var(--mm-testo-2); }
+.lettura-source-errore { margin: 0 0 var(--mm-gap); padding: var(--mm-gap); border-left: 4px solid var(--mm-danger); border-radius: var(--mm-r-campo); background: var(--mm-danger-soft); color: var(--mm-testo); }
+.lettura-source-blocchi { display: flex; flex-direction: column; gap: 2px; }
+.lettura-source-blocco { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--mm-gap); padding: 6px 10px;
+  border: 1px solid transparent; border-radius: var(--mm-r-campo); }
+.lettura-source-blocco:not(.is-attivo):hover { background: var(--mm-fondo-sez); }
+/* numero e chip sulla stessa riga, al centro della prima riga del testo; la colonna ha la larghezza del chip più lungo
+   («Voce di elenco») più il numero, così il testo comincia allo stesso punto in ogni blocco */
+.lettura-source-num { display: flex; flex-direction: row-reverse; justify-content: flex-start; align-items: center; align-self: start; gap: 6px; width: 21ch;
+  min-height: calc(var(--mm-fs-testo) * 1.6 * var(--lettura-src-zoom)); font-size: var(--mm-fs-sez); color: var(--mm-testo-3); }
+.lettura-source-n { min-width: 2ch; text-align: right; }
+button.lettura-source-num { margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; font-family: inherit; text-align: right; cursor: pointer; }
+button.lettura-source-num:hover { color: var(--mm-accent); }
+button.lettura-source-num:focus-visible { outline: 2px solid var(--mm-accent); outline-offset: 2px; }
+.lettura-source-tipo { padding: 1px 7px; border: 1px solid var(--mm-bordo); border-radius: var(--mm-r-pill); background: var(--mm-fondo); color: var(--mm-testo-2);
+  font-size: var(--mm-fs-sez); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.lettura-source-leggi, .lettura-source-campo { font-size: calc(var(--mm-fs-testo) * var(--lettura-src-zoom)); line-height: 1.6; color: var(--mm-testo);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.lettura-source-leggi { cursor: text; border-radius: 4px; }
+.lettura-source-leggi:focus-visible { outline: 2px solid var(--mm-accent); outline-offset: 2px; }
+.lettura-source-blocco[data-tipo="heading"] .lettura-source-leggi { font-weight: 900; }
+.lettura-source-blocco.is-attivo { margin: 6px 0; background: var(--mm-fondo); border-color: var(--mm-bordo); border-left: 4px solid var(--mm-accent); }
+.lettura-source-blocco.is-attivo .lettura-source-num { color: var(--mm-accent); font-weight: 700; }
+.lettura-source-campo { display: block; box-sizing: border-box; width: 100%; min-height: 1.6em; margin: 0; padding: 0 4px; border: 1px dashed var(--mm-bordo);
+  border-radius: 4px; background: transparent; font-family: inherit; resize: none; overflow: hidden; field-sizing: content; }
+.lettura-source-strumenti { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 6px; border-bottom: 1px dashed var(--mm-bordo); }
+.lettura-source-doc .lettura-source-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
 /* Attività e verifiche appartiene alla console: stessa scala e stessi controlli
    del motore, senza importare il sistema delle pagine autonome. */
 .lettura-materials-editor--console {
@@ -406,6 +496,11 @@ html.manifesto #mn-bento #lettura-crea-host .lettura-planner [hidden] { display:
 }
 .lettura-materials-heading::-webkit-details-marker { display: none; }
 .lettura-materials-heading > :is(i,svg), .lettura-materials-move :is(i,svg) { width: var(--mm-icona); height: var(--mm-icona); flex: none; }
+/* Il chevron segue la prima riga del titolo anche quando sotto ci sono metadati e domanda. */
+.lettura-materials-heading > :is(i,svg) {
+  font-size: var(--ui-fs-sotto);
+  margin-block-start: calc((1lh - var(--mm-icona)) / 2);
+}
 .lettura-materials-block[open] > .lettura-materials-heading > :is(i,svg) { transform: rotate(90deg); }
 .lettura-materials-summary-copy { display: grid; gap: calc(var(--ui-gap) / 2); min-width: 0; font-weight: normal; }
 .lettura-materials-summary-copy > strong { font-size: var(--ui-fs-sotto); }
@@ -419,3 +514,145 @@ html.manifesto #mn-bento #lettura-crea-host .lettura-planner [hidden] { display:
 }
 .lettura-materials-console .mm-console__area > .mm-foot { flex: none; flex-wrap: wrap; gap: var(--mm-gap); margin: 0; padding: var(--mm-gap) var(--mm-pad); border-top: 1px solid var(--mm-bordo); }
 .lettura-materials-status:empty { display: none; }
+
+/* 0137 (A2, decisione 7): il pannello «Crea e apri PDF» veste come gli editor di DIFFERENZIAZIONE, con le classi .de-* del
+   doc-editor. Qui solo ciò che quelle classi non hanno: la console senza colonna e senza piede, il motivo nella barra, le spunte
+   e le etichette in testa alla domanda, le righe per rispondere, la domanda fuori dalla verifica. Dentro il foglio i comandi
+   restano fermi a ogni ingrandimento: si dividono per --de-k come quelli del doc-editor. */
+.lettura-pdf-console .mm-console__side, .lettura-pdf-console .mm-console__man { display: none; }
+.lettura-pdf-console .mm-tela[data-tela="lettura-pdf"] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+/* Come l'editor di ELABORA (mappai-console-manifesto.css, «L'AREA DI EDITING arriva al bordo della console», 0087 lotto 7):
+   fuori dal tetto di 1240 delle altre righe dell'area, senza il filetto in testa e su fondo bianco, non il grigio della tela.
+   Così la linea della barra va da un bordo all'altro della finestra (Giacomo, gate di A2). */
+html.manifesto .lettura-pdf-console .mm-console__area > .mm-tela[data-tela="lettura-pdf"] { max-width: none; border-top-width: 0; }
+.lettura-pdf { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; align-self: stretch; background: var(--mm-fondo); }
+.lettura-pdf .de-btn:disabled { opacity: .5; cursor: not-allowed; }
+.lettura-pdf .de-btn[hidden] { display: none; }
+.lettura-pdf-set .de-ns-sel { height: calc(var(--mm-ctl-h) / var(--de-k)); font-size: var(--de-fs-ctl); border-radius: calc(var(--mm-r-campo) / var(--de-k));
+  padding: 0 calc(2.25rem / var(--de-k)) 0 calc(12px / var(--de-k)); }
+.lettura-pdf-set .de-ns-fmt:disabled, .lettura-pdf-set .de-ns-sel:disabled { opacity: .5; cursor: not-allowed; }
+.lettura-pdf-sp { display: inline-flex; align-items: center; gap: calc(6px / var(--de-k)); font-size: var(--de-fs-label); font-weight: 700;
+  color: var(--mm-testo); white-space: nowrap; cursor: pointer; }
+.lettura-pdf-sp input { width: calc(18px / var(--de-k)); height: calc(18px / var(--de-k)); margin: 0; accent-color: var(--mm-accent); }
+.lettura-pdf-set .lettura-pdf-sp { padding:calc(6px / var(--de-k)); border:0; border-radius:calc(var(--mm-r-btn, 10px) / var(--de-k));
+  background:var(--mm-toolbar-fondo, #f1f4f8); color:var(--mm-testo-2, #475569); }
+.lettura-pdf-set .lettura-pdf-sp:is(:hover,:has(:checked)) { color:var(--mm-accent, #4f46e5); }
+.lettura-pdf-set .lettura-pdf-sp:has(:focus-visible) { outline:2px solid var(--mm-focus, #ea580c); outline-offset:2px; }
+html[data-app="docente"] .mm-box:has([data-sez="print-preset"]) :is(.mm-btn:not(.mm-btn--primario),button[data-piega],select) {
+  border:0; background-color:var(--mm-toolbar-fondo, #f1f4f8); border-radius:var(--mm-r-btn, 10px);
+}
+html[data-app="docente"] .mm-box:has([data-sez="print-preset"]) :is(.mm-btn:not(.mm-btn--primario),button[data-piega],select):hover:enabled {
+  background-color:var(--mm-accent-soft, #eef2ff);
+}
+html[data-app="docente"] .mm-box:has([data-sez="print-preset"]) :is(.mm-btn,button[data-piega],select):focus-visible {
+  outline:2px solid var(--mm-focus, #ea580c); outline-offset:2px;
+}
+/* «Riletta» confermata: spunta verde piena, non il grigio del campo spento (la conferma non si toglie dal pannello) */
+.lettura-pdf-sp.is-ok { color: var(--mm-ok); cursor: default; }
+.lettura-pdf-sp.is-ok input { appearance: none; border-radius: calc(4px / var(--de-k)); background: var(--mm-ok)
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 80% no-repeat; }
+.lettura-pdf-att .de-item-h { flex-wrap: wrap; }
+.lettura-pdf-att[hidden] { display: none; }
+.lettura-pdf-tag { font-size: var(--de-fs-sez); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap;
+  padding: calc(2px / var(--de-k)) calc(9px / var(--de-k)); border-radius: 999px; border: 1px solid var(--mm-bordo); color: var(--mm-testo-2); background: var(--mm-fondo); }
+.lettura-pdf-spunte { margin-left: auto; display: inline-flex; align-items: center; gap: calc(14px / var(--de-k)); }
+.lettura-pdf-att.is-fuori { border-left-color: var(--mm-bordo); background: var(--mm-fondo-sez); }
+.lettura-pdf-att.is-fuori :is(.de-q, .lettura-pdf-righe-box, .de-opts, .lettura-pdf-aiuto, .lettura-pdf-meta, .de-expl-row) { opacity: .55; }
+.lettura-pdf-consegna { display: block; margin-top: 4px; font-weight: 400; white-space: pre-wrap; }
+.lettura-pdf-righe-box { margin: 2px 0 4px; }
+.lettura-pdf-righe-box > summary { display: flex; align-items: center; gap: calc(6px / var(--de-k)); width: max-content; margin: 0; cursor: pointer; list-style: none; }
+.lettura-pdf-righe-box > summary::-webkit-details-marker { display: none; }
+.lettura-pdf-righe-box > summary > svg { width: calc(16px / var(--de-k)); height: calc(16px / var(--de-k)); transition: transform .12s; }
+.lettura-pdf-righe-box[open] > summary > svg { transform: rotate(90deg); }
+.lettura-pdf-righe { margin: 4px 0 12px; }
+.lettura-pdf-riga { height: calc(1.6em * var(--de-tlk, 1)); border-bottom: 1px solid var(--mm-testo-3); }
+.lettura-pdf-aiuto { margin-top: 10px; color: var(--mm-testo-2); }
+.lettura-pdf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 12px 0 10px; }
+.lettura-pdf-meta .de-lbl { display: inline; margin: 0; }
+.lettura-pdf-meta b { font-size: var(--de-fs-label); color: var(--mm-testo-2); }
+.lettura-pdf-crit ul { margin: 0; padding-left: 1.1em; }
+.lettura-pdf-crit li + li { margin-top: 3px; }
+.lettura-pdf-crit p { margin: 0; }
+.lettura-pdf-crit .lettura-pdf-crit-t { margin: 8px 0 2px; font-weight: 700; font-style: normal; }
+.lettura-pdf-vuoto { text-align: center; color: var(--mm-testo-2); }
+.lettura-pdf-vuoto[hidden] { display: none; }
+
+/* 0137 (A3, decisione 8): l'editor unico. La barra resta su una riga, solo bottoni; la cornice in modifica
+   ospita i campi dell'editor in linea di sempre, vestiti come il pannello: etichette come .de-lbl, campi tratteggiati, comandi fermi
+   a ogni ingrandimento (÷ --de-k). */
+.lettura-pdf .de-bar > :is(.de-btn, .de-zoom, select) { flex: none; white-space: nowrap; }
+.lettura-pdf-sposta { display: inline-flex; gap: 2px; }
+.lettura-pdf-modifica { box-shadow: 0 0 0 2px var(--mm-accent-soft); }
+.lettura-pdf-stile { margin-left: auto; display: inline-flex; gap: 2px; }
+.lettura-pdf-stile .de-sbtn { width: calc(32px / var(--de-k)); height: calc(32px / var(--de-k)); font-size: var(--de-fs-ctl); }
+.lettura-pdf-piede { display: flex; align-items: center; gap: calc(10px / var(--de-k)); margin-top: calc(12px / var(--de-k)); }
+.lettura-pdf-nota { flex: 1 1 auto; margin: 0; font-size: var(--de-fs-label); color: var(--mm-testo-2); }
+.lettura-pdf-piede .de-btn { flex: none; min-height: calc(var(--mm-ctl-h) / var(--de-k)); padding: 0 calc(12px / var(--de-k)); font-size: var(--de-fs-ctl);
+  border-radius: calc(var(--mm-r-btn) / var(--de-k)); }
+.lettura-pdf-piede .de-btn svg { width: calc(var(--mm-icona) / var(--de-k)); height: calc(var(--mm-icona) / var(--de-k)); }
+.lettura-pdf-campi .lettura-inline-fields { gap: calc(10px / var(--de-k)); }
+.lettura-pdf-campi :is(.lettura-inline-field > span, .lettura-inline-section > h4, details > summary, .de-lbl) {
+  font-size: var(--de-fs-sez); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--mm-testo-3); }
+.lettura-pdf-campi details > summary { cursor: pointer; margin: calc(6px / var(--de-k)) 0; }
+.lettura-pdf-campi .mm-campo { border: 1px dashed var(--mm-bordo); background: var(--mm-fondo); border-radius: calc(8px / var(--de-k)); box-shadow: none; }
+.lettura-pdf-campi .mm-campo:focus { border-style: solid; border-color: var(--mm-accent); outline: none; }
+.lettura-pdf-campi [data-campo="question"] { font-weight: 700; }
+.lettura-pdf-campi :is(select, input).mm-campo { height: calc(var(--mm-ctl-h) / var(--de-k)); font-size: var(--de-fs-ctl); border-style: solid; }
+.lettura-pdf-campi .lettura-inline-fields small { font-size: var(--de-fs-label); }
+.lettura-pdf-campi .lettura-inline-help .lettura-inline-field:has([data-campo="help"]) > span { display: none; }   /* la tendina dice già «Aiuto all'allievo» */
+.lettura-pdf-campi .lettura-inline-check > span { text-transform: none; letter-spacing: 0; font-size: var(--de-fs-label); color: var(--mm-testo-2); }
+.lettura-pdf-campi input[type="number"].mm-campo { width: 10ch; }
+
+/* Le azioni di una verifica consegnata conservano la stessa veste in tutti gli stati. */
+[data-sez="g:lettura-consegnate"] .mm-cella-az .mm-btn {
+  min-height:var(--mm-ctl-h); border:0; background:var(--mm-toolbar-fondo); color:var(--mm-testo);
+}
+[data-sez="g:lettura-consegnate"] .mm-cella-az .mm-btn--secondario { background:var(--mm-accent-soft); color:var(--mm-accent); }
+[data-sez="g:lettura-consegnate"] .mm-cella-az .mm-btn:hover:enabled { background:var(--mm-toolbar-hover-fondo); color:var(--mm-toolbar-hover-testo); }
+[data-sez="g:lettura-consegnate"] .mm-cella-az .mm-btn:focus-visible { outline:2px solid var(--mm-focus); outline-offset:2px; }
+html.manifesto .mm-box--console [data-sez="g:lettura-consegnate"] {
+  container:lettura-consegnate / inline-size;
+  & .mm-tab-wrap { border:0; border-radius:0; }
+  /* Le colonne continuano a guidare il ridimensionamento. Le azioni
+     occupano una seconda riga per lasciare leggibili i nomi dei file. */
+  & .mm-tab { display:grid; width:100%; min-width:0; grid-template-columns:1fr auto auto auto; }
+  & .mm-tab colgroup { display:contents; }
+  & .mm-tab col { display:block; height:0; }
+  & .mm-tab :is(thead,tbody,tr) { display:grid; grid-column:1/-1; grid-template-columns:subgrid; }
+  & .mm-tab tbody { row-gap:14px; }
+  & .mm-tab tbody tr {
+    align-items:center;
+    padding:14px; row-gap:var(--mm-toolbar-gap-gruppi); border-radius:var(--mm-r-box);
+    background:var(--mm-fondo);
+  }
+  & .mm-tab tbody td {
+    border:0; background:transparent; padding:0; overflow:visible;
+    white-space:normal; overflow-wrap:anywhere; color:var(--mm-testo); font-size:var(--mm-fs-testo);
+  }
+  & .mm-tab tbody td:first-child { font-size:var(--mm-fs-titolo); font-weight:700; }
+  & .mm-tab tbody td:last-child { grid-column:1/-1; }
+  & .mm-tab tbody td:nth-child(3) { grid-column:3/-1; }
+  & .mm-cella-az {
+    display:flex; gap:var(--mm-toolbar-gap-gruppi); flex-wrap:wrap; justify-content:flex-start;
+    opacity:1; visibility:visible;
+  }
+  & .mm-cella-az .mm-btn {
+    width:auto; height:auto; max-width:100%; padding:6px 12px; white-space:normal;
+    font-size:var(--mm-fs-testo); font-weight:400; color:var(--mm-testo); background:var(--mm-neutro);
+  }
+  & .mm-cella-az .mm-btn--icona::after { content:attr(aria-label); }
+  & .mm-cella-az .mm-btn:enabled:hover {
+    background:var(--mm-toolbar-hover-fondo); color:var(--mm-toolbar-hover-testo);
+  }
+}
+@container lettura-consegnate (max-width:32rem) {
+  html.manifesto .mm-box--console [data-sez="g:lettura-consegnate"] {
+    & .mm-tab { display:block; }
+    & .mm-tab colgroup { display:none; }
+    & .mm-tab thead tr { display:flex; flex-wrap:wrap; }
+    & .mm-tab th { padding-inline:4px; }
+    & .mm-tab tbody { grid-template-columns:1fr 1fr; }
+    & .mm-tab tbody td:first-child { grid-column:1/-1; }
+    & .mm-tab tbody td:nth-child(3) { grid-column:auto; }
+  }
+}
