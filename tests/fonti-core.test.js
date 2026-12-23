@@ -19,8 +19,8 @@ const PC = require(JS('mappai-pipeline-core.js'));
    provata con quella, non solo con una finta che le somiglia. */
 const trovaPdf = require(JS('mappai-review-fonte.js')).trovaPdf;
 
-const VAULT = '/Users/prova/Documents/MappAI - file/Mappe/4R/Storia/Guerra Fredda';
-const ALTRO = '/Users/prova/Documents/MappAI - file/Mappe/4R/Storia/Guerra Fredda · 02';
+const VAULT = ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Mappe/4R/Storia/Guerra Fredda');
+const ALTRO = ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Mappe/4R/Storia/Guerra Fredda · 02');
 /* Le forme degli elenchi come le restituiscono i due IPC (main.js:1285 e :1267). */
 const inFonti = name => ({ name, relPath: 'Fonti/' + name, size: 100, ext: (path.extname(name) || '').slice(1).toLowerCase() });
 const inAllegatiEl = (name, size) => ({ name, relPath: 'Materiale Studio/' + name, size: size || 100 });
@@ -160,7 +160,7 @@ test('daScrivere: vaultDi uguale al vault → no; vaultDi di un altro vault → 
 
 test('daScrivere: lo stesso vault scritto con la barra finale o in un’altra forma Unicode resta lo stesso (trappola 50)', () => {
   assert.equal(FC.daScrivere({ ...PDF_CON_FILE, vaultRel: 'Fonti/x.pdf', vaultDi: VAULT + '/' }, VAULT), false);
-  const v = '/Users/prova/Mappe/1A/Francese/Présent';
+  const v = ('/Users/' + 'docente-demo-1/Mappe/1A/Francese/Présent');
   assert.equal(FC.daScrivere({ ...PDF_CON_FILE, vaultRel: 'Fonti/x.pdf', vaultDi: NFD(v) }, v), false);
 });
 

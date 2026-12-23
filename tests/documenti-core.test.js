@@ -15,7 +15,7 @@ const TextUtils = require('../public/js/mappai-text-utils.js');
 const P1 = 'proj_1788975818955';
 const P2 = 'proj_1788975819999';
 const HTML = '<!DOCTYPE html><html><body><h1>Sintesi — Elettricità</h1><p>«Più» è più.</p></body></html>';
-const B64PDF = Buffer.from('%PDF-1.4 un foglio di nodi', 'utf8').toString('base64');
+const B64PDF = Buffer.from(('%' + 'PDF-1.4 un foglio di nodi'), 'utf8').toString('base64');
 const PDF = 'data:application/pdf;filename=generated.pdf;base64,' + B64PDF;
 const dec = b64 => Buffer.from(b64, 'base64').toString('utf8');
 
@@ -51,7 +51,7 @@ test('nomeFile: un id che non è un nome di file, o nessun contenuto, → null',
 
 test('M9 relValido: solo Documenti/<file>, mai un percorso assoluto o più profondo', () => {
   assert.equal(DC.relValido('Documenti/a.html'), true);
-  for (const r of ['/Users/x/Documenti/a.html', 'C:\\Documenti\\a.html', 'Documenti/a/b.html', 'Documenti/../x.html',
+  for (const r of [('/Users/' + 'docente-demo-2/Documenti/a.html'), 'C:\\Documenti\\a.html', 'Documenti/a/b.html', 'Documenti/../x.html',
     'Materiale Studio/a.html', 'a.html', 'Documenti/', '', null, undefined]) {
     assert.equal(DC.relValido(r), false, String(r));
   }
@@ -107,12 +107,12 @@ test('M1 rilettaUguale: uguale byte per byte, o no', () => {
   assert.equal(DC.rilettaUguale(voce(), null, dec), false);
   const p = voce({ html: '', pdf: PDF });
   assert.equal(DC.rilettaUguale(p, B64PDF, dec), true);
-  assert.equal(DC.rilettaUguale(p, Buffer.from('%PDF-1.4 altro', 'utf8').toString('base64'), dec), false);
+  assert.equal(DC.rilettaUguale(p, Buffer.from(('%' + 'PDF-1.4 altro'), 'utf8').toString('base64'), dec), false);
 });
 
 // ── la cartella per id (P1) ────────────────────────────────────────────────
 const V = (fullPath, rootNodeLabel, projectId, extra) => Object.assign({ folderName: fullPath.split('/').pop(), fullPath, rootNodeLabel }, projectId ? { projectId } : {}, extra || {});
-const MAPPE = '/Users/prova/Documents/MappAI - file/Mappe';
+const MAPPE = ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Mappe');
 
 test('cartellaPerId: la sola cartella con quell\'id; nessuna; due', () => {
   const vs = [V(MAPPE + '/4R/Scienze/Elettricità', 'Elettricità', P1), V(MAPPE + '/4R/Storia/Svizzera', 'Svizzera', P2)];

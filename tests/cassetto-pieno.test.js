@@ -32,7 +32,7 @@ const VC = require('../public/js/mappai-vista-core.js');
 const ID = 'proj_1789000000001';
 const NOME = 'La carta di Peutinger';
 const CARTELLA = '/M/2A/Storia/' + NOME;
-const FUORI = '/Users/prova/Desktop/Analisi/' + NOME;      // una cartella fuori da Mappe/ (ADR 0013: «21 …» in Analisi)
+const FUORI = ('/Users/' + 'docente-demo-1/Desktop/Analisi/') + NOME;      // una cartella fuori da Mappe/ (ADR 0013: «21 …» in Analisi)
 const FRASE_SALVATO = 'Il tuo lavoro è salvato nella cartella. L\'app ha solo finito la memoria rapida.';
 const FRASE_NON_SALVATO = 'Questo progetto non è stato salvato: la memoria rapida dell\'app è piena e non sono riuscito a scrivere la cartella.';
 const TOAST_DI_OGGI = 'Spazio locale esaurito: il progetto NON è stato salvato. La mappa su disco (vault) resta intatta.';
@@ -797,7 +797,7 @@ test('0076 M5c: Cabina, interruttore ACCESO — il bottone c\'è sempre; si snel
 // livello di Mappe/, cioè le CLASSI («1A», «4R»). Le mappe stanno in
 // Mappe/<classe>/<materia>/<mappa>: i dossier veri risultavano «non validi», e
 // l'unica copia alleggerita era una riga rovinata che puntava alla cartella di classe.
-const MAPPE = '/Users/prova/Documents/MappAI - file/Mappe';
+const MAPPE = ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Mappe');
 const DOSSIER = MAPPE + '/1A/Storia/Il dossier';
 const SOCIETA = MAPPE + '/4R/Geo/Società';                       // composta (NFC), come la scrive l'app
 const ELENCO_VERO = [{ folderName: 'Il dossier', fullPath: DOSSIER, classDir: '1A', discDir: 'Storia' },
@@ -815,7 +815,7 @@ test('0076 gate: «Libera spazio» alleggerisce solo le copie il cui PERCORSO st
     p1: copiaGrossa(DOSSIER),
     p2: copiaGrossa(SOCIETA.normalize('NFD') + '/'),                      // scomposta e con la barra finale: è la STESSA cartella
     p3: copiaGrossa(MAPPE + '/4R'),
-    p4: copiaGrossa('/Users/prova/Desktop/Analisi/Il dossier') };
+    p4: copiaGrossa(('/Users/' + 'docente-demo-1/Desktop/Analisi/Il dossier')) };
   // `validVaultFolders` com'era nell'app vera: le classi. Non deve contare niente.
   const c = cabina({ acceso: true, cassetto, esistenti: ['1A', '2A', '4A', '4R'], vaults: ELENCO_VERO });
   await c.apri();

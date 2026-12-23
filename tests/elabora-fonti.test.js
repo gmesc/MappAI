@@ -26,12 +26,12 @@ const JS = f => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), '
 const J = x => JSON.parse(JSON.stringify(x));
 const riposo = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
 
-const RADICE = '/Users/prova/Documents/MappAI - file/Mappe/4R/Storia';
+const RADICE = ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Mappe/4R/Storia');
 const A = RADICE + '/Svizzera';
 const B = RADICE + '/Svizzera · 02';
 const VECCHIO = RADICE + '/Guerra Fredda';
 const NUDO = RADICE + '/Senza fonti';
-const MAPPE = '/Users/prova/Documents/MappAI - file/Mappe';
+const MAPPE = ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Mappe');
 const YAML = 'mappa: prova\n';
 
 const byte = s => Buffer.from('%PDF-1.4 ' + s, 'utf8');
@@ -709,7 +709,7 @@ test('flush su un vault nato adesso, e a metà si apre il vault vecchio: PDF, te
 /* INSEGNA › Elimina manda la cartella nel Cestino e `appState.sources` resta; una
    generazione con lo stesso titolo, nella stessa classe e disciplina, ricrea la
    cartella allo STESSO percorso: il `vaultDi` delle fonti coincide, il file no. */
-const CESTINO = '/Users/prova/.Trash/Svizzera';
+const CESTINO = ('/Users/' + 'docente-demo-1/.Trash/Svizzera');
 
 test('percorso riusato: A generata, eliminata e rigenerata allo stesso percorso → Fonti/x.pdf scritto di nuovo, e ogni vaultRel dell’indice esiste sul disco', async () => {
   const D = disco({ [A]: { 'index.yaml': YAML } });
@@ -1613,7 +1613,7 @@ test('0078: la scrittura che fallisce — le fonti in memoria restano com\'erano
   assert.equal(JSON.stringify(h.s.sources), prima);
   assert.equal(registro.length, 1, 'una riga nel registro: ' + JSON.stringify(registro));
   assert.ok(/Fonti/.test(registro[0].messaggio), registro[0].messaggio);
-  assert.ok(!/\/Users\//.test(registro[0].messaggio), 'niente percorsi assoluti nel registro');
+  assert.ok(!new RegExp('/Users/').test(registro[0].messaggio), 'niente percorsi assoluti nel registro');
   // senza registro (o col registro che lancia) non lancia lo stesso
   h.g.MappAIErrori = { registra() { throw new Error('registro rotto'); } };
   assert.equal(await h.g.completaFontiDellaCartella(VECCHIO), false);

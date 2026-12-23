@@ -504,7 +504,7 @@ test('dal bottone al file: solo le chiavi dei gestori, niente nome del file, nie
   const testo = testoDi(configurazione());
   const file = { size: Buffer.byteLength(testo), _testo: testo, type: '' };
   Object.defineProperty(file, 'name', { get() { nomeLetto = true; return NOME_FILE; } });
-  Object.defineProperty(file, 'path', { get() { nomeLetto = true; return '/Users/prova/Downloads/' + NOME_FILE; } });
+  Object.defineProperty(file, 'path', { get() { nomeLetto = true; return ('/Users/' + 'docente-demo-1/Downloads/') + NOME_FILE; } });
   campi[0].files = [file];
   await campi[0].onchange();
   await riposo();

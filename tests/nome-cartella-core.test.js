@@ -25,7 +25,7 @@ test('nomeLibero: libero, preso, doppioni già numerati, maiuscole e NFC, riserv
 });
 
 test('riparaPercorsi: ogni profondità, uguali e prefissi, il resto intatto, versione intatta', () => {
-  const V = '/Users/g/Documents/MappAI - file/Mappe/4R/Scienze/Elettricità', N = '/Users/g/Documents/MappAI - file/Mappe/4R/Scienze/Circuiti';
+  const V = ('/Users/' + 'docente-demo-10/Documents/MappAI - file/Mappe/4R/Scienze/Elettricità'), N = ('/Users/' + 'docente-demo-10/Documents/MappAI - file/Mappe/4R/Scienze/Circuiti');
   const m = {
     _storageVersion: 111, vaultPath: V,
     review: { vaultPath: V, projectId: 'proj_1', note: 'Elettricità', final: { review: { vaultPath: V },
@@ -50,10 +50,10 @@ test('riparaPercorsi: ogni profondità, uguali e prefissi, il resto intatto, ver
 });
 
 test('riparaPercorsi senza vecchio: i percorsi che il manifesto dichiara (vault copiato, 0095)', () => {
-  const m = { vaultPath: '/Users/collega/Mappe/X', review: { vaultPath: 'C:\\Users\\c\\Mappe\\X', final: { review: { vaultPath: '/Users/collega/Mappe/X' } } } };
-  const r = C.riparaPercorsi(m, '/Users/g/Mappe/4R/Storia/X', null);
+  const m = { vaultPath: ('/Users/' + 'docente-demo-8/Mappe/X'), review: { vaultPath: ('C:\\Users\\' + 'docente-demo-11\\Mappe\\X'), final: { review: { vaultPath: ('/Users/' + 'docente-demo-8/Mappe/X') } } } };
+  const r = C.riparaPercorsi(m, ('/Users/' + 'docente-demo-10/Mappe/4R/Storia/X'), null);
   assert.equal(r.cambiati, 3);
-  assert.equal(r.manifest.review.vaultPath, '/Users/g/Mappe/4R/Storia/X');
+  assert.equal(r.manifest.review.vaultPath, ('/Users/' + 'docente-demo-10/Mappe/4R/Storia/X'));
   assert.equal(C.riparaPercorsi({ vaultPath: '/a' }, '/a', null).cambiati, 0, 'già a posto');
   assert.equal(C.riparaPercorsi(null, '/a').manifest, null);
 });

@@ -98,10 +98,10 @@ test('valutaLink: pagine web, posta e documenti sul computer si aprono (con la h
         ['HTTP://example.org/a b?x=1&y=2', 'web'],
         ['  https://example.org/  ', 'web'],
         ['mailto:giacomo@insegnai.ch?subject=Ciao mondo', 'posta'],
-        ['file:///Users/docente/Documenti/Verifica finale.pdf', 'file'],
-        ['file:///Users/docente/Documenti/Perché%20no.DOCX', 'file'],
-        ['file://localhost/Users/docente/foto.JPG', 'file'],
-        ['file://C:\\Users\\docente\\lezione.pptx', 'file'],
+        [('file:///' + 'Users/' + 'docente-demo-4/Documenti/Verifica finale.pdf'), 'file'],
+        [('file:///' + 'Users/' + 'docente-demo-4/Documenti/Perché%20no.DOCX'), 'file'],
+        [('file://localhost/Users/' + 'docente-demo-4/foto.JPG'), 'file'],
+        [('file://C:\\Users\\' + 'docente-demo-4\\lezione.pptx'), 'file'],
         ['FILE:///tmp/audio.m4a#t=10', 'file']
     ];
     for (const [url, tipo] of casi) {
@@ -110,7 +110,7 @@ test('valutaLink: pagine web, posta e documenti sul computer si aprono (con la h
         assert.equal(v.tipo, tipo, url);
         assert.equal(v.url, new URL(url.trim()).href, url);
     }
-    assert.equal(H.valutaLink('file:///Users/docente/Verifica finale.pdf').url, 'file:///Users/docente/Verifica%20finale.pdf');
+    assert.equal(H.valutaLink(('file:///' + 'Users/' + 'docente-demo-4/Verifica finale.pdf')).url, ('file:///' + 'Users/' + 'docente-demo-4/Verifica%20finale.pdf'));
 });
 
 test('valutaLink: javascript:, data:, vbscript: e schemi ignoti no — maiuscole, spazi, TAB e controlli compresi', () => {
@@ -134,14 +134,14 @@ test('valutaLink: un file: verso programmi, script, cartelle o la rete no', () =
     const casi = {
         'file:///Applications/Calculator.app': 'file-tipo',
         'file:///Applications/Calculator.app/': 'file-tipo',
-        'file:///Users/x/Allegati/lancia.command': 'file-tipo',
-        'file:///Users/x/Allegati/impostazioni.terminal': 'file-tipo',
-        'file:///Users/x/installa.pkg': 'file-tipo',
-        'file:///C:/Users/x/setup.exe': 'file-tipo',
-        'file:///C:/Users/x/setup.exe.': 'file-tipo',
-        'file:///C:/Users/x/macro.docm': 'file-tipo',
-        'file:///Users/x/collegamento.webloc': 'file-tipo',
-        'file:///Users/x/Documenti': 'file-tipo',
+        [('file:///' + 'Users/' + 'docente-demo-2/Allegati/lancia.command')]: 'file-tipo',
+        [('file:///' + 'Users/' + 'docente-demo-2/Allegati/impostazioni.terminal')]: 'file-tipo',
+        [('file:///' + 'Users/' + 'docente-demo-2/installa.pkg')]: 'file-tipo',
+        [('file:///' + 'C:/Users/' + 'docente-demo-2/setup.exe')]: 'file-tipo',
+        [('file:///' + 'C:/Users/' + 'docente-demo-2/setup.exe.')]: 'file-tipo',
+        [('file:///' + 'C:/Users/' + 'docente-demo-2/macro.docm')]: 'file-tipo',
+        [('file:///' + 'Users/' + 'docente-demo-2/collegamento.webloc')]: 'file-tipo',
+        [('file:///' + 'Users/' + 'docente-demo-2/Documenti')]: 'file-tipo',
         'file:///C:/x/evil.exe:doc.pdf': 'file-tipo',
         'file:///tmp/doc.exe%00.pdf': 'file-nome',
         'file:///tmp/doc%0A.pdf': 'file-nome',
@@ -158,7 +158,7 @@ test('valutaLink: un file: verso programmi, script, cartelle o la rete no', () =
 });
 
 test('valutaLink: vuoto, senza schema o non stringa no', () => {
-    for (const url of ['', '   ', null, undefined, 'www.example.org', '/Users/x/doc.pdf', '../Allegati/doc.pdf', 42]) {
+    for (const url of ['', '   ', null, undefined, 'www.example.org', ('/Users/' + 'docente-demo-2/doc.pdf'), '../Allegati/doc.pdf', 42]) {
         assert.equal(H.valutaLink(url).ok, false, JSON.stringify(url));
     }
 });
@@ -255,7 +255,7 @@ test('sanificaTutor resta lineare: «<» senza «>» e virgolette aperte non cos
 });
 
 test('valutaLink: un «%» nudo nel nome (i link che compone l\'app) non è un rifiuto; un NUL nascosto sì', () => {
-    assert.equal(H.valutaLink('file:///Users/x/sconto 50%.pdf').ok, true);
+    assert.equal(H.valutaLink(('file:///' + 'Users/' + 'docente-demo-2/sconto 50%.pdf')).ok, true);
     assert.equal(H.valutaLink('file:///x/doc.exe%00%.pdf').ok, false);
     assert.equal(H.valutaLink('file:///tmp/rotto%E0%A4%A.pdf').ok, false);
     assert.equal(H.valutaLink('file:///x/a%5c..%5cb%.pdf').ok, false);

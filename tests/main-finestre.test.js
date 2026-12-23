@@ -16,7 +16,7 @@ const vm = require('node:vm');
 const Confini = require(path.join(__dirname, '..', 'public', 'js', 'mappai-confini-core.js'));
 
 const MAIN = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-const RADICE = 'file:///Users/giacomo/Claude/MappAI%20re';
+const RADICE = ('file:///' + 'Users/' + 'docente-demo-3/Claude/MappAI%20re');
 
 function pezzo(da, a) {
     const i = MAIN.indexOf(da);

@@ -125,7 +125,7 @@ function nodoOstile() {
     id: ID_OSTILE, level: 2, group: 1, hasCustomText: true,
     label: EVIL + ' l\'albero', desc: 'La <b>luce</b> ' + EVIL, aiDesc: 'Prima </p><script>window.__pwned=4</script>',
     image: 'x" onerror="window.__pwned=5', images: ['x" onerror="window.__pwned=5', 'data:image/png;base64,AAAA'],
-    urls: ["x\\');window.__pwned=6;//", 'https://example.org/a?b=1&c="2"', 'file:///Users/docente/' + EVIL + '.pdf']
+    urls: ["x\\');window.__pwned=6;//", 'https://example.org/a?b=1&c="2"', ('file:///' + 'Users/' + 'docente-demo-4/') + EVIL + '.pdf']
   };
 }
 

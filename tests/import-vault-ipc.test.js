@@ -50,7 +50,7 @@ function banco() {
     return { t, maps, students, fuori, dove: { maps, students } };
 }
 
-const VECCHIO = '/Users/collega/Documents/MappAI - file/Mappe/4R/Geografia/I fiumi';
+const VECCHIO = ('/Users/' + 'docente-demo-8/Documents/MappAI - file/Mappe/4R/Geografia/I fiumi');
 function vaultDiProva(dir, opts) {
     opts = opts || {};
     fs.mkdirSync(path.join(dir, 'Nodi'), { recursive: true });

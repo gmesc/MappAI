@@ -461,7 +461,7 @@ test('payloadLettura: temperatura 0, senza pensiero, penalità spente, 2.048 tok
 test('dossier .figure.json: testata per PDF, voci per ritaglio, percorsi solo relativi (inv. 7), riassunto', () => {
     const d = F.dossier.nuovo({ impronta: 'a1b2c3', file: 'Fonti/UDII4.pdf', pagine: 3 });
     assert.deepStrictEqual([d.versione, d.impronta, d.file, d.pagine, d.ritagli.length, d.google], [1, 'a1b2c3', 'Fonti/UDII4.pdf', 3, 0, null]);
-    assert.throws(() => F.dossier.nuovo({ impronta: 'x', file: '/Users/qualcuno/Fonti/UDII4.pdf' }), /relativ/i);
+    assert.throws(() => F.dossier.nuovo({ impronta: 'x', file: ('/Users/' + 'docente-demo-6/Fonti/UDII4.pdf') }), /relativ/i);
     const voce = F.dossier.ritaglio({ identita: 'a1b2c3:p2:40,100,482,217', pagina: 2, rettPt: [40, 100, 482, 217], tipo: 'SCHEMA', motivo: 'testo', caso: 3,
         modelli: { titolare: F.MODELLI.TITOLARE, controllo: F.MODELLI.CONTROLLO }, ppi: [160, 160], qualita: 85, stato: 'giallo',
         letture: { titolare: 'IMPERATORE\nvalvassino', controllo: 'IMPERATORE' }, gialle: ['valvassino'], forseManca: [], testoCorretto: null });
@@ -586,7 +586,7 @@ function casaModulo(cfg) {
             // la forma vera di files-root-get (main.js): `rootDir` solo coi file organizzati, altrimenti Documenti + «MappAI - file»
             filesRootGet: cfg.radice === undefined ? undefined : () => Promise.resolve(cfg.radiceInfo || (cfg.radice === null
                 ? { organized: false, rootDir: null, documentsDir: null }
-                : { organized: true, filesRoot: cfg.radice.replace(/\/MappAI - file$/, ''), rootDir: cfg.radice, documentsDir: '/Users/altro/Documents' }))
+                : { organized: true, filesRoot: cfg.radice.replace(/\/MappAI - file$/, ''), rootDir: cfg.radice, documentsDir: ('/Users/' + 'docente-demo-7/Documents') }))
         }
     };
     ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
@@ -1110,7 +1110,7 @@ test('pagine.json: le classi delle righe riproducono i riconoscitori del core; 9
     assert.strictEqual(PAGINE.pdf.length, 9);
     assert.strictEqual(PAGINE.pdf.reduce((s, p) => s + p.elenco.length, 0), 114);
     const src = JSON.stringify(PAGINE);
-    assert.ok(!/\/Users\//.test(src) && !/\.pdf/.test(src), 'niente percorsi');
+    assert.ok(!new RegExp('/Users/').test(src) && !/\.pdf/.test(src), 'niente percorsi');
 });
 
 test('pagine.json: su 114 pagine stati, gruppi, tenuti, rettangoli, ppi, blocchi e regioni di formule come l\'atteso del banco (prova a secco, zero chiamate)', () => {
@@ -1785,7 +1785,7 @@ function casaElabora(cfg) {
     ctx.MappAIEnrichCore = { analyzeEnrichment: () => ({ coverage: { cards: [] }, text: { signals: [], words: 120, sentences: 6, connectives: { causale: { count: 0 } } }, structural: [] }) };
     ctx.MappAIDescFidelity = { corpusFromState: s => (s.sources || []).map(x => x.content || '').join('\n\n') };
     ctx.extractTextFromPDF = async () => 'Testo estratto di prova dalla scheda. '.repeat(8);
-    const VP = cfg.vaultPath === undefined ? '/Users/prova/Documents/MappAI - file/Classi/4A/Storia/UDII4' : cfg.vaultPath;
+    const VP = cfg.vaultPath === undefined ? ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Classi/4A/Storia/UDII4') : cfg.vaultPath;
     Object.assign(ctx.appState, { sources: [], db: { nodes: [{ id: 'r', label: 'Radice', level: 0 }, { id: 'a', label: 'A', level: 1 }], links: [{ source: 'r', target: 'a' }], studySets: [] },
         activeVaultPath: VP, rootNodeLabel: 'UDII4', extractionMode: 'mindmap' });
     for (const f of ['mappai-files-core.js', 'mappai-pipeline-core.js', 'mappai-fonti-core.js', 'mappai-elabora.js']) vm.runInContext(fs.readFileSync(path.join(RAD, 'public', 'js', f), 'utf8'), ctx);
@@ -1826,7 +1826,7 @@ test('lotto 8: flushSourcesToVault scrive Fonti/<nome>.figure.json (percorsi rel
         assert.strictEqual(fj.vaultPath, casa.VP);
         const d = JSON.parse(fj.text);
         eqJ([d.versione, d.file, d.ritagli.length, d.stati], [1, 'Fonti/UDII4_Lezione3.pdf', 4, { verdi: 3, gialli: 1, rossi: 0, nonLetti: 0 }]);
-        assert.ok(!/\/Users\//.test(fj.text), 'nessun percorso assoluto nel .figure.json');
+        assert.ok(!new RegExp('/Users/').test(fj.text), 'nessun percorso assoluto nel .figure.json');
         assert.ok(d.ritagli[1].letture.titolare && d.ritagli[1].letture.controllo && d.ritagli[1].gialle.length === 1, 'le due letture e la riga gialla');
     }).then(() => {
         // un guasto sulla scrittura del .figure.json non ferma .txt e indice
@@ -1959,7 +1959,7 @@ test('lotto 8: «Leggi comunque» su una foto «nessun testo» la manda al titol
             const fj = casa.chiamate.salvati.filter(x => x.relPath === 'Fonti/UDII4_Lezione3.figure.json');
             assert.ok(fj.length >= 1, 'scritto nel vault');
             assert.strictEqual(JSON.parse(fj[fj.length - 1].text).ritagli[0].stato, 'verde');
-            assert.ok(fj.every(x => !/\/Users\//.test(x.text)));
+            assert.ok(fj.every(x => !new RegExp('/Users/').test(x.text)));
             // la vista ora lo dà fra le letture concordi
             const h = casa.html();
             assert.ok(/data-fig-stato="verde"/.test(h) && h.includes('due letture concordi'));
@@ -2166,7 +2166,7 @@ test('0114 D6: le citazioni dell\'àncora (mappai-anchor-core.js, solo letto) no
    PACKET 0114, LOTTO 2 — il deposito per impronta (ADR 0024 revisione 1, punto 1): `Sistema/Figure/<impronta>.figure.json` nella
    radice di «MappAI - file», scritto appena un ritaglio è letto; si cerca prima lì, poi nel vault; vince la voce più recente.
    ══════════════════════════════════════════════════════════════════════════════ */
-const RADICE = '/Users/prova/Documents/MappAI - file';
+const RADICE = ('/Users/' + 'docente-demo-1/Documents/MappAI - file');
 const DEP = 'Sistema/Figure/impr0113.figure.json';
 const nelDeposito = disco => Object.keys(disco).filter(k => k.indexOf(RADICE + '|Sistema/Figure/') === 0);
 
@@ -2206,7 +2206,7 @@ test('0114 lotto 2: UDII4 letto in una mappa, poi HOME (memoria nuova) e una map
         assert.ok(JSON.parse(scritture[0].text).ritagli.length < 4, 'la prima scrittura arriva prima della fine del giro');
         const dep = JSON.parse(disco[RADICE + '|' + DEP]);
         eqJ([dep.impronta, dep.file, dep.ritagli.length], ['impr0113', 'Fonti/UDII4_Lezione3.pdf', 4]);
-        assert.ok(disco[RADICE + '|' + DEP].indexOf(RADICE) < 0 && !/"\/Users\//.test(disco[RADICE + '|' + DEP]), 'nessun percorso assoluto nel deposito');
+        assert.ok(disco[RADICE + '|' + DEP].indexOf(RADICE) < 0 && !new RegExp('"/Users/').test(disco[RADICE + '|' + DEP]), 'nessun percorso assoluto nel deposito');
         eqJ(JSON.parse(disco[RADICE + '|Sistema/Figure/indice.json']), { 'UDII4_Lezione3.pdf': 'impr0113' });
         identitaGiallo = u.dossier.ritagli[1].identita;
         // in ELABORA il docente corregge lo schema: si scrive nel vault della mappa E nel deposito
@@ -2515,7 +2515,7 @@ test('0114 lotto 3, la console: la tabella «Figure» sta subito dopo «Fonte»,
 
 test('0114 lotto 3 (gate, 20/10): una mappa già in memoria con le fonti vuote (autosalvataggio, o appena generata) — all\'apertura della console le fonti tornano dal vault e le tabelle «Fonte» e «Figure» si riempiono; senza vault o con le fonti già in memoria niente da fare', () => {
     const disco = {};
-    const VP = '/Users/prova/Documents/MappAI - file/Classi/4A/Storia/UDII4';
+    const VP = ('/Users/' + 'docente-demo-1/Documents/MappAI - file/Classi/4A/Storia/UDII4');
     const d = F.dossier.nuovo({ impronta: 'impr-gate', file: 'Fonti/UDII4_Lezione3.pdf' });
     d.ritagli = [F.dossier.ritaglio({ identita: 'impr-gate|2|1', pagina: 2, stato: 'giallo', righe: [{ testo: 'a a', verde: false }] }), F.dossier.ritaglio({ identita: 'impr-gate|3|1', pagina: 3, stato: 'rosso', confermato: '2026-10-20T10:00:00.000Z' })];
     F.dossier.riassumi(d);

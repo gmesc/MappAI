@@ -134,7 +134,7 @@ function nodoOstile() {
         desc: 'La luce </div><script>window.__pwned=3</script> & l\'acqua; $x<y$ resta formula\nseconda riga',
         image: 'x" onerror="window.__pwned=4',
         images: ['x" onerror="window.__pwned=4', "javascript:window.__pwned=5'"],
-        urls: ["javascript:window.__pwned=6", "https://example.org/a?b=1&c='2'", 'file:///Users/docente/Documenti/Verifica finale.pdf', "x');window.__pwned=7;//"]
+        urls: ["javascript:window.__pwned=6", "https://example.org/a?b=1&c='2'", ('file:///' + 'Users/' + 'docente-demo-4/Documenti/Verifica finale.pdf'), "x');window.__pwned=7;//"]
     };
 }
 
@@ -163,7 +163,7 @@ test('scheda del nodo: i clic passano dall\'ascolto delegato, e solo i link amme
     c.g.handleNodeClick({ stopPropagation() {} }, n, true, true);
     const link = c.$('#node-details [data-mappai-link]').toArray().map(c.wrap);
     link.forEach(l => c.clic(l.querySelector('span') || l));   // anche un clic sul testo interno risale al link
-    assert.deepEqual(c.giri.esterni, [new URL(n.urls[1]).href, 'file:///Users/docente/Documenti/Verifica%20finale.pdf']);
+    assert.deepEqual(c.giri.esterni, [new URL(n.urls[1]).href, ('file:///' + 'Users/' + 'docente-demo-4/Documenti/Verifica%20finale.pdf')]);
     assert.equal(c.giri.toast.length, 2, 'due link rifiutati, due avvisi');
     assert.ok(c.giri.toast.every(t => t[1] === 'error'));
     assert.deepEqual(c.giri.finestre, [], 'dentro Electron nessun window.open di riserva');

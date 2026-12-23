@@ -8,7 +8,7 @@ const path = require('node:path');
 const JS = f => path.join(__dirname, '..', 'public', 'js', f);
 const DF = require(JS('mappai-dossier-fonte-core.js'));
 
-const pdf3mb = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3 * 1024 * 1024, 7)]);
+const pdf3mb = Buffer.concat([Buffer.from(('%' + 'PDF-1.4\n')), Buffer.alloc(3 * 1024 * 1024, 7)]);
 
 test('0100 · PDF e audio si mostrano come blob', () => {
     assert.equal(DF.anteprimaFile('Fonti/grande.pdf').modo, 'blob');

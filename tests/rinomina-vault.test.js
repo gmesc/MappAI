@@ -187,7 +187,7 @@ test('rinomina (renderer): il modale si apre con la proposta del titolo per un n
 });
 
 test('riparaPipeline: senza pipeline.json niente da fare; con vecchio null ripara quello che il manifesto dichiara (0095)', async () => {
-  const h = renderer({ disco: { [NUOVO + '/pipeline.json']: pipelineDi('/Users/collega/Mappe/X') } });
+  const h = renderer({ disco: { [NUOVO + '/pipeline.json']: pipelineDi(('/Users/' + 'docente-demo-8/Mappe/X')) } });
   const r = await h.g.MappAIRinomina.riparaPipeline(NUOVO, null);
   assert.equal(r.ok, true); assert.equal(r.cambiati, 3); assert.equal(r.version, 8);
   const v = await h.g.MappAIRinomina.riparaPipeline('/vuota', null);

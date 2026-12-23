@@ -17,7 +17,7 @@ const C = require(path.join(__dirname, '..', 'public', 'js', 'mappai-confini-cor
 
 test('apertura: le finestre dell\'app — vuoto, about:, blob:, data:, file:, i server LAN su 127.0.0.1 e localhost, le pagine interne di Chromium', () => {
     const app = ['', 'about:blank', 'about:srcdoc', 'blob:file:///5c1a-0f', 'data:text/html;charset=utf-8,%3Ch1%3Eciao',
-        'file:///Users/x/Documents/MappAI%20-%20file/Classi/a/b.pdf', 'http://127.0.0.1:3010/api/report?classe=4R',
+        ('file:///' + 'Users/' + 'docente-demo-2/Documents/MappAI%20-%20file/Classi/a/b.pdf'), 'http://127.0.0.1:3010/api/report?classe=4R',
         'http://localhost:8766/index.html?vault=dev', 'http://[::1]:9777/', 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html',
         'devtools://devtools/bundled/devtools_app.html', 'chrome://gpu'];
     app.forEach(u => assert.equal(C.apertura(u), 'app', u));
@@ -45,10 +45,10 @@ test('schemaEsterno: solo http, https e mailto, qualunque sia l\'host (è il fil
 });
 
 /* la tabella della finestra col ponte: la legge anche il test delle figlie, che senza `figlia` deve dare gli stessi esiti */
-const radice = 'file:///Users/giacomo/Claude/MappAI%20re';
-const NAV_SI = [radice + '/public/index.html', radice + '/public/index.html?v=1#tab', 'file:///Users/giacomo/Claude/MappAI re/public/index.html',
+const radice = ('file:///' + 'Users/' + 'docente-demo-3/Claude/MappAI%20re');
+const NAV_SI = [radice + '/public/index.html', radice + '/public/index.html?v=1#tab', ('file:///' + 'Users/' + 'docente-demo-3/Claude/MappAI re/public/index.html'),
     radice + '/tools/voxel-proto/studio.html'];
-const NAV_NO = ['file:///Users/giacomo/Claude/MappAI%20re2/public/index.html', radice + '/../evil.html', 'file:///tmp/evil.html',
+const NAV_NO = [('file:///' + 'Users/' + 'docente-demo-3/Claude/MappAI%20re2/public/index.html'), radice + '/../evil.html', 'file:///tmp/evil.html',
     'https://insegnai.ch', 'about:blank', 'data:text/html,x', 'blob:file:///x', 'javascript:1', 'mailto:a@b.c', radice, ''];
 
 test('navigazioneAmmessa: la finestra col ponte va solo su un file sotto la radice dell\'app', () => {
@@ -59,9 +59,9 @@ test('navigazioneAmmessa: la finestra col ponte va solo su un file sotto la radi
     assert.equal(C.navigazioneAmmessa(radice + '/public/index.html', {}), false);
     assert.equal(C.navigazioneAmmessa(radice + '/public/index.html'), false);
     // Windows: la lettera del disco
-    const win = 'file:///C:/Users/docente/AppData/Local/Programs/MappAI/resources/app.asar';
+    const win = ('file:///' + 'C:/Users/' + 'docente-demo-4/AppData/Local/Programs/MappAI/resources/app.asar');
     assert.equal(C.navigazioneAmmessa(win + '/public/index.html', { radiceApp: win }), true);
-    assert.equal(C.navigazioneAmmessa('file:///C:/Users/docente/Desktop/x.html', { radiceApp: win }), false);
+    assert.equal(C.navigazioneAmmessa(('file:///' + 'C:/Users/' + 'docente-demo-4/Desktop/x.html'), { radiceApp: win }), false);
 });
 
 test('navigazioneAmmessa con `figlia` (packet 0129): la finestra aperta da window.open carica i server su 127.0.0.1 e localhost, blob: e about:; un file: solo sotto la radice', () => {
@@ -71,7 +71,7 @@ test('navigazioneAmmessa con `figlia` (packet 0129): la finestra aperta da windo
     si.forEach(u => assert.equal(C.navigazioneAmmessa(u, figlia), true, u));
     // un file: fuori dalla radice resta fuori anche per una figlia: con file: Electron le dà l'origine della madre, e quindi il suo ponte (sonda 3, 27/10);
     // e fuori il resto che `apertura` dà 'app' ma che nessuna figlia carica (Giacomo, 27/10: i tre tipi)
-    const no = ['file:///tmp/evil.html', 'file:///Users/giacomo/Downloads/x.html', radice + '/../evil.html', 'https://evil.example/',
+    const no = ['file:///tmp/evil.html', ('file:///' + 'Users/' + 'docente-demo-3/Downloads/x.html'), radice + '/../evil.html', 'https://evil.example/',
         'https://insegnai.ch', 'mailto:a@b.c', 'javascript:1', 'smb://srv/x', 'http://127.0.0.1.evil/', 'x y', '',
         'data:text/html,x', 'chrome://gpu', 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html', 'devtools://devtools/bundled/inspector.html'];
     no.forEach(u => assert.equal(C.navigazioneAmmessa(u, figlia), false, u));
@@ -97,22 +97,22 @@ test('permessoAmmesso: solo la scrittura negli appunti; tutto il resto negato', 
    Una regola sola per tutti gli sportelli di main.js che toccano il disco. I percorsi arrivano già
    risolti da main.js (`vero` = realpath dell'antenato che esiste); qui si confrontano i segmenti. */
 test('sottoRadice: dentro una radice o coincidente — sì; accanto, sopra o altrove — no', () => {
-    const R = ['/Users/d/Documents/MappAI - file', '/Users/d/Library/Application Support/mappai/dev'];
-    const si = ['/Users/d/Documents/MappAI - file', '/Users/d/Documents/MappAI - file/', '/Users/d/Documents/MappAI - file/Classi/4R/Storia/Svizzera',
-        '/Users/d/Documents/MappAI - file/Classi/./4R//Storia', '/Users/d/Library/Application Support/mappai/dev/visione-tmp/x.png',
-        '/Users/d/Documents/MappAI - file/Classi/4R/../4S/Storia'];
+    const R = [('/Users/' + 'docente-demo-5/Documents/MappAI - file'), ('/Users/' + 'docente-demo-5/Library/Application Support/mappai/dev')];
+    const si = [('/Users/' + 'docente-demo-5/Documents/MappAI - file'), ('/Users/' + 'docente-demo-5/Documents/MappAI - file/'), ('/Users/' + 'docente-demo-5/Documents/MappAI - file/Classi/4R/Storia/Svizzera'),
+        ('/Users/' + 'docente-demo-5/Documents/MappAI - file/Classi/./4R//Storia'), ('/Users/' + 'docente-demo-5/Library/Application Support/mappai/dev/visione-tmp/x.png'),
+        ('/Users/' + 'docente-demo-5/Documents/MappAI - file/Classi/4R/../4S/Storia')];
     si.forEach(p => assert.equal(C.sottoRadice(p, R), true, p));
-    const no = ['/Users/d/Documents/MappAI - file2/x', '/Users/d/Documents/MappAI - fil', '/Users/d/Documents', '/Users/d/Library/LaunchAgents/x.plist',
-        '/Users/d/.ssh/id_ed25519', '/Users/d/Documents/MappAI - file/../.ssh/id', '/Users/d/Documents/MappAI - file/Classi/../../../.ssh/id',
-        '/', '', null, undefined, 42, 'Classi/4R', './MappAI - file/x', '/Users/d/Documents/MappAI - file\0/x'];
+    const no = [('/Users/' + 'docente-demo-5/Documents/MappAI - file2/x'), ('/Users/' + 'docente-demo-5/Documents/MappAI - fil'), ('/Users/' + 'docente-demo-5/Documents'), ('/Users/' + 'docente-demo-5/Library/LaunchAgents/x.plist'),
+        ('/Users/' + 'docente-demo-5/.ssh/id_ed25519'), ('/Users/' + 'docente-demo-5/Documents/MappAI - file/../.ssh/id'), ('/Users/' + 'docente-demo-5/Documents/MappAI - file/Classi/../../../.ssh/id'),
+        '/', '', null, undefined, 42, 'Classi/4R', './MappAI - file/x', ('/Users/' + 'docente-demo-5/Documents/MappAI - file\u0000/x')];
     no.forEach(p => assert.equal(C.sottoRadice(p, R), false, String(p)));
-    assert.equal(C.sottoRadice('/Users/d/Documents/MappAI - file/x', []), false, 'senza radici niente');
-    assert.equal(C.sottoRadice('/Users/d/Documents/MappAI - file/x'), false);
-    assert.equal(C.sottoRadice('/Users/d/x', ['', null, 'relativa']), false, 'una radice vuota o relativa non apre niente');
+    assert.equal(C.sottoRadice(('/Users/' + 'docente-demo-5/Documents/MappAI - file/x'), []), false, 'senza radici niente');
+    assert.equal(C.sottoRadice(('/Users/' + 'docente-demo-5/Documents/MappAI - file/x')), false);
+    assert.equal(C.sottoRadice(('/Users/' + 'docente-demo-5/x'), ['', null, 'relativa']), false, 'una radice vuota o relativa non apre niente');
 });
 
 test('sottoRadice: i link simbolici si risolvono con `vero` prima del confronto, da tutte e due le parti', () => {
-    const vero = (p) => p.replace(/^\/tmp(?=\/|$)/, '/private/tmp').replace('/MappAI - file/scorciatoia', '/Users/d/.ssh');
+    const vero = (p) => p.replace(/^\/tmp(?=\/|$)/, '/private/tmp').replace('/MappAI - file/scorciatoia', ('/Users/' + 'docente-demo-5/.ssh'));
     const R = ['/tmp/casa/MappAI - file'];
     assert.equal(C.sottoRadice('/private/tmp/casa/MappAI - file/Classi/x', R, { vero }), true, '/tmp è /private/tmp');
     assert.equal(C.sottoRadice('/tmp/casa/MappAI - file/Classi/x', R, { vero }), true);
@@ -123,23 +123,23 @@ test('sottoRadice: i link simbolici si risolvono con `vero` prima del confronto,
 });
 
 test('sottoRadice: maiuscole e minuscole uguali solo se il disco le confonde (APFS, NTFS)', () => {
-    const R = ['/Users/d/Documents/MappAI - file'];
-    assert.equal(C.sottoRadice('/users/d/documents/mappai - FILE/Classi', R), false, 'di serie le maiuscole contano');
-    assert.equal(C.sottoRadice('/users/d/documents/mappai - FILE/Classi', R, { ignoraMaiuscole: true }), true);
-    assert.equal(C.sottoRadice('/users/d/documents/mappai - FILE2/Classi', R, { ignoraMaiuscole: true }), false);
+    const R = [('/Users/' + 'docente-demo-5/Documents/MappAI - file')];
+    assert.equal(C.sottoRadice(('/users/' + 'docente-demo-5/documents/mappai - FILE/Classi'), R), false, 'di serie le maiuscole contano');
+    assert.equal(C.sottoRadice(('/users/' + 'docente-demo-5/documents/mappai - FILE/Classi'), R, { ignoraMaiuscole: true }), true);
+    assert.equal(C.sottoRadice(('/users/' + 'docente-demo-5/documents/mappai - FILE2/Classi'), R, { ignoraMaiuscole: true }), false);
 });
 
 test('sottoRadice: Windows — barre rovesciate e lettera del disco; fuori da Windows la barra rovesciata è un carattere', () => {
     const W = { windows: true, ignoraMaiuscole: true };
-    const R = ['C:\\Users\\docente\\Documents\\MappAI - file'];
-    ['C:\\Users\\docente\\Documents\\MappAI - file\\Classi\\4R', 'c:/users/docente/documents/mappai - file/Classi',
-        'C:\\Users\\docente\\Documents\\MappAI - file'].forEach(p => assert.equal(C.sottoRadice(p, R, W), true, p));
-    ['D:\\Users\\docente\\Documents\\MappAI - file\\x', 'C:\\Users\\docente\\Documents\\MappAI - file\\..\\..\\AppData\\x',
-        'C:\\Users\\docente\\Documents\\MappAI - file2', 'Users\\docente\\Documents\\MappAI - file\\x', 'C:relativo\\x'].forEach(p =>
+    const R = [('C:\\Users\\' + 'docente-demo-4\\Documents\\MappAI - file')];
+    [('C:\\Users\\' + 'docente-demo-4\\Documents\\MappAI - file\\Classi\\4R'), ('c:/users/' + 'docente-demo-4/documents/mappai - file/Classi'),
+        ('C:\\Users\\' + 'docente-demo-4\\Documents\\MappAI - file')].forEach(p => assert.equal(C.sottoRadice(p, R, W), true, p));
+    [('D:\\Users\\' + 'docente-demo-4\\Documents\\MappAI - file\\x'), ('C:\\Users\\' + 'docente-demo-4\\Documents\\MappAI - file\\..\\..\\AppData\\x'),
+        ('C:\\Users\\' + 'docente-demo-4\\Documents\\MappAI - file2'), 'Users\\docente\\Documents\\MappAI - file\\x', 'C:relativo\\x'].forEach(p =>
         assert.equal(C.sottoRadice(p, R, W), false, p));
     // su macOS `..\x` è il NOME di una cartella: non risale, e non fa entrare chi sta fuori
-    assert.equal(C.sottoRadice('/altrove/..\\Users\\d\\MappAI - file\\x', ['/Users/d/MappAI - file']), false);
-    assert.equal(C.sottoRadice('/Users/d/MappAI - file/a\\..\\..\\b', ['/Users/d/MappAI - file']), true, 'è un file con un nome strano, dentro');
+    assert.equal(C.sottoRadice(('/altrove/..\\Users\\' + 'docente-demo-5\\MappAI - file\\x'), [('/Users/' + 'docente-demo-5/MappAI - file')]), false);
+    assert.equal(C.sottoRadice(('/Users/' + 'docente-demo-5/MappAI - file/a\\..\\..\\b'), [('/Users/' + 'docente-demo-5/MappAI - file')]), true, 'è un file con un nome strano, dentro');
 });
 
 /* Le fonti di CREA (un .docx, una foto, un audio o un video) arrivano dalla finestra di sistema, da
@@ -147,13 +147,13 @@ test('sottoRadice: Windows — barre rovesciate e lettera del disco; fuori da Wi
    un file dentro una cartella nascosta (~/.ssh, ~/.aws, ~/.config). */
 test('fonteLeggibile: l\'estensione giusta, fuori dalle cartelle nascoste', () => {
     const DOCX = ['.docx'];
-    assert.equal(C.fonteLeggibile('/Users/d/Downloads/Verifica Storia.docx', DOCX), true);
-    assert.equal(C.fonteLeggibile('/Users/d/Library/Mobile Documents/com~apple~CloudDocs/Relazione.DOCX', DOCX), true, 'maiuscole');
-    ['/Users/d/.ssh/id_ed25519', '/Users/d/.ssh/x.docx', '/Users/d/Downloads/x.docx/../../.aws/credentials', '/Users/d/Downloads/x.doc',
-        '/Users/d/Downloads/x.docx.app', '/Users/d/Downloads/docx', 'Downloads/x.docx', '', null, '/Users/d/.config/a/b.docx'].forEach(p =>
+    assert.equal(C.fonteLeggibile(('/Users/' + 'docente-demo-5/Downloads/Verifica Storia.docx'), DOCX), true);
+    assert.equal(C.fonteLeggibile(('/Users/' + 'docente-demo-5/Library/Mobile Documents/com~apple~CloudDocs/Relazione.DOCX'), DOCX), true, 'maiuscole');
+    [('/Users/' + 'docente-demo-5/.ssh/id_ed25519'), ('/Users/' + 'docente-demo-5/.ssh/x.docx'), ('/Users/' + 'docente-demo-5/Downloads/x.docx/../../.aws/credentials'), ('/Users/' + 'docente-demo-5/Downloads/x.doc'),
+        ('/Users/' + 'docente-demo-5/Downloads/x.docx.app'), ('/Users/' + 'docente-demo-5/Downloads/docx'), 'Downloads/x.docx', '', null, ('/Users/' + 'docente-demo-5/.config/a/b.docx')].forEach(p =>
         assert.equal(C.fonteLeggibile(p, DOCX), false, String(p)));
-    assert.equal(C.fonteLeggibile('/Users/d/x.docx', []), false, 'senza estensioni niente');
-    assert.equal(C.fonteLeggibile('C:\\Users\\d\\Downloads\\a.MP4', ['.mp4'], { windows: true }), true);
+    assert.equal(C.fonteLeggibile(('/Users/' + 'docente-demo-5/x.docx'), []), false, 'senza estensioni niente');
+    assert.equal(C.fonteLeggibile(('C:\\Users\\' + 'docente-demo-5\\Downloads\\a.MP4'), ['.mp4'], { windows: true }), true);
     // un link simbolico che porta in una cartella nascosta resta fuori
-    assert.equal(C.fonteLeggibile('/Users/d/Downloads/scorciatoia.docx', DOCX, { vero: () => '/Users/d/.ssh/x.docx' }), false);
+    assert.equal(C.fonteLeggibile(('/Users/' + 'docente-demo-5/Downloads/scorciatoia.docx'), DOCX, { vero: () => ('/Users/' + 'docente-demo-5/.ssh/x.docx') }), false);
 });

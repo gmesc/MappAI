@@ -1242,9 +1242,6 @@
         s.area = 'due';
         s.sezioni.push({
             id: 'in-chi', titolo: t('cb_in_chi_t', 'Chi c’è dietro MappAI'), largo: true,
-            /* il ritratto tondo del sito, non una foto nuova: è la stessa
-               immagine con cui insegnai.ch si presenta altrove */
-            figura: { src: 'insegnai_profilo.png', alt: t('cb_in_foto_alt', 'Ritratto di Giacomo Meschini, autore di MappAI'), tonda: true },
             /* ⚠️ Quelle chiavi nascono per il cassetto, che è HTML: `about_desc1`
                porta un `<strong>`. Il motore ESCAPA il testo (giustamente), e
                senza questa pulizia a schermo si leggeva «<strong>MappAI</strong>». */

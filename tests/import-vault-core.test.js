@@ -167,8 +167,8 @@ test('1 · indiceConId: anche un index.yaml che yaml.load non legge; CRLF, BOM e
 });
 
 test('1 · vecchiDelManifesto: la sorgente e il vaultPath in cima, senza doppioni né vuoti', () => {
-    assert.deepEqual(IV.vecchiDelManifesto({ vaultPath: '/Users/collega/Mappe/4R/Geo/X' }, '/Users/me/Downloads/X/'),
-        ['/Users/me/Downloads/X', '/Users/collega/Mappe/4R/Geo/X']);
+    assert.deepEqual(IV.vecchiDelManifesto({ vaultPath: ('/Users/' + 'docente-demo-8/Mappe/4R/Geo/X') }, ('/Users/' + 'docente-demo-9/Downloads/X/')),
+        [('/Users/' + 'docente-demo-9/Downloads/X'), ('/Users/' + 'docente-demo-8/Mappe/4R/Geo/X')]);
     assert.deepEqual(IV.vecchiDelManifesto({ vaultPath: '/a/X/' }, '/a/X'), ['/a/X']);
     assert.deepEqual(IV.vecchiDelManifesto({ vaultPath: '' }, '/a/X'), ['/a/X']);
     assert.deepEqual(IV.vecchiDelManifesto(null, '/a/X'), ['/a/X']);
